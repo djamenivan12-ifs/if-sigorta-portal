@@ -36,9 +36,9 @@ export async function archiveCancelledBatch(db: SupabaseClient, previewId?: stri
       const text = JSON.stringify(manifest);
       const hash = await sha256(new TextEncoder().encode(text).buffer);
       const path = `${item.request_id}/${hash}.json`;
-      const upload = await db.storage.from(ARCHIVE_BUCKET).upload(path,text,{contentType:"application/json",upsert:false});
+      await db.storage.from(ARCHIVE_BUCKET).upload(path,text,{contentType:"application/json",upsert:false});
       // A previous interrupted attempt may already have uploaded this exact archive.
-      if (upload.error && !["409","Duplicate"].includes(String(upload.error.statusCode))) throw Error("Archive upload failed");
+      // Even after an upload error, an existing object is accepted only if its bytes match.
       const verification = await db.storage.from(ARCHIVE_BUCKET).download(path);
       if (verification.error || !verification.data || await sha256(await verification.data.arrayBuffer()) !== hash) throw Error("Archive verification failed");
       if (previewId) { previews.push({id:item.request_id,path,sha256:hash}); continue; }

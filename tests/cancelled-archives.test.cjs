@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');const {load
 const {archiveCancelledBatch,sha256}=loadTs('lib/archives/worker.ts');
 const {mergeArchivedRows}=loadTs('lib/archives/read.ts');
 test('Archive transfer preserves financial rows without double counting during a concurrent read',()=>{const live=[{id:'p1',amount:50}];mergeArchivedRows(live,[{id:'p1',amount:50},{id:'p2',amount:20}]);assert.equal(live.length,2);assert.equal(live[1].archived,true);assert.equal(live.reduce((n,p)=>n+p.amount,0),70);});
-function worker({missing=false,corrupt=false,conflict=false,uploadError=false}={}) {
+function worker({missing=false,corrupt=false,conflict=false,uploadError=false,existing=false}={}) {
  let finalized=0,stored;
  const snapshot={request:{id:'request',status:'cancelled'},uploaded_documents:[{storage_path:'request/passport/file'}]};
  const db={
@@ -17,8 +17,9 @@ function worker({missing=false,corrupt=false,conflict=false,uploadError=false}={
    throw Error(name);
   },
   storage:{from(bucket){return {
-   upload:async(path,text)=>{stored=text;return uploadError?{error:{statusCode:'500'}}:{error:null};},
+   upload:async(path,text)=>{stored=text;return uploadError||existing?{error:{statusCode:existing?'400':'500'}}:{error:null};},
    download:async()=>{
+    if(bucket!=='insurance-documents'&&uploadError)return {error:{}};
     if(bucket==='insurance-documents')return missing?{error:{}}:{data:new Blob(['attachment'])};
     return {data:new Blob([corrupt?'corrupted':stored])};
    },
@@ -40,3 +41,5 @@ test('Archived payments and refunds preserve accounting totals and references',a
  const result=await loadAccounting();const {accounting}=loadTs('lib/accounting/model.ts');const report=accounting(result,{from:'',to:'',company:''});
  assert.equal(report.collected,52500);assert.equal(report.refunded,20000);assert.equal(report.netCollected,32500);assert.equal(result.payments[0].archived,true);assert.equal(result.refunds[0].archived,true);assert.equal(result.history.find(h=>h.type==='payment').request_code,'REF');
 });
+
+test('A previously uploaded matching archive can be retried after a duplicate upload error',async()=>{const w=worker({existing:true});assert.deepEqual(await archiveCancelledBatch(w.db),{archived:1,failed:0});assert.equal(w.finalized(),1);});

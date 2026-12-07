@@ -1,3 +1,5 @@
+import Form from "next/form";
+import WorkViews from "@/components/admin/filters/WorkViews";
 import {loadRequestPage} from "@/lib/admin/loadRequestPage";
 import { CLAIMABLE_STATUSES } from "@/lib/insurance/requestWorkflow";
 import PageFrame from "@/components/admin/pages/PageFrame";
@@ -437,7 +439,7 @@ export default async function DossiersPage({
       ]}
     >
       <div className="mx-auto w-full min-w-0 max-w-[1500px]">
-        <Link href="/admin/archives" className="mb-4 inline-block font-semibold underline">Archives des dossiers annulés</Link>
+        {role === "admin" && <Link href="/admin/archives" className="mb-4 inline-block font-semibold underline">Archives des dossiers annulés</Link>}
         <header data-admin-page-heading="plain" className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:rounded-[1.75rem] sm:p-6 lg:p-8">
           <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -510,6 +512,7 @@ export default async function DossiersPage({
           </div>
         </header>
 
+        <WorkViews area="dossiers" userId={user.id} current={{q:search,status,nationality,duration,dateFrom,dateTo,agent,source}} agentNames={Object.fromEntries(agentNames)} />
         <section className="mt-4 min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:mt-6 sm:rounded-[1.5rem] sm:p-6">
           <div className="mb-5">
             <h2 className="text-lg font-semibold text-brand-navy" id="section-1">
@@ -521,7 +524,7 @@ export default async function DossiersPage({
             </p>
           </div>
 
-          <form method="GET" className="min-w-0 space-y-4 sm:space-y-5">
+          <Form action="/admin/dossiers" key={JSON.stringify(params)} className="min-w-0 space-y-4 sm:space-y-5">
             <div>
               <label
                 htmlFor="q"
@@ -719,7 +722,7 @@ export default async function DossiersPage({
                 </Link>
               </div>
             </div>
-          </form>
+          </Form>
         </section>
 
         {errorMessage && (

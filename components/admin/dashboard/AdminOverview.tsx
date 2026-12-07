@@ -35,6 +35,7 @@ const button =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-brand-border bg-white px-3 py-2 text-xs font-semibold text-brand-navy transition hover:bg-brand-ice disabled:opacity-40";
 const card = "rounded-xl border border-brand-border bg-white";
 const filters: { key: OverviewFilter; label: string }[] = [
+  { key: "stalled", label: "Sans progression" },
   { key: "actions", label: "À traiter" },
   { key: "queue", label: "Non affectés" },
   { key: "payments", label: "Paiements" },
@@ -57,7 +58,9 @@ export default function AdminOverview({
   data,
   team,
   activity,
+  initialFilter = "actions",
 }: {
+  initialFilter?: OverviewFilter;
   data: DashboardData;
   team: TeamMember[] | null;
   activity: ActivityRow[] | null;
@@ -65,7 +68,7 @@ export default function AdminOverview({
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const [period, setPeriod] = useState<Period>("today");
-  const [filter, setFilter] = useState<OverviewFilter>("actions");
+  const [filter, setFilter] = useState<OverviewFilter>(initialFilter);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   useEffect(() => {
@@ -80,7 +83,8 @@ export default function AdminOverview({
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [router]);
-  const overview = adminOverview(data, period, team);
+  const [stalledMinutes,setStalledMinutes]=useState(30);
+  const overview = adminOverview(data, period, team,stalledMinutes);
   const { model, workload } = overview;
   const today = period === "today" ? model : dashboard(data, "today");
   const teamById = new Map(team?.map((member) => [member.id, member.name]));
@@ -196,6 +200,11 @@ export default function AdminOverview({
             </button>
           </div>
         </header>
+      <section aria-label="Dossiers à examiner" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div><h2 className="text-sm font-semibold text-amber-950">{data.activities===null?"Suivi temporairement indisponible":`${overview.stalled.length} dossier(s) sans progression`}</h2><p className="mt-1 text-xs text-amber-900">Paiements à vérifier et polices à préparer · temps écoulé, nuits et week-ends compris.</p></div>
+        <div className="flex flex-wrap items-center gap-2"><label className="text-xs text-amber-950">Depuis <select aria-label="Seuil sans progression" value={stalledMinutes} onChange={e=>{setStalledMinutes(Number(e.target.value));setPage(1);}} className="ml-2 min-h-11 rounded-lg border border-amber-200 bg-white px-2"><option value={15}>15 min</option><option value={30}>30 min</option><option value={60}>1 heure</option><option value={1440}>24 heures</option></select></label><button onClick={()=>{setFilter("stalled");setQuery("");setPage(1);}} className="min-h-11 rounded-lg bg-brand-navy px-4 text-xs font-semibold text-white">Examiner les dossiers →</button></div>
+      </section>
+
         <section
           aria-label="Indicateurs de supervision"
           className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"

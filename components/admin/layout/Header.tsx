@@ -6,18 +6,13 @@ import {
   useRouter,
 } from "next/navigation";
 
-import {
-  FormEvent,
-  useState,
-} from "react";
-
 import UserMenu from "./UserMenu";
+import QuickSearch from "./QuickSearch";
 
 import {
   Bell,
   Menu,
   Plus,
-  Search,
 } from "lucide-react";
 
 import type {
@@ -53,43 +48,6 @@ export default function Header({
   const router =
     useRouter();
 
-  const [
-    desktopSearch,
-    setDesktopSearch,
-  ] =
-    useState("");
-
-  const [
-    mobileSearch,
-    setMobileSearch,
-  ] =
-    useState("");
-
-  function submitSearch(
-    event:
-      FormEvent<HTMLFormElement>,
-    value: string,
-  ) {
-    event.preventDefault();
-
-    const query =
-      value.trim();
-
-    if (!query) {
-      router.push(
-        "/admin/recherche",
-      );
-
-      return;
-    }
-
-    router.push(
-      `/admin/recherche?q=${encodeURIComponent(
-        query,
-      )}`,
-    );
-  }
-
   const notificationBadgeClassName =
     getNotificationBadgeClassName(
       notificationLevel,
@@ -114,39 +72,7 @@ export default function Header({
         {/* DESKTOP SEARCH */}
 
         <div className="hidden min-w-0 flex-1 lg:block">
-          <form
-            onSubmit={(event) =>
-              submitSearch(
-                event,
-                desktopSearch,
-              )
-            }
-            className="relative max-w-2xl"
-          >
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-
-            <input
-              type="search"
-              aria-label="Rechercher un dossier ou un client"
-              value={
-                desktopSearch
-              }
-              onChange={(event) =>
-                setDesktopSearch(
-                  event.target.value,
-                )
-              }
-              placeholder="Matricule, client, WhatsApp, passeport, Kimlik..."
-              className="h-11 w-full rounded-lg border border-slate-200 bg-brand-ice pl-11 pr-28 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-navy focus:bg-white focus:ring-4 focus:ring-brand-navy/10"
-            />
-
-            <button
-              type="submit"
-              className="absolute right-1.5 top-1/2 inline-flex h-8 -translate-y-1/2 items-center justify-center rounded-lg bg-brand-lime px-4 text-xs font-semibold text-brand-navy transition hover:bg-brand-lime/85"
-            >
-              Rechercher
-            </button>
-          </form>
+          <QuickSearch/>
         </div>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
@@ -226,45 +152,7 @@ export default function Header({
       {/* MOBILE SEARCH */}
 
       <div className="border-t border-slate-100 px-3 py-2.5 sm:px-4 sm:py-3 lg:hidden">
-        <form
-          onSubmit={(event) =>
-            submitSearch(
-              event,
-              mobileSearch,
-            )
-          }
-          className="flex gap-2"
-        >
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:left-4" />
-
-            <input
-              type="search"
-              aria-label="Rechercher un dossier ou un client"
-              value={
-                mobileSearch
-              }
-              onChange={(event) =>
-                setMobileSearch(
-                  event.target.value,
-                )
-              }
-              placeholder="Rechercher..."
-              className="h-10 w-full rounded-lg border border-slate-200 bg-brand-ice pl-9 pr-3 text-sm outline-none transition focus:border-brand-navy focus:bg-white focus:ring-4 focus:ring-brand-navy/10 sm:h-11 sm:pl-10 sm:pr-4"
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-lime text-sm font-semibold text-brand-navy transition hover:bg-brand-lime/85 sm:h-11 sm:w-auto sm:px-4"
-          >
-            <Search className="h-4 w-4 sm:hidden" />
-
-            <span className="hidden sm:inline">
-              Rechercher
-            </span>
-          </button>
-        </form>
+        <QuickSearch/>
       </div>
     </header>
   );

@@ -15,6 +15,9 @@ import {
 
 import "./AdminPages.css";
 import Header from "./Header";
+import {SummaryContext} from "./SummaryBridge";
+import type {NotificationSummary} from "@/lib/admin/getNotificationSummary";
+import MobileQuickNav from "./MobileQuickNav";
 import Sidebar from "./Sidebar";
 
 import type {
@@ -25,6 +28,7 @@ import {useModalFocus} from "@/lib/browser/useModalFocus";
 
 type AdminShellProps = {
   children: ReactNode;
+  summarySlot?: ReactNode;
 
   role:
     | "admin"
@@ -46,6 +50,7 @@ type AdminShellProps = {
 
 export default function AdminShell({
   children,
+  summarySlot,
   role,
   userEmail,
   urgentRenewalCount,
@@ -58,11 +63,14 @@ export default function AdminShell({
   ] =
     useState(false);
 
+  const [summary,setSummary]=useState<NotificationSummary>({count:notificationCount,level:notificationLevel,renewalCount:urgentRenewalCount});
   const menuRef=useRef<HTMLDivElement>(null);
   useModalFocus(mobileMenuOpen,menuRef,()=>setMobileMenuOpen(false));
 
 
   return (
+    <SummaryContext.Provider value={setSummary}>
+    {summarySlot}
     <div className={`if-workspace min-h-screen text-brand-navy ${role === "admin" ? "if-admin-workspace bg-brand-ice" : "bg-[#F5F8FB]"}`}>
       {/* SIDEBAR DESKTOP */}
 
@@ -70,7 +78,7 @@ export default function AdminShell({
         <Sidebar
           role={role}
           urgentRenewalCount={
-            urgentRenewalCount
+            summary.renewalCount ?? 0
           }
         />
       </div>
@@ -109,7 +117,7 @@ export default function AdminShell({
             <Sidebar
               role={role}
               urgentRenewalCount={
-                urgentRenewalCount
+                summary.renewalCount ?? 0
               }
               onNavigate={() =>
                 setMobileMenuOpen(
@@ -130,10 +138,10 @@ export default function AdminShell({
           }
           role={role}
           notificationCount={
-            notificationCount
+            summary.count
           }
           notificationLevel={
-            notificationLevel
+            summary.level
           }
           onOpenMobileMenu={() =>
             setMobileMenuOpen(
@@ -142,10 +150,12 @@ export default function AdminShell({
           }
         />
 
-        <main className="min-h-[calc(100vh-7rem)] lg:min-h-[calc(100vh-5rem)]">
+        <main id="workspace-content" className="min-h-[calc(100vh-7rem)] pb-20 lg:min-h-[calc(100vh-5rem)] lg:pb-0">
           {children}
         </main>
+        <MobileQuickNav role={role}/>
       </div>
     </div>
+    </SummaryContext.Provider>
   );
 }

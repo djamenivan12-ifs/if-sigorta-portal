@@ -57,6 +57,8 @@ test('payments page retains advanced dossiers and enforces agent scope',async()=
  const page=loadTs('app/admin/(protected)/paiements/page.tsx',{
  '@/lib/auth/requireRole':{requireRole:async()=>({user:{id:'agent-a'},role:'agent'})},
  '@/lib/supabase/service':{createServiceClient:()=>db},
+ '@/components/admin/filters/WorkViews':()=>null,
+ 'next/form':({children})=>require('react').createElement('form',null,children),
  '@/components/admin/pages/PageFrame':({children})=>require('react').createElement('section',null,children),
 '@/components/admin/pages/ListTools':{ListPagination:()=>null},
 '@/components/ui/Table':{Table:'table',TableBody:'tbody',TableCell:'td',TableContainer:'div',TableHead:'th',TableHeader:'thead',TableRow:'tr'},

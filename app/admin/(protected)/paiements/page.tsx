@@ -1,3 +1,5 @@
+import Form from "next/form";
+import WorkViews from "@/components/admin/filters/WorkViews";
 import { paginate } from "@/lib/admin/pagination";
 import { ListPagination } from "@/components/admin/pages/ListTools";
 import PageFrame from "@/components/admin/pages/PageFrame";
@@ -403,11 +405,13 @@ export default async function PaymentsPage({
           />
         </section>
 
+        <WorkViews area="paiements" userId={user.id} current={{q:search,status:statusFilter}} />
+
         {/* FILTRES */}
 
         <section className="mt-4 min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:mt-6 sm:rounded-[1.5rem] sm:p-5">
-          <form
-            method="GET"
+          <Form
+            action="/admin/paiements" key={JSON.stringify(params)}
             className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_240px_auto_auto]"
           >
             <label className="admin-filter-field">
@@ -453,7 +457,7 @@ export default async function PaymentsPage({
             >
               Réinitialiser
             </Link>
-          </form>
+          </Form>
         </section>
 
         {/* TABLE */}

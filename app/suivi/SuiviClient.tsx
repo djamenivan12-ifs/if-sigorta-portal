@@ -26,6 +26,7 @@ type Language =
   | "tr";
 
 type SuiviClientProps = {
+  existingRequest?: boolean;
   initialCode: string;
   initialCountry: string;
   initialPhone: string;
@@ -887,6 +888,7 @@ function isTrackingResult(
 }
 
 export default function SuiviClient({
+  existingRequest = false,
   initialCode,
   initialCountry,
   initialPhone,
@@ -1608,6 +1610,10 @@ export default function SuiviClient({
               </p>
             </div>
 
+            {existingRequest && !result && <p role="status" className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+              {language === "fr" ? "Une demande existe déjà pour ce client et cette période. Saisissez son matricule et le numéro WhatsApp utilisé lors de sa création pour la retrouver. Si vous ne les avez plus, contactez IF SIGORTA." : language === "en" ? "A request already exists for this client and insurance period. Enter its tracking code and original WhatsApp number to view it. Contact IF SIGORTA if you no longer have them." : "Bu müşteri ve sigorta dönemi için zaten bir başvuru var. Görüntülemek için başvuru kodunu ve başvuruda kullanılan WhatsApp numarasını girin. Bu bilgiler yoksa IF SIGORTA ile iletişime geçin."}
+            </p>}
+
             {!hasTrackingData &&
               !result && (
                 <form
@@ -1851,7 +1857,7 @@ export default function SuiviClient({
                     />
                   </div>
 
-                  {duplicateDetected && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{language === "fr" ? "Une demande identique a déjà été créée dans les 10 dernières minutes. Vous avez été redirigé vers ce dossier : conservez ce matricule et envoyez votre reçu ci-dessous si le paiement est encore attendu." : language === "en" ? "An identical request was created in the last 10 minutes. You have been redirected to that request. Keep this code and upload your receipt below if payment is still pending." : "Son 10 dakika içinde aynı bilgilerle bir başvuru oluşturuldu. Bu başvuruya yönlendirildiniz. Aynı kodu kullanın; ödeme bekleniyorsa dekontunuzu aşağıdan yükleyin."}</p>}
+                  {duplicateDetected && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{language === "fr" ? "Une demande existe déjà pour ce client et cette période. Vous avez été redirigé vers ce dossier : conservez ce matricule et envoyez votre reçu ci-dessous si le paiement est encore attendu." : language === "en" ? "A request already exists for this client and insurance period. You have been redirected to that request. Keep this code and upload your receipt below if payment is still pending." : "Bu müşteri ve sigorta dönemi için zaten bir başvuru var. Bu başvuruya yönlendirildiniz. Aynı kodu kullanın; ödeme bekleniyorsa dekontunuzu aşağıdan yükleyin."}</p>}
 
                   {result.payment && (
                     <div className="min-w-0 rounded-[1.5rem] border border-slate-200 bg-brand-ice p-4 sm:p-6">

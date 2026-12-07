@@ -409,28 +409,13 @@ export async function POST(request: Request) {
         }));
         movedStoragePaths.length=0;pendingStoragePaths.length=0;
         const {data:adopted,error:adoptError}=await serviceClient.rpc("create_partner_request",{p_partner_id:partner.id,p_actor_id:authenticatedUser.id,p_submission_id:submissionId,p_payload:payload,p_client:clientSnapshot,p_existing_client_id:existingClientId,p_request:requestFields,p_documents:documentRows});
+        if (adoptError?.code === "PDU01") return jsonError("Une demande existe déjà pour ce client et cette période. Contactez l’administration pour la retrouver.", 409);
         if(adoptError){movedStoragePaths.length=0;pendingStoragePaths.length=0;return jsonError(["40001", "PT409"].includes(adoptError.code)?"Le dossier a changé. Réessayez.":"Le dossier n’a pas pu être enregistré. Réessayez.",["40001", "PT409"].includes(adoptError.code)?409:500);}
         movedStoragePaths.length = 0;
         pendingStoragePaths.length = 0;
-        return NextResponse.json({
-            ...adopted,
-            success: true,
-            requestId: insuranceRequest.id,
-            requestCode: adopted.requestCode,
-            status: "waiting_payment",
-            source: "partner",
-            calculatedAge,
-            calculatedPrice,
-            duration: payload.duration,
-            hasKimlik: payload.hasKimlik,
-            insuranceStartDate: payload.hasKimlik
-                ? null
-                : payload.insuranceStartDate,
-        }, {
-            status: 201,
-            headers: {
-                "Cache-Control": "no-store",
-            },
+        return NextResponse.json(adopted, {
+            status: adopted.reused ? 200 : 201,
+            headers: { "Cache-Control": "no-store" },
         });
     }
     catch (error) {

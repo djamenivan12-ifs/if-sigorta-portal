@@ -4,6 +4,7 @@ import SuiviClient from "./SuiviClient";
 type SuiviPageProps = {
   searchParams: Promise<{
     code?: string | string[];
+    demande?: string | string[];
     country?: string | string[];
     phone?: string | string[];
   }>;
@@ -40,6 +41,7 @@ export default async function SuiviPage({
 
   return (
     <SuiviClient
+      existingRequest={getValue(params.demande) === "existante"}
       initialCode={initialCode}
       initialCountry={initialCountry}
       initialPhone={initialPhone}

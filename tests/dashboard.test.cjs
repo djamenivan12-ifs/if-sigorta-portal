@@ -275,6 +275,7 @@ test("dashboard loader: agent never reads company payments or clients table and 
     },
   });
   const { loadDashboard } = loadTs("lib/dashboard/load.ts", {
+    "@/lib/archives/read": {financialArchives:async()=>[]},
     "@/lib/supabase/service": { createServiceClient: () => db },
   });
   const d = await loadDashboard(
@@ -302,6 +303,7 @@ test("dashboard loader: renewals failure does not erase the request queue", asyn
     rowsPerTable: { insurance_requests: [request("mine")] },
   });
   const { loadDashboard } = loadTs("lib/dashboard/load.ts", {
+    "@/lib/archives/read": {financialArchives:async()=>[]},
     "@/lib/supabase/service": { createServiceClient: () => db },
   });
   const d = await loadDashboard(
@@ -314,6 +316,7 @@ test("dashboard loader: renewals failure does not erase the request queue", asyn
 test("dashboard loader: essential request failure is not presented as an empty dashboard", async () => {
   const db = mockDB({ failTable: "insurance_requests" });
   const { loadDashboard } = loadTs("lib/dashboard/load.ts", {
+    "@/lib/archives/read": {financialArchives:async()=>[]},
     "@/lib/supabase/service": { createServiceClient: () => db },
   });
   await assert.rejects(
@@ -326,6 +329,7 @@ test("dashboard loader: essential request failure is not presented as an empty d
 test("monthly report loader: agent filters both request cohort and payment join at the database", async () => {
   const db = mockDB();
   const { loadMonthlyDashboard } = loadTs("lib/dashboard/load.ts", {
+    "@/lib/archives/read": {financialArchives:async()=>[]},
     "@/lib/supabase/service": { createServiceClient: () => db },
   });
   await loadMonthlyDashboard({ role: "agent", userId: "me" }, 2026, 9);

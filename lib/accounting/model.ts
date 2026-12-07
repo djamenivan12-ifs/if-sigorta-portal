@@ -45,6 +45,7 @@ export type Withdrawal = {
 };
 
 export type Refund = {
+  archived?: boolean;
   id: string; payment_id: string; request_id: string;
   amount: number | string; refund_date: string; payment_method: string;
   reason: string; reference: string; proof_path: string | null;
@@ -53,6 +54,7 @@ export type Refund = {
 };
 
 export type Dossier = {
+  archived?: boolean;
   id: string;
   request_code: string;
 
@@ -67,6 +69,7 @@ export type Dossier = {
 };
 
 export type Payment = {
+  archived?: boolean;
   id: string;
   request_id: string;
   expected_amount: number | string | null;

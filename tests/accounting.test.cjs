@@ -205,6 +205,7 @@ test("accounting loader: every table is read past a simulated API row cap", asyn
     },
   };
   const { loadAccounting } = loadTs("lib/accounting/load.ts", {
+    "@/lib/archives/read": { financialArchives: async () => [], mergeArchivedRows() {} },
     "@/lib/supabase/service": { createServiceClient: () => db },
     "@/lib/supabase/listAllUsers": {
       listAllUsers: async () => ({ data: { users: [] }, error: null }),

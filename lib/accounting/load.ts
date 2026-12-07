@@ -1,4 +1,5 @@
 import "server-only";
+import { financialArchives, mergeArchivedRows } from "@/lib/archives/read";
 
 import { createServiceClient } from "@/lib/supabase/service";
 import { readAccountingRows } from "./readRows";
@@ -72,6 +73,15 @@ export async function loadAccounting(): Promise<AccountingData> {
     rows("insurer_request_events","id,request_id,captured_at,event_type,snapshot"),
     rows("accounting_capture_metadata","id,started_at"),
   ]);
+
+  // Read the archive index after live tables: a concurrent transfer is deduplicated by ID.
+  for (const archive of await financialArchives(db)) {
+    const fields=["id","request_code","partner_id","insurance_company_id","calculated_age","insurance_duration_years","actual_insurance_cost","insurance_company_selected_at","status"];
+    mergeArchivedRows(requests, [Object.fromEntries(fields.map(key=>[key,archive.snapshot.request[key]]))]);
+    mergeArchivedRows(payments, archive.snapshot.payments as Record<string,unknown>[]);
+    mergeArchivedRows(refunds, archive.snapshot.client_refunds as Record<string,unknown>[]);
+    mergeArchivedRows(policies, archive.snapshot.insurance_policies as Record<string,unknown>[]);
+  }
 
   /*
    * Index des dossiers.

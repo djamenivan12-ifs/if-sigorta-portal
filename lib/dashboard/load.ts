@@ -1,4 +1,5 @@
 import "server-only";
+import {financialArchives} from "@/lib/archives/read";
 import { createServiceClient } from "@/lib/supabase/service";
 import { collectRows } from "@/lib/supabase/collectRows";
 import {
@@ -55,7 +56,7 @@ async function payments(
   scope: Scope,
   range: { start: number; end: number },
 ) {
-  return complete<PaymentRow>((from, to) => {
+  const live = await complete<PaymentRow>((from, to) => {
     let q = db
       .from("payments")
       .select(
@@ -69,6 +70,17 @@ async function payments(
       q = q.eq("request.assigned_agent_id", scope.userId);
     return q.range(from, to);
   });
+  const ids=new Set(live.map(p=>p.id));
+  for(const archive of await financialArchives(db)) {
+    if(scope.role==="agent" && archive.snapshot.request.assigned_agent_id!==scope.userId)continue;
+    for(const payment of archive.snapshot.payments as PaymentRow[]) {
+      const date=payment.verified_at?Date.parse(payment.verified_at):NaN;
+      if(payment.status==="confirmed"&&date>=range.start&&date<range.end&&!ids.has(payment.id)){
+        live.push({id:payment.id,request_id:payment.request_id,expected_amount:payment.expected_amount,verified_at:payment.verified_at,status:payment.status});ids.add(payment.id);
+      }
+    }
+  }
+  return live;
 }
 export async function loadMonthlyDashboard(
   scope: Scope,

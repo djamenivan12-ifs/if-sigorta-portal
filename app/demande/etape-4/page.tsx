@@ -791,11 +791,19 @@ export default function Etape4Page() {
         (await response.json()) as {
           success?: boolean;
           reused?: boolean;
+          trackingRequired?: boolean;
           requestId?: string; calculatedPrice?: number; calculatedAge?: number;
           requestCode?: string;
           status?: string;
           error?: string;
         };
+
+      if (response.ok && result.success && result.reused && result.trackingRequired) {
+        clearPendingCancellation();
+        // The entered WhatsApp differs: let tracking verify the original credentials.
+        router.replace("/suivi?demande=existante");
+        return;
+      }
 
       if (
         !response.ok ||

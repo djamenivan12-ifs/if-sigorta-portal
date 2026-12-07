@@ -1,4 +1,7 @@
 import {requestSnapshot} from "@/lib/clients/requestSnapshot";
+import RequestGuidance from "@/components/admin/requests/RequestGuidance";
+import DocumentPreview from "@/components/admin/requests/DocumentPreview";
+import { progressAge } from "@/lib/dashboard/model";
 import { readAll } from "@/lib/supabase/readAll";
 import PageFrame from "@/components/admin/pages/PageFrame";
 import { listAllUsers } from "@/lib/supabase/listAllUsers";
@@ -245,37 +248,6 @@ function getActivityDotClassName(action: string) {
   return "bg-slate-500";
 }
 
-async function getUserDisplayName(
-  serviceClient: ReturnType<typeof createServiceClient>,
-  userId: string,
-): Promise<string> {
-  const { data, error } = await serviceClient.auth.admin.getUserById(userId);
-
-  if (error || !data?.user) {
-    return "Utilisateur";
-  }
-
-  const user = data.user;
-
-  const firstName = user.user_metadata?.first_name?.toString().trim() ?? "";
-
-  const lastName = user.user_metadata?.last_name?.toString().trim() ?? "";
-
-  const fullName = `${firstName} ${lastName}`.trim();
-
-  if (fullName) {
-    return fullName;
-  }
-
-  const name = user.user_metadata?.name?.toString().trim();
-
-  if (name) {
-    return name;
-  }
-
-  return user.email ?? "Utilisateur";
-}
-
 export default async function DossierPage({ params }: PageProps) {
   const { user, role } = await requireRole(["agent", "admin"]);
 
@@ -383,8 +355,75 @@ export default async function DossierPage({ params }: PageProps) {
    * Liste des agents disponibles
    * pour l’attribution du dossier.
    */
-  const { data: usersData, error: usersError } =
-    await listAllUsers(serviceClient);
+  const detailReads = await Promise.all([
+    listAllUsers(serviceClient),
+    readAll(
+    serviceClient
+      .from("uploaded_documents")
+      .select(
+        `
+          id,
+          document_type,
+          original_file_name,
+          storage_path,
+          mime_type,
+          file_size,
+          uploaded_at
+        `,
+      )
+      .eq("request_id", id)
+      .order("uploaded_at", {
+        ascending: true,
+      })
+      .order("id"),
+  ),
+    readAll(
+    serviceClient
+      .from("insurance_policies")
+      .select("policy_year")
+      .eq("request_id", id)
+      .order("policy_year", {
+        ascending: true,
+      })
+      .order("id"),
+  ),
+    readAll(
+    serviceClient
+      .from("activity_logs")
+      .select(
+        `
+          id,
+          action,
+          description,
+          user_id,
+          created_at
+        `,
+      )
+      .eq("request_id", id)
+      .order("created_at", {
+        ascending: false,
+      })
+      .order("id"),
+  ),
+    readAll(
+    serviceClient
+      .from("request_notes")
+      .select(
+        `
+          id,
+          content,
+          user_id,
+          created_at
+        `,
+      )
+      .eq("request_id", id)
+      .order("created_at", {
+        ascending: false,
+      })
+      .order("id"),
+  )
+  ]);
+  const { data: usersData, error: usersError } = detailReads[0];
 
   if (usersError) {
     throw new Error(usersError.message);
@@ -433,26 +472,7 @@ export default async function DossierPage({ params }: PageProps) {
   const shouldClaimBeforeTreatment =
     currentUserRole === "agent" && !insuranceRequest.assigned_agent_id;
 
-  const { data: documentsData, error: documentsError } = await readAll(
-    serviceClient
-      .from("uploaded_documents")
-      .select(
-        `
-          id,
-          document_type,
-          original_file_name,
-          storage_path,
-          mime_type,
-          file_size,
-          uploaded_at
-        `,
-      )
-      .eq("request_id", id)
-      .order("uploaded_at", {
-        ascending: true,
-      })
-      .order("id"),
-  );
+  const { data: documentsData, error: documentsError } = await detailReads[1];
 
   if (documentsError) {
     throw new Error(documentsError.message);
@@ -460,16 +480,7 @@ export default async function DossierPage({ params }: PageProps) {
 
   const documents = (documentsData ?? []) as DocumentRow[];
 
-  const { data: policiesData, error: policiesError } = await readAll(
-    serviceClient
-      .from("insurance_policies")
-      .select("policy_year")
-      .eq("request_id", id)
-      .order("policy_year", {
-        ascending: true,
-      })
-      .order("id"),
-  );
+  const { data: policiesData, error: policiesError } = await detailReads[2];
 
   if (policiesError) {
     throw new Error(policiesError.message);
@@ -483,24 +494,7 @@ export default async function DossierPage({ params }: PageProps) {
     ),
   );
 
-  const { data: activityLogsData, error: activityLogsError } = await readAll(
-    serviceClient
-      .from("activity_logs")
-      .select(
-        `
-          id,
-          action,
-          description,
-          user_id,
-          created_at
-        `,
-      )
-      .eq("request_id", id)
-      .order("created_at", {
-        ascending: false,
-      })
-      .order("id"),
-  );
+  const { data: activityLogsData, error: activityLogsError } = await detailReads[3];
 
   if (activityLogsError) {
     throw new Error(activityLogsError.message);
@@ -508,23 +502,7 @@ export default async function DossierPage({ params }: PageProps) {
 
   const activityLogs = (activityLogsData ?? []) as ActivityLogRow[];
 
-  const { data: requestNotesData, error: requestNotesError } = await readAll(
-    serviceClient
-      .from("request_notes")
-      .select(
-        `
-          id,
-          content,
-          user_id,
-          created_at
-        `,
-      )
-      .eq("request_id", id)
-      .order("created_at", {
-        ascending: false,
-      })
-      .order("id"),
-  );
+  const { data: requestNotesData, error: requestNotesError } = await detailReads[4];
 
   if (requestNotesError) {
     throw new Error(requestNotesError.message);
@@ -535,25 +513,10 @@ export default async function DossierPage({ params }: PageProps) {
   /*
    * Utilisateurs des notes + historique
    */
-  const allUserIds = Array.from(
-    new Set(
-      [
-        ...requestNotes.map((note) => note.user_id),
-
-        ...activityLogs.map((activity) => activity.user_id),
-      ].filter((userId): userId is string => Boolean(userId)),
-    ),
-  );
-
-  const userNames = new Map<string, string>();
-
-  await Promise.all(
-    allUserIds.map(async (userId) => {
-      const displayName = await getUserDisplayName(serviceClient, userId);
-
-      userNames.set(userId, displayName);
-    }),
-  );
+  const userNames = new Map(usersData.users.map(author=>{
+    const fullName=[author.user_metadata?.first_name,author.user_metadata?.last_name].filter(Boolean).join(" ").trim();
+    return [author.id,fullName||author.user_metadata?.name?.toString().trim()||author.email||"Utilisateur"];
+  }));
 
   const notesWithAuthors: NoteWithAuthor[] = requestNotes.map((note) => ({
     id: note.id,
@@ -695,6 +658,12 @@ export default async function DossierPage({ params }: PageProps) {
             </span>
           </div>
         </header>
+
+        <RequestGuidance status={insuranceRequest.status} hasKimlik={insuranceRequest.has_kimlik}
+          documentTypes={documents.map(d=>d.document_type)}
+          age={progressAge({...insuranceRequest,client:null,insurance_duration_years:insuranceRequest.insurance_duration_years},activityLogs.map(log=>({...log,request_id:id})),new Date().toISOString())}
+          agent={agents.find(a=>a.id===insuranceRequest.assigned_agent_id)?.name??"Non affecté"}
+          mustClaim={shouldClaimBeforeTreatment}/>
 
         <div className="mt-4 grid min-w-0 gap-4 sm:mt-6 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 space-y-4 sm:space-y-5">
@@ -901,14 +870,8 @@ export default async function DossierPage({ params }: PageProps) {
                       </div>
 
                       {document.signedUrl ? (
-                        <a
-                          href={document.signedUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-xl border border-brand-border bg-brand-ice px-4 py-2 text-center text-[12px] font-semibold text-brand-navy transition hover:bg-brand-ice sm:w-auto sm:min-h-0 sm:text-sm"
-                        >
-                          Ouvrir
-                        </a>
+                        <DocumentPreview url={document.signedUrl} name={document.original_file_name} mimeType={document.mime_type}/>
+
                       ) : (
                         <span className="text-sm text-red-600">
                           Lien indisponible
@@ -920,7 +883,7 @@ export default async function DossierPage({ params }: PageProps) {
               </div>
 
               <p className="mt-4 text-[10px] leading-5 text-slate-500 sm:text-xs">
-                Les liens sont temporaires et expirent après dix minutes.
+                L’accès aux pièces jointes est vérifié à chaque ouverture.
               </p>
             </section>
 
@@ -930,7 +893,7 @@ export default async function DossierPage({ params }: PageProps) {
             />
           </div>
 
-          <aside className="min-w-0 space-y-4 sm:space-y-5">
+          <aside id="request-actions" className="min-w-0 scroll-mt-48 space-y-4 sm:space-y-5">
             <AssignAgent
               requestId={insuranceRequest.id}
               currentAgentId={insuranceRequest.assigned_agent_id ?? null}

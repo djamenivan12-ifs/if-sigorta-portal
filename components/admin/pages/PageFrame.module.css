@@ -158,3 +158,8 @@
   max-width: 100%;
   white-space: normal;
 }
+
+.sections {position:sticky;top:8.5rem;z-index:20;flex-wrap:nowrap;overflow-x:auto;padding:.55rem;background:#EEF7FFf5;border:1px solid #dce8f2;border-radius:.85rem;scrollbar-width:thin;}
+.sections a {flex-shrink:0;min-height:2.75rem;display:inline-flex;align-items:center;}
+.page h2 {scroll-margin-top:13rem;}
+@media(min-width:1024px){.sections{top:5rem}.page h2{scroll-margin-top:9rem}}

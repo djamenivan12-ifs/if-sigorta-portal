@@ -2,17 +2,19 @@ import { dashboard, type DashboardData, type Period } from "./model";
 
 export type TeamMember = { id: string; name: string; role: "admin" | "agent" };
 export type OverviewFilter =
-  "actions" | "queue" | "payments" | "policies" | "new";
+  "stalled" | "actions" | "queue" | "payments" | "policies" | "new";
 export function adminOverview(
   data: DashboardData,
   period: Period,
   team: TeamMember[] | null,
+  stalledMinutes = 30,
 ) {
   const model = dashboard(data, period);
   const payments = model.actions.filter((r) => r.status === "payment_review");
   const policies = model.actions.filter((r) =>
     ["payment_confirmed", "policy_preparation"].includes(r.status),
   );
+  const stalled=model.actions.filter(row=>row.age!==null&&row.age>=stalledMinutes);
   const counts = new Map<string, number>();
   const selectedIds = new Set(model.selected.map((row) => row.id));
   const teamIds = new Set(team?.map((member) => member.id));
@@ -41,9 +43,11 @@ export function adminOverview(
     model,
     payments,
     policies,
+    stalled,
     workload,
     unknownAssignments,
     lists: {
+      stalled,
       actions: model.actions,
       queue: model.queue,
       payments,

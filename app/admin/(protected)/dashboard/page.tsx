@@ -6,7 +6,7 @@ import { loadAdminOverview } from "@/lib/dashboard/loadAdminOverview";
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; focus?: string }>;
 }) {
   const { user, role } = await requireRole(["admin", "agent"]);
   const name = String(
@@ -23,7 +23,7 @@ export default async function Page({
       loadAdminOverview(),
     ]);
     return (
-      <AdminOverview data={data} team={extra.team} activity={extra.activity} />
+      <AdminOverview key={params.focus??"all"} initialFilter={params.focus==="stalled"?"stalled":"actions"} data={data} team={extra.team} activity={extra.activity} />
     );
   }
   return (

@@ -18,6 +18,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  alter table insurance_policies add foreign key(request_id) references insurance_requests(id) on delete cascade;
  `);
  for(const file of ['20260924124540_client_refunds.sql','202609170008_storage_retention.sql','20261207131257_weekly_cancelled_request_cleanup.sql'])await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations',file),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261207133033_prevent_archived_request_id_reuse.sql'),'utf8'));
  const client=crypto.randomUUID(),id=crypto.randomUUID(),active=crypto.randomUUID(),pay=crypto.randomUUID(),refund=crypto.randomUUID();
  await db.query("insert into clients(id,first_name,last_name,father_name,birth_date,gender,nationality,whatsapp_country_code,whatsapp_number,province_id,district_id,neighborhood_id,street,building_number) values($1,'TEST','TEST','TEST','2000-01-01','male','TEST','+90','5550000000',1,1,1,'TEST','1')",[client]);
  for(const [rid,status] of [[id,'cancelled'],[active,'waiting_payment']])await db.query("insert into insurance_requests(id,request_code,client_id,passport_number,insurance_duration_years,calculated_age,calculated_price,status,has_kimlik,preferred_language,source) values($1::uuid,$1::text,$2,'TEST',1,26,500,$3,false,'fr','direct')",[rid,client,status]);
@@ -44,6 +45,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal((await db.query('select count(*)::int n from client_refunds')).rows[0].n,1);assert.equal((await db.query('select count(*)::int n from cancelled_request_archives')).rows[0].n,0);
  await db.exec('drop trigger test_failure on insurance_requests;drop function refuse_delete();');
  assert.equal((await finish()).rows[0].ok,true);assert.equal((await finish()).rows[0].ok,true);
+ await assert.rejects(()=>db.query('update insurance_requests set id=$1 where id=$2',[id,active]),e=>e.code==='PDU02');
  for(const table of ['client_refunds','payments','uploaded_documents','partner_submission_operations','cancelled_archive_queue'])assert.equal((await db.query('select count(*)::int n from '+table)).rows[0].n,0,table);
  assert.equal((await db.query('select count(*)::int n from insurance_requests')).rows[0].n,1);assert.equal((await db.query('select count(*)::int n from clients')).rows[0].n,1);
  assert.equal((await db.query('select has_financial from cancelled_request_archives')).rows[0].has_financial,true);

@@ -409,6 +409,7 @@ export async function POST(request: Request) {
         }));
         movedStoragePaths.length=0;pendingStoragePaths.length=0;
         const {data:adopted,error:adoptError}=await serviceClient.rpc("create_partner_request",{p_partner_id:partner.id,p_actor_id:authenticatedUser.id,p_submission_id:submissionId,p_payload:payload,p_client:clientSnapshot,p_existing_client_id:existingClientId,p_request:requestFields,p_documents:documentRows});
+        if (adoptError?.code === "PDU02") return jsonError("Ce dossier a été archivé. Ouvrez une nouvelle demande pour continuer.", 409);
         if (adoptError?.code === "PDU01") return jsonError("Une demande existe déjà pour ce client et cette période. Contactez l’administration pour la retrouver.", 409);
         if(adoptError){movedStoragePaths.length=0;pendingStoragePaths.length=0;return jsonError(["40001", "PT409"].includes(adoptError.code)?"Le dossier a changé. Réessayez.":"Le dossier n’a pas pu être enregistré. Réessayez.",["40001", "PT409"].includes(adoptError.code)?409:500);}
         movedStoragePaths.length = 0;

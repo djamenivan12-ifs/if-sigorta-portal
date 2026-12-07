@@ -5,7 +5,7 @@ import { listAllUsers } from "@/lib/supabase/listAllUsers";
 
 import { normalizeActivityAction } from "@/lib/activity/normalizeAction";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { requireRole } from "@/lib/auth/requireRole";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -360,6 +360,10 @@ export default async function DossierPage({ params }: PageProps) {
   }
 
   if (!insuranceRequest) {
+    if (role === "admin") {
+      const archived = await serviceClient.from("cancelled_request_archives").select("id").eq("id", id).maybeSingle();
+      if (archived.data) redirect(`/admin/archives/${id}`);
+    }
     notFound();
   }
 

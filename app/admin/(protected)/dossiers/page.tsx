@@ -437,6 +437,7 @@ export default async function DossiersPage({
       ]}
     >
       <div className="mx-auto w-full min-w-0 max-w-[1500px]">
+        <Link href="/admin/archives" className="mb-4 inline-block font-semibold underline">Archives des dossiers annulés</Link>
         <header data-admin-page-heading="plain" className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:rounded-[1.75rem] sm:p-6 lg:p-8">
           <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>

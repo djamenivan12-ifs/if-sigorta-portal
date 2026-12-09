@@ -67,6 +67,33 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal((await db.query("select finish_notification_result($1,$2,null,'wrong') as ok",[deliveryId,crypto.randomUUID()])).rows[0].ok,false);
  assert.equal((await db.query("select record_notification_delivery('unknown','delivered',now(),null,null) as ok")).rows[0].ok,false);
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query("select record_notification_delivery('wamid-test','delivered',now(),null,null)"),e=>e.code==='42501');await db.exec('reset role');}
+
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261209162550_manual_policy_notification.sql'),'utf8'));
+ const manual=await seed('policy_available',2);
+ await db.query("insert into insurance_policies(request_id,policy_year,storage_path) values($1,1,'private/one')",[manual.id]);
+ const trigger=(actor=agent,operation=crypto.randomUUID(),requestId=manual.id)=>db.query('select claim_policy_notification($1,$2,$3) as result',[requestId,actor,operation]);
+ await assert.rejects(()=>trigger(),e=>e.code==='40001');
+ await db.query("insert into insurance_policies(request_id,policy_year,storage_path) values($1,2,'private/two')",[manual.id]);
+ await db.query("update insurance_requests set client_snapshot=$2,preferred_language='tr' where id=$1",[manual.id,JSON.stringify({first_name:'Snapshot',whatsapp_country_code:'+90',whatsapp_number:'5551234567'})]);
+ await assert.rejects(()=>trigger(other),e=>e.code==='42501');await assert.rejects(()=>trigger(partnerActor),e=>e.code==='42501');
+ const op=crypto.randomUUID();const manualClaim=(await trigger(agent,op)).rows[0].result;
+ assert.equal(manualClaim.claimed,true);assert.equal(manualClaim.event.template,'policy_available');assert.equal(manualClaim.event.payload.phoneNumber,'905551234567');assert.equal(manualClaim.event.payload.preferredLanguage,'tr');assert.equal(manualClaim.event.payload.firstName,'Snapshot');
+ const replay=(await trigger(agent,op)).rows[0].result;assert.equal(replay.claimed,false);assert.equal(replay.event.id,manualClaim.event.id);
+ await assert.rejects(()=>trigger(),e=>e.code==='P0001');
+ await db.query("select finish_notification_result($1,$2,null,'wamid-manual')",[manualClaim.event.id,manualClaim.event.lease_token]);
+ assert.equal((await trigger(agent,op)).rows[0].result.event.status,'sent');
+ await assert.rejects(()=>trigger(admin),e=>e.code==='P0001');
+ await db.query("update notification_outbox set sent_at=now()-interval '2 minutes',created_at=now()-interval '2 minutes',delivery_updated_at=now()-interval '2 minutes' where id=$1",[manualClaim.event.id]);
+ const race=await Promise.allSettled([trigger(admin),trigger(admin)]);assert.equal(race.filter(r=>r.status==='fulfilled').length,1);assert.equal(race.filter(r=>r.status==='rejected').length,1);
+ const pendingRequest=await seed('policy_available');await db.query("insert into insurance_policies(request_id,policy_year,storage_path) values($1,1,'private/one')",[pendingRequest.id]);
+ const pendingId=crypto.randomUUID();await db.query("insert into notification_outbox(id,event_key,request_id,template,payload) values($1::uuid,$1::text,$2,'policy_available','{}')",[pendingId,pendingRequest.id]);
+ const adopted=(await trigger(admin,crypto.randomUUID(),pendingRequest.id)).rows[0].result;assert.equal(adopted.event.id,pendingId);assert.equal(adopted.claimed,true);assert.equal((await db.query('select count(*)::int n from notification_outbox where request_id=$1',[pendingRequest.id])).rows[0].n,1);
+ await db.query("update insurance_requests set source='partner',partner_id=$2 where id=$1",[manual.id,partnerId]);
+ await db.query("update notification_outbox set status='sent',sent_at=now()-interval '3 minutes',created_at=now()-interval '3 minutes',delivery_updated_at=now()-interval '3 minutes' where request_id=$1",[manual.id]);
+ const partnerSend=(await trigger(admin)).rows[0].result.event;assert.equal(partnerSend.template,'partner_policy_available');assert.equal(partnerSend.payload.phoneNumber,'242061234567');
+ await db.query("update insurance_requests set status='cancelled' where id=$1",[manual.id]);await assert.rejects(()=>trigger(admin),e=>e.code==='40001');
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>trigger(admin),e=>e.code==='42501');await db.exec('reset role');}
+ console.log('Manual WhatsApp: assignment, complete policies, snapshots, partner routing, replay, cooldown and queue adoption verified.');
  console.log('Delivery callback race, duplicate events, monotonic status and service-only privileges verified.');
  console.log('Atomic assignment, conflict, rollback, self-assignment and durable email uniqueness verified.');
  console.log('Admin SQL search scope, pagination and storage retention/adoption exclusion verified.');

@@ -3,12 +3,20 @@ import {ProviderError,notificationFailure} from "@/lib/notifications/providerErr
 import {Resend} from "resend";
 import {createServiceClient} from "@/lib/supabase/service";
 import {sendWhatsAppMessage,sendPartnerWhatsAppMessage} from "@/lib/whatsapp/sendWhatsAppMessage";
-type Event={id:string;lease_token:string;event_key:string;template:string;payload:Record<string,string>};
+export type NotificationEvent={id:string;lease_token:string;event_key:string;template:string;payload:Record<string,string>};
 const escape=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]!);
 export async function processOutbox(){
  const db=createServiceClient();const {data,error}=await db.rpc("claim_notifications",{p_limit:3});if(error)throw Error("File de notifications indisponible.");
  let sent=0,failed=0;
- for(const event of (data??[]) as Event[]){let failure:string|null=null;let providerId:string|null=null;const p=event.payload;
+ for(const event of (data??[]) as NotificationEvent[]){
+  const result=await processClaimedNotification(event,db);sent+=result.sent;failed+=result.failed;
+ }
+ return {sent,failed};
+}
+// Both the automatic queue and the dossier button use the same provider request.
+// Only an event atomically leased by the database may enter this function.
+export async function processClaimedNotification(event:NotificationEvent,db=createServiceClient()){
+ let failure:string|null=null;let providerId:string|null=null;const p=event.payload;
   try{
    if(event.template==="payment_admin"){
     if(!process.env.RESEND_API_KEY||!process.env.ADMIN_NOTIFICATION_EMAIL)throw Error("Configuration e-mail absente.");
@@ -28,9 +36,8 @@ export async function processOutbox(){
     if(!p.phoneNumber)throw Error("Destinataire WhatsApp absent.");const result=await sendPartnerWhatsAppMessage({eventId:event.lease_token,phoneNumber:p.phoneNumber,matricule:p.matricule,partnerName:p.partnerName,clientName:p.clientName});providerId=result.messages?.[0]?.id??null;
    }else throw Error("Modèle inconnu.");
    if(!providerId)throw Error("Réponse fournisseur sans identifiant.");
-  }catch(error){failure=notificationFailure(error);failed++;}
+  }catch(error){failure=notificationFailure(error);}
   const {data:finished,error:finishError}=await db.rpc("finish_notification_result",{p_id:event.id,p_token:event.lease_token,p_error:failure,p_provider_id:providerId});
-  if(finishError||!finished)throw Error("Le résultat de l’envoi n’a pas pu être enregistré. Vérifier avant relance.");if(!failure)sent++;
- }
- return {sent,failed};
+  if(finishError||!finished)throw Error("Le résultat de l’envoi n’a pas pu être enregistré. Vérifier avant relance.");
+ return {sent:failure?0:1,failed:failure?1:0,error:failure};
 }

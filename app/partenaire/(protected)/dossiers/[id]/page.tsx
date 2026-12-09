@@ -1,3 +1,4 @@
+import DocumentPreview from "@/components/admin/requests/DocumentPreview";
 import {requestSnapshot} from "@/lib/clients/requestSnapshot";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,8 +9,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import PartnerPolicyDownload from "./PartnerPolicyDownload";
 import PartnerPaymentForm from "./PartnerPaymentForm";
 
-const BUCKET_NAME =
-  "insurance-documents";
+
 
 type PageProps = {
   params: Promise<{
@@ -333,37 +333,10 @@ export default async function PartnerDossierPage({
   /*
    * URL temporaires des documents.
    */
-  const documentsWithUrls =
-    await Promise.all(
-      documents.map(
-        async (
-          document,
-        ) => {
-          const {
-            data,
-            error,
-          } =
-            await serviceClient.storage
-              .from(
-                BUCKET_NAME,
-              )
-              .createSignedUrl(
-                document.storage_path,
-                60 * 10,
-              );
-
-          return {
-            ...document,
-
-            signedUrl:
-              error ||
-              !data
-                ? null
-                : data.signedUrl,
-          };
-        },
-      ),
-    );
+  const documentsWithUrls = documents.map(document => ({
+    ...document,
+    signedUrl: `/api/partner/requests/${id}/documents/${document.id}`,
+  }));
 
   /*
    * ==================================================
@@ -983,16 +956,7 @@ export default async function PartnerDossierPage({
                       </div>
 
                       {document.signedUrl ? (
-                        <a
-                          href={
-                            document.signedUrl
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-full shrink-0 rounded-xl border border-brand-border bg-brand-ice px-4 py-2.5 text-center text-sm font-semibold text-brand-navy transition hover:bg-brand-ice sm:w-auto"
-                        >
-                          Ouvrir
-                        </a>
+                        <DocumentPreview url={document.signedUrl} name={document.original_file_name} mimeType={document.mime_type}/>
                       ) : (
                         <span className="text-sm text-red-600">
                           Lien indisponible
@@ -1005,9 +969,7 @@ export default async function PartnerDossierPage({
             </div>
 
             <p className="mt-4 text-xs leading-5 text-slate-500">
-              Les liens vers les documents
-              sont temporaires et expirent
-              après dix minutes.
+              L’accès aux pièces jointes est vérifié à chaque ouverture.
             </p>
           </section>
         </div>

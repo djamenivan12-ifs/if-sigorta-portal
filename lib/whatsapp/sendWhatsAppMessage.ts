@@ -1,9 +1,11 @@
+import {ProviderError} from "@/lib/notifications/providerError";
 type PreferredLanguage =
   | "fr"
   | "en"
   | "tr";
 
 type SendWhatsAppMessageParams = {
+  eventId?: string;
   phoneNumber: string;
   matricule: string;
   firstName?: string;
@@ -11,6 +13,7 @@ type SendWhatsAppMessageParams = {
 };
 
 type SendPartnerWhatsAppMessageParams = {
+  eventId?: string;
   phoneNumber: string;
   partnerName: string;
   clientName: string;
@@ -60,6 +63,7 @@ function getTemplateName(
 
 export async function sendWhatsAppMessage({
   phoneNumber,
+  eventId,
   matricule,
   firstName,
   preferredLanguage,
@@ -133,6 +137,7 @@ export async function sendWhatsAppMessage({
 
         body:
           JSON.stringify({
+            ...(eventId ? {biz_opaque_callback_data:eventId} : {}),
             messaging_product:
               "whatsapp",
 
@@ -217,15 +222,14 @@ export async function sendWhatsAppMessage({
           templateName,errorCode: result.error?.code},
     );
 
-    throw new Error(
-      result?.error?.message ??
-        "Impossible d’envoyer le message WhatsApp.",
-    );
+    throw new ProviderError("Meta",result.error?.code??response.status);
   }
 
   const messageId =
     result?.messages?.[0]?.id ??
     null;
+
+  if (!messageId) throw new Error("Réponse Meta sans identifiant de message.");
 
   console.log(
     "Notification WhatsApp acceptée par Meta :",
@@ -241,6 +245,7 @@ const PARTNER_TEMPLATE_NAME =
 
 export async function sendPartnerWhatsAppMessage({
   phoneNumber,
+  eventId,
   partnerName,
   clientName,
   matricule,
@@ -308,6 +313,7 @@ export async function sendPartnerWhatsAppMessage({
 
         body:
           JSON.stringify({
+            ...(eventId ? {biz_opaque_callback_data:eventId} : {}),
             messaging_product:
               "whatsapp",
 
@@ -400,15 +406,14 @@ export async function sendPartnerWhatsAppMessage({
           PARTNER_TEMPLATE_NAME,errorCode: result.error?.code},
     );
 
-    throw new Error(
-      result?.error?.message ??
-        "Impossible d’envoyer le message WhatsApp au partenaire.",
-    );
+    throw new ProviderError("Meta",result.error?.code??response.status);
   }
 
   const messageId =
     result?.messages?.[0]?.id ??
     null;
+
+  if (!messageId) throw new Error("Réponse Meta sans identifiant de message.");
 
   console.log(
     "Notification WhatsApp partenaire acceptée par Meta :",

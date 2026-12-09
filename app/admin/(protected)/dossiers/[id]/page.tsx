@@ -199,6 +199,7 @@ function getActivityLabel(action: string) {
 
     whatsapp_sent: "Notification acceptée par WhatsApp",
 
+    policy_whatsapp_requested: "Notification WhatsApp demandée",
     policy_whatsapp_delivered: "WhatsApp livré",
     policy_whatsapp_read: "WhatsApp lu",
     whatsapp_failed: "Échec de la notification WhatsApp",
@@ -666,7 +667,7 @@ export default async function DossierPage({ params }: PageProps) {
           </div>
         </header>
 
-        {insuranceRequest.status === "policy_available" && <Suspense fallback={<p className="my-4 text-sm text-slate-500">Chargement de l’état de notification…</p>}><PolicyNotification requestId={id} code={insuranceRequest.request_code} partner={isPartnerRequest} language={insuranceRequest.preferred_language} canSend={role === "admin" || insuranceRequest.assigned_agent_id === user.id} name={isPartnerRequest ? partnerData?.manager_name || partnerData?.company_name || "Partenaire" : client?.first_name || "Client"} phone={isPartnerRequest ? `${partnerData?.whatsapp_country_code??""}${partnerData?.whatsapp_number??""}` : `${client?.whatsapp_country_code??""}${client?.whatsapp_number??""}`} /></Suspense>}
+        {insuranceRequest.status === "policy_available" && <Suspense fallback={<p className="my-4 text-sm text-slate-500">Chargement de l’état de notification…</p>}><PolicyNotification requestId={id} partner={isPartnerRequest} canSend={role === "admin" || insuranceRequest.assigned_agent_id === user.id} phone={isPartnerRequest ? `${partnerData?.whatsapp_country_code??""}${partnerData?.whatsapp_number??""}` : `${client?.whatsapp_country_code??""}${client?.whatsapp_number??""}`} /></Suspense>}
         <RequestGuidance status={insuranceRequest.status} hasKimlik={insuranceRequest.has_kimlik}
           documentTypes={documents.map(d=>d.document_type)}
           age={progressAge({...insuranceRequest,client:null,insurance_duration_years:insuranceRequest.insurance_duration_years},activityLogs.map(log=>({...log,request_id:id})),new Date().toISOString())}

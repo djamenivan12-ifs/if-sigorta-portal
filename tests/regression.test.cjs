@@ -95,3 +95,4 @@ require('./admin-productivity.test.cjs');
 require("./saved-views.test.cjs");
 
 require("./notification-delivery.test.cjs");
+require("./manual-policy-notification.test.cjs");

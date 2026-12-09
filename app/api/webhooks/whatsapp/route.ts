@@ -1,3 +1,4 @@
+import {recordWhatsAppStatuses} from "@/lib/notifications/whatsappStatus";
 import { verifyWebhookSignature } from "@/lib/security/webhookSignature";
 import { NextResponse } from "next/server";
 
@@ -39,6 +40,8 @@ export async function POST(request:Request) {
   const body=await request.text();
   if(body.length>1024*1024) return NextResponse.json({success:false},{status:413});
   if(!verifyWebhookSignature(body,request.headers.get("x-hub-signature-256"),secret)) return NextResponse.json({success:false},{status:403});
-  try { JSON.parse(body); return NextResponse.json({success:true}); }
-  catch {return NextResponse.json({success:false},{status:400});}
+  let payload:unknown;
+  try { payload=JSON.parse(body); } catch {return NextResponse.json({success:false},{status:400});}
+  try {await recordWhatsAppStatuses(payload);return NextResponse.json({success:true});}
+  catch {return NextResponse.json({success:false},{status:503});}
 }

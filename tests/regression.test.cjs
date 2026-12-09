@@ -93,3 +93,5 @@ require('./admin-performance.test.cjs');
 require('./admin-productivity.test.cjs');
 
 require("./saved-views.test.cjs");
+
+require("./notification-delivery.test.cjs");

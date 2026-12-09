@@ -691,10 +691,10 @@ export default function RequestTimeline({
         "whatsapp",
 
       label:
-        "Client notifié",
+        "Notification acceptée",
 
       description:
-        "Le client a été informé sur WhatsApp que son assurance est disponible.",
+        "WhatsApp a accepté le message. La livraison au destinataire doit être confirmée séparément.",
 
       date:
         whatsappDate,
@@ -907,7 +907,7 @@ export default function RequestTimeline({
 
           <p className="mt-1 text-xs leading-5 text-slate-500">
             {isCompleted
-              ? "Durée totale jusqu’à la notification du client."
+              ? "Durée totale jusqu’à l’acceptation du message par WhatsApp."
               : "Temps écoulé depuis la création du dossier."}
           </p>
         </div>

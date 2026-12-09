@@ -14,7 +14,7 @@ export default function PdfPreview({blob}:{blob:Blob}) {
   let cancelled=false,loading:PDFDocumentLoadingTask|undefined;
   void import("pdfjs-dist/legacy/build/pdf.mjs").then(async library=>{
    if(cancelled)return;
-   library.GlobalWorkerOptions.workerSrc=new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs",import.meta.url).toString();
+   library.GlobalWorkerOptions.workerSrc=`/vendor/pdfjs/${library.version}/pdf.worker.min.mjs`;
    const data=new Uint8Array(await blob.arrayBuffer());if(cancelled)return;
    loading=library.getDocument({data,enableXfa:false,useSystemFonts:true});
    const document=await loading.promise;if(!cancelled)setPdf(document);

@@ -1,0 +1,23 @@
+# IF AUTO — préproduction et décision de mise en service
+
+## État vérifié
+- Tests de la plateforme et verrouillage des API locales réussis sur f89798b.
+- Candidat de contrôle financier SQL testé sur base jetable; pas de migration installée.
+- Audit initial: application runtime 13 findings (6 moderate, 6 high, 1 critical); all dependencies 23 (13 moderate, 8 high, 2 critical); worker 0. Framework upgrade candidate job 48844619138 resolves versions in an isolated runner. Do not merge an unreviewed lockfile or bypass the audit.
+
+## Préparer un projet de test distinct
+1. The owner must identify a separate staging Supabase project and its non-production hosting target. Never point the local bridge or a development environment at production. No production data copy: schema-only baseline, reviewed configuration, then synthetic records.
+2. This repository starts with incremental migrations, not a complete initial schema. Recover the approved schema-only baseline from the owner-managed source. Verify migration history rather than blindly applying all files.
+3. Execute supabase/preflight/if-auto-schema.sql in the staging SQL editor once the baseline and intended migrations are present; missing checks must block progression. It only inspects catalogs.
+4. Execute supabase/preflight/if-auto-gates.sql after the inventory passes. All five boolean checks are required for the initial staging configuration. Never use this as permission to enable the worker.
+5. Promote the candidate financial SQL only with staging migration tooling and a real concurrent connection test; select the owner's actual cap and product allowlist, not the test values.
+6. Build restricted staging worker endpoints and technical identity. Existing local endpoints explicitly deny production-mode use; do not remove that guard as a shortcut. Dedicated short-lived scoped credential, no service-role on worker; audit, rate limit and rotation.
+7. Validate provider permission, actual confirmation and independent debit reference for 1/2-year policies, original identity/country, true field semantics on all contract templates, and recovery without purchasing again.
+8. Connect private staging Storage, verify bytes and field semantics after upload/copy; test completion/notification outbox on synthetic data and controlled recipients only. Test manual Skyline operations and automatic commitments under genuine concurrent connections.
+9. Resolve high/critical runtime dependency findings; run fresh CI, rollback and recovery drills, and confirm host health/monitoring.
+10. Owner signs off the final release and separately authorizes actual activation. Until then keep both gates OFF. No production deployments, purchase, email or WhatsApp send is authorized by this document.
+
+## Stop criteria
+Unknown provider outcome: freeze and reconcile, never retry purchase. Missing or mismatched PDF: retain reservation, alert, do not finalize. Missing evidence or unverified staging: no live mode.
+
+The preflight is a read-only aid, not an implementation of the production worker or an executed staging check. No project provisioned or credentials requested.

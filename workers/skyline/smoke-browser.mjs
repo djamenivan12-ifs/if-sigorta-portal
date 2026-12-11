@@ -157,15 +157,24 @@ try{
  await page.setContent('<section><h3>Kredi Bilgileri</h3><div>Mevcut krediniz: 0,00 ₺</div></section>');
  assert.equal((await inspectAvailableCredit(page)).balanceCents,0);
  assert.equal(unexpected.length,0);
- // Inspect a synthetic history table; no customer or URL text escapes.
+ // Inspect exact two-row history header with a filter row before labels.
  await page.goto(origin+"/app/policeIslemleri");
- await page.setContent('<table><thead><tr><th>Poliçe No</th><th>Sigortalı</th><th>Durum</th><th>İşlemler</th></tr></thead><tbody><tr><td>PRIVATE_POLICY</td><td>PRIVATE_NAME</td><td>Onaylandı</td><td><a title="Poliçeyi İndir" href="/PRIVATE_URL" download><i class="fa-download"></i></a><button title="PRIVATE_TOOLTIP">PRIVATE_BUTTON</button></td></tr></tbody></table>');
+ const historyHeaders=["Tür","ID","Poliçe No","Poliçe Sahibi","İlgili Kişi","Prim","Tahsilat","Poliçe Başlangıç","Oluşturma Tarihi","Şirket","Durum","Ödeme",""];
+ await page.setContent('<table><thead><tr>'+historyHeaders.map(()=>'<th><input></th>').join("")+'</tr><tr>'+historyHeaders.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody><tr><td>Yabancı Sağlık</td><td>PRIVATE_ID</td><td title="1234567890123">123456...</td><td>PRIVATE_AGENCY</td><td title="PRIVATE NAME">PRIVATE...</td><td>575 ₺</td><td>345 ₺</td><td>01-01-2027</td><td>01-12-2026</td><td>GIG</td><td>Onaylandı</td><td></td><td><button title="İndir"></button><button title="PRIVATE_TOOLTIP">PRIVATE_BUTTON</button></td></tr></tbody></table>');
  const historyReport=await inspectPolicyHistory(page);
  assert.equal(historyReport.visibleTableCount,1);
- assert.equal(historyReport.tables[0].visibleRowCount,1);
- assert(historyReport.tables[0].columns[0].controls.some(c=>c.title==="Poliçeyi İndir"&&c.hasDownload));
+ assert.equal(historyReport.tables[0].layout,"observed_13_column_layout");
+ assert.equal(historyReport.tables[0].headerRowCount,2);
+ assert.equal(historyReport.tables[0].rowShapeVerified,true);
+ assert.equal(historyReport.tables[0].valueShapes.policyNumber.titleCandidate,1);
+ assert.equal(historyReport.tables[0].valueShapes.insuredName.titleCandidate,1);
+ assert(historyReport.tables[0].columns[0].column===13);
+ assert(historyReport.tables[0].columns[0].controls.some(c=>c.title==="İndir"));
  assert(!JSON.stringify(historyReport).includes("PRIVATE"));
+ assert(!JSON.stringify(historyReport).includes("123456"));
  assert.equal(historyReport.downloadPerformed,false);
+ await page.locator("thead tr").last().evaluate(e=>e.children[4].textContent="Unknown");
+ assert.equal((await inspectPolicyHistory(page)).tables[0].layout,"unrecognized_header");
  assert.equal(unexpected.length,0);
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");

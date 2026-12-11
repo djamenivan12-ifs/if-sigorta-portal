@@ -203,12 +203,33 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
 
  // Completion uses the real adoption RPC and synthetic storage preparation rows.
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211160000_if_auto_completion.sql'),'utf8'));
+ // Candidate financial policy, deliberately NOT a deployed migration.
+ await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-financial-policy-candidate.sql'),'utf8'));
+ await ready(true);await setAuto(admin,true,8);
+ const guarded=await paid();const guardedToken=await reserve(guarded.id);assert(guardedToken);
+ await assert.rejects(()=>prep(guarded,guardedToken.leaseToken),e=>e.code==='42501');
+ await db.query("insert into if_auto_financial_policy values('if_auto',1000,array['GIG ECO','GULF ECO'])");
+ await assert.rejects(()=>prep(guarded,guardedToken.leaseToken,414,1500,1200),e=>e.code==='42501');
+ await assert.rejects(()=>db.query("select prepare_if_auto_purchase($1,$2,'UNAPPROVED',414,1500,500,clock_timestamp())",[guarded.id,guardedToken.leaseToken]),e=>e.code==='42501');
+ assert.equal((await db.query("select count(*)::int n from if_auto_purchase_intents where request_id=$1",[guarded.id])).rows[0].n,0);
+ assert.equal((await db.query("select release_if_auto_reservation($1,$2,'fixture guard test') as ok",[guarded.id,guardedToken.leaseToken])).rows[0].ok,true);
+ // Earlier verified-but-unposted fixture intent remains a protected commitment.
+ await assert.rejects(()=>db.query("insert into insurance_company_withdrawals values($1,1,null)",[insurer]),e=>e.code==='40001');
+ await assert.rejects(()=>db.query("update insurance_requests set insurance_company_id=$2,actual_insurance_cost=414,status='policy_preparation',insurance_company_selected_at=now() where id=$1",[guarded.id,insurer]),e=>e.code==='40001');
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  await assert.rejects(()=>db.query("update if_auto_financial_policy set max_cost=999999"),e=>e.code==='42501');
+  await db.exec('reset role');
+ }
+ // Keep the original revision trajectory for the subsequent completion tests.
+ await ready(false);
+ console.log('Candidate owner-set financial policy, unapproved product, excessive cap, manual withdrawal and manual commitment guards verified.');
  const technical=crypto.randomUUID();
  await db.query("insert into auth.users values($1,$2)",[technical,JSON.stringify({role:'agent',automation_agent:'if_auto'})]);
  // The prior reservation was frozen before the dates were set: simulate the existing request's original dates.
  // Set the original start date on a fresh dossier before reserving it.
  await db.query("select release_if_auto_reservation($1,$2,'test release')",[g.id,gr.leaseToken]);
- await ready(true);await setAuto(admin,true,8);
+ await ready(true);await setAuto(admin,true,9);
  const z=await seed();await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01' where id=$1",[z.id]);
  await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',650,'confirmed',now())",[z.id]);
  await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[z.id]);

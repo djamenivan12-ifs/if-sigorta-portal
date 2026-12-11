@@ -1,0 +1,24 @@
+name: IF AUTO dependency security audit
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - '.github/workflows/if-auto-security.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'workers/skyline/package*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit production and development dependencies without installing or changing packages
+        run: |
+          node scripts/if-auto-audit-dependencies.mjs

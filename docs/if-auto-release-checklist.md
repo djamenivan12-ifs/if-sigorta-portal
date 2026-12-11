@@ -25,3 +25,6 @@ Before staging: choose a separate Supabase project and non-production hosting en
 
 ## Compiled release lock test
 The isolated two-year SQL workflow and Next build passed on 083fe44. CI now starts the compiled application on loopback, intentionally sets all local test switches, uses an ephemeral key and a local database canary, and verifies all four development-only routes return 503 without touching the database. This tests production-mode code locally, not a real deployment. Do not confuse a successful lock test with production readiness: live worker routes, actual provider purchase authorization, verified policy semantics, private Storage, technical identity, financial concurrency and dependency audit still require evidence. CI pending for this addition.
+
+## Finance hardening candidate
+The financial policy/manual-guard SQL is currently a tested-intent candidate in tests/fixtures, not an installed migration. Promote only after review of actual staging schema, concurrent transactions and all manual accounting mutations. The cap and product allowlist must be explicitly configured by the owner; no default approval. The independent npm dependency audit reports production findings without modifying lockfiles; review before activation.

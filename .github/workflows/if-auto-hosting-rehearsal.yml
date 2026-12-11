@@ -19,7 +19,7 @@ jobs:
       - name: Build minimal preview-monitor image
         run: |
           docker build --pull -f workers/skyline/Dockerfile.preview-monitor -t if-auto-preview-monitor:ci workers/skyline
-          docker image inspect node:22-bookworm-slim --format '{{json .RepoDigests}}'
+          docker image inspect if-auto-preview-monitor:ci --format '{{.Id}}'
       - name: Check missing opt-in fails closed
         run: |
           set +e

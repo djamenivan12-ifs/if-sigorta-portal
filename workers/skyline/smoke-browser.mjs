@@ -1,4 +1,5 @@
 import { chromium } from "playwright-core";
+import { inspectQuoteStructure } from "./supervised-quote.mjs";
 import assert from "node:assert/strict";
 import { beginWidgetObservation,finishWidgetObservation } from "./widget-observation.mjs";
 import { describeControls } from "./inspect-controls.mjs";
@@ -102,6 +103,13 @@ try{
  await page.locator("button").evaluate(e=>e.addEventListener("click",()=>{e.parentElement.parentElement.querySelector("input").value=e.textContent;e.parentElement.hidden=true;}));
  await writeKnownField(page,"province","Karabük");
  assert.equal(await page.locator("input").inputValue(),"KARABÜK");
+ await page.setContent('<table><thead><tr><th>Şirket</th><th>Ürün</th><th>Tahsilat</th><th>İşlem</th></tr></thead><tbody><tr><td>GULF SİGORTA</td><td>ECO</td><td>414,00 ₺</td><td><button title="Satın Al" class="btn-success"><i class="fa-check"></i></button></td></tr><tr><td>PRIVATE_UNKNOWN_NAME</td><td>PRIVATE_UNKNOWN_PRODUCT</td><td>498,00 ₺</td><td><button disabled>Satın Al</button></td></tr></tbody></table>');
+ const quotes=await inspectQuoteStructure(page);
+ assert.equal(quotes.lowestObservedCents,41400);
+ assert.equal(quotes.eligibleOfferSelected,false);
+ assert(quotes.offerStructure[0].rows[0].columns.some(c=>c.companies.includes("GULF SİGORTA")));
+ assert(quotes.offerStructure[0].rows[0].columns.some(c=>c.controls.some(b=>b.action==="Satın Al"&&!b.disabled)));
+ assert(!JSON.stringify(quotes).includes("PRIVATE_UNKNOWN"));
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

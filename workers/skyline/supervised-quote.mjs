@@ -22,19 +22,58 @@ export function summarizeQuoteTables(tables){
  const usable=results.length===1&&results[0].rows.length>0&&results[0].rows.every(r=>r.valid);
  return {tables:results,lowestObservedCents:usable?Math.min(...results[0].rows.map(r=>r.cents)):null,eligibleOfferSelected:false};
 }
+
+// Fixed commercial vocabulary only. Unknown labels are not guessed or exported.
+export function describeOfferTable(table){
+ const norm=v=>String(v??"").normalize("NFC").trim().replace(/\s+/g," ").toLocaleUpperCase("tr");
+ const headerWords=["Şirket","Sigorta Şirketi","Firma","Ürün","Ürün Adı","Paket","Sigorta","Poliçe Fiyatı","Tahsilat","İşlem","İşlemler","Satın Al","Durum","Teminat","Plan","Şirket / Ürün"];
+ const companies=["GIG","GIG SİGORTA","GULF","GULF SİGORTA","DEMİR","DEMİR SİGORTA","ANKARA","ANKARA SİGORTA","SOMPO","SOMPO SİGORTA"];
+ const products=["ECO","EKONOMİK","GÜMÜŞ","ALTIN","PLATİN","STANDART","GOLD","SILVER","PREMIUM","PLUS","YSS","YABANCI SAĞLIK"];
+ const known=(v,words)=>words.find(w=>norm(w)===norm(v))??null;
+ const header=table.querySelector("thead tr")??table.querySelector("tr:has(th)");
+ const headerCells=header?[...header.querySelectorAll(":scope > th,:scope > td")]:[];
+ const headers=headerCells.map(c=>known(c.innerText,headerWords)??"other");
+ const col=headers.indexOf("Tahsilat");
+ const visibleRows=[...table.querySelectorAll("tbody tr")].filter(r=>r.getClientRects().length&&r.querySelector("td"));
+ const rows=visibleRows.slice(0,60).map(r=>{
+  const cells=[...r.querySelectorAll(":scope > td")];
+  const descriptors=cells.map((c,index)=>{
+   // Restrict commercial matching to exact known lines or complete known pairs.
+   const lines=(c.innerText??"").split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+   const candidateCompanies=new Set(),candidateProducts=new Set();
+   for(const line of lines){
+    const company=known(line,companies),product=known(line,products);
+    if(company)candidateCompanies.add(company);
+    if(product)candidateProducts.add(product);
+    for(const co of companies)for(const pr of products){
+     if(norm(line)===norm(co+" "+pr)){candidateCompanies.add(co);candidateProducts.add(pr);}
+    }
+   }
+   const controls=[...c.querySelectorAll("button,a,[role=button]")].filter(e=>e.getClientRects().length).slice(0,8).map(e=>{
+    const attrs=[e.textContent,e.getAttribute("title"),e.getAttribute("aria-label")];
+    const action=attrs.some(v=>norm(v)===norm("Satın Al"))?"Satın Al":null;
+    const iconClasses=["fa-check","fa-check-circle","bi-check","bi-check-circle","text-success","btn-success","fa-times","bi-x","text-danger","btn-danger"];
+    const icons=[...new Set([e,...e.querySelectorAll("i,span,svg")].flatMap(el=>[...el.classList].filter(x=>iconClasses.includes(x))))];
+    return {tag:e.localName==="a"?"a":e.localName==="button"?"button":"role_button",action,disabled:e.matches(":disabled,[aria-disabled=true],.disabled"),icons};
+   });
+   return {column:index+1,companies:[...candidateCompanies],products:[...candidateProducts],controls};
+  }).filter(c=>c.companies.length||c.products.length||c.controls.length);
+  return {cells:cells.map((c,i)=>i===col?c.innerText:""),descriptors};
+ });
+ return {headers,rows:rows.map(r=>r.cells),descriptors:rows.map(r=>r.descriptors),truncated:visibleRows.length>60};
+}
 export async function inspectQuoteStructure(page){
  if(!isFormUrl(page.url()))throw Error("Unexpected quote page");
  // Only visible semantic tables and exact known header; cap rows and cells.
- const raw=await page.locator("table:visible").evaluateAll(tables=>tables.slice(0,12).map(t=>{
-  const header=t.querySelector("thead tr")??t.querySelector("tr:has(th)");
-  const headers=header?[...header.querySelectorAll("th,td")].map(c=>c.innerText.trim().toLocaleLowerCase("tr")==="tahsilat"?"Tahsilat":"other"):[];
-  const col=headers.indexOf("Tahsilat");
-  const rows=[...t.querySelectorAll("tbody tr")].filter(r=>r.getClientRects().length&&r.querySelector("td")).slice(0,60).map(r=>[...r.querySelectorAll(":scope > td")].map((c,i)=>i===col?c.innerText:""));
-  return {headers,rows};
- }));
+ const tables=page.locator("table:visible");
+ const tableCount=await tables.count();
+ if(tableCount>12)throw Error("Too many visible tables");
+ // evaluate each table separately to keep the browser-side helper self-contained.
+ const raw=[];
+ for(let i=0;i<tableCount;i++)raw.push(await tables.nth(i).evaluate(describeOfferTable));
  const summary=summarizeQuoteTables(raw);
  if(!isFormUrl(page.url()))throw Error("Unexpected quote page");
- return {visibleTableCount:raw.length,...summary};
+ return {visibleTableCount:raw.length,...summary,lowestObservedCents:raw.some(t=>t.truncated)?null:summary.lowestObservedCents,offerStructure:raw.filter(t=>t.headers.includes("Tahsilat")).map(t=>({headers:t.headers,truncated:t.truncated,rows:t.descriptors.map((columns,i)=>({row:i+1,columns}))}))};
 }
 export async function requestSupervisedQuote(page,report,ask){
  if(!report?.startDateVerified||report.quotePerformed||report.purchasePerformed)throw Error("Unverified preparation");

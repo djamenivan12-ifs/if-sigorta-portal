@@ -1,0 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {handle} from "./r2-auth-smoke-worker.mjs";
+const token="a".repeat(32),id="00000000-0000-4000-8000-000000000001";
+const req=(auth=token)=>new Request("https://fixture.invalid/auth-smoke",{method:"POST",headers:{Authorization:"Bearer "+auth}});
+function fixture(){const store=new Map();let reads=0,writes=0,deletes=0;const bucket={head:async k=>store.has(k)?{}:null,put:async(k,b)=>{writes++;if(store.has(k))return null;store.set(k,b.slice());return{}},get:async k=>{reads++;const b=store.get(k);return b?{size:b.length,arrayBuffer:async()=>b.buffer}:null},delete:async k=>{deletes++;store.delete(k)}};return{store,bucket,get reads(){return reads},get writes(){return writes},get deletes(){return deletes},env:{TEST_TOKEN:token,R2_TEST_MODE:"synthetic-only",R2_TEST:bucket}}}
+test("synthetic authorization rehearsal and cleanup",async()=>{const f=fixture();const r=await handle(req(),f.env,()=>id);assert.equal(r.status,200);const d=await r.json();for(const k of ["authorizedRead","wrongObjectBlocked","expiredBlocked","tamperedBlocked","wrongMethodBlocked","missingGrantBlocked","unauthorizedBucketReadsZero","cleanupVerified"])assert.equal(d[k],true);assert.equal(f.reads,1);assert.equal(f.writes,1);assert.equal(f.deletes,1);assert.equal(f.store.size,0)});
+test("unauthenticated and non-test configuration cannot access storage",async()=>{const f=fixture();assert.equal((await handle(req("wrong"),f.env,()=>id)).status,401);assert.equal((await handle(req(),{...f.env,R2_TEST_MODE:"live"},()=>id)).status,503);assert.equal(f.writes,0);assert.equal(f.reads,0)});
+test("preexisting fixture is never removed",async()=>{const f=fixture();const k="if-storage-auth-smoke/"+id.replaceAll("-","")+".bin";f.store.set(k,new Uint8Array([1]));assert.equal((await handle(req(),f.env,()=>id)).status,502);assert.equal(f.writes,0);assert.equal(f.deletes,0);assert.equal(f.store.size,1)});

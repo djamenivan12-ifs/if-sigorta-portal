@@ -144,4 +144,32 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_jobs'),e=>e.code==='42501');await assert.rejects(()=>reserve(stale.id),e=>e.code==='42501');await db.exec('reset role');}
  await ready(false);await setAuto(admin,false,5);
 
+
+ // Financial reservation tests: standalone accounting fixtures, no provider calls.
+ await db.exec("create table insurance_cost_rates(id uuid primary key default gen_random_uuid(),insurance_company_id uuid,min_age int,max_age int,duration_years int,real_cost numeric,effective_from date,created_at timestamptz default now(),is_active boolean);create table insurance_company_deposits(insurance_company_id uuid,amount numeric,deposit_date date);create table insurance_company_withdrawals(insurance_company_id uuid,amount numeric,cancelled_at timestamptz);");
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211150000_if_auto_accounting.sql'),'utf8'));
+ await db.query("insert into insurance_cost_rates(insurance_company_id,min_age,max_age,duration_years,real_cost,effective_from,is_active) values($1,0,100,1,414,current_date-1,true)",[insurer]);
+ await db.query("insert into insurance_company_deposits values($1,2000,current_date-1)",[insurer]);
+ await ready(true);await setAuto(admin,true,6);
+ const f=await paid();const fr=await reserve(f.id);
+ const g=await paid();const gr=await reserve(g.id);
+ const prep=(r,token,cost=414,credit=1000,cap=500)=>db.query("select prepare_if_auto_purchase($1,$2,'GIG ECO',$3,$4,$5,clock_timestamp()) as result",[r.id,token,cost,credit,cap]);
+ await assert.rejects(()=>prep(f,fr.leaseToken,415),e=>e.code==='22023');
+ await assert.rejects(()=>prep(f,fr.leaseToken,414,400),e=>e.code==='22023');
+ await assert.rejects(()=>prep(f,fr.leaseToken,414,1000,400),e=>e.code==='22023');
+ const intent=(await prep(f,fr.leaseToken)).rows[0].result;assert.equal(intent.state,'uncertain');assert.equal(intent.companyCode,'skyline');
+ await assert.rejects(()=>prep(f,fr.leaseToken),e=>e.code==='40001');
+ await assert.rejects(()=>prep(g,gr.leaseToken),e=>e.code==='40001');
+ const verify=(cost,reference='TEST-DEBIT')=>db.query("select verify_if_auto_purchase($1,$2,$3,$4) as result",[f.id,fr.leaseToken,cost,reference]);
+ assert.equal((await verify(415)).rows[0].result,false);
+ assert.equal((await db.query("select release_if_auto_reservation($1,$2,'unsafe release') as result",[f.id,fr.leaseToken])).rows[0].result,false);
+ await setAuto(admin,false,7);
+ assert.equal((await verify(414)).rows[0].result,true);
+ assert.equal((await verify(414)).rows[0].result,true);
+ assert.equal((await verify(414,'OTHER')).rows[0].result,false);
+ assert.equal((await db.query("select release_if_auto_reservation($1,$2,'unsafe release') as result",[f.id,fr.leaseToken])).rows[0].result,false);
+ assert.equal((await db.query("select actual_insurance_cost from insurance_requests where id=$1",[f.id])).rows[0].actual_insurance_cost,null);
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_purchase_intents'),e=>e.code==='42501');await assert.rejects(()=>prep(g,gr.leaseToken),e=>e.code==='42501');await db.exec('reset role');}
+ await ready(false);
+
 }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

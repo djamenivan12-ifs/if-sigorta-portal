@@ -5,18 +5,19 @@ import { isFormUrl,classifyPages } from "./inspection-target.mjs";
 import { describeControls } from "./inspect-controls.mjs";
 import { observeLookupShape } from "./lookup-trigger.mjs";
 import { classifyLookupTransition } from "./lookup-state.mjs";
-import { observeLookupNetwork } from "./lookup-network.mjs";
+import { observeLookupNetwork,createSocketObserver } from "./lookup-network.mjs";
 
 if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  console.error("Autorisation de consultation requise. Aucune connexion.");
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
-let browser,terminal,stage="browser";
+let browser,terminal,socketObserver,stage="browser";
 try{
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
  context.on("page",attachSkylineSafety);
+ if(process.argv.includes("--network"))socketObserver=createSocketObserver(context);
  const page=await context.newPage();
  stage="login_page";
  await page.goto(origin+"/login");
@@ -44,12 +45,14 @@ try{
    const newClient=process.argv.includes("--new-client");
    console.log(newClient?"Utilisez uniquement le passeport d’un nouveau dossier de test autorisé, non enregistré dans Skyline. Quittez le champ et observez tout message ou indicateur de chargement. Ne demandez aucun devis.":"Dans le navigateur, utilisez un dossier de test autorisé déjà enregistré. Saisissez le passeport puis cliquez dans un autre champ. Ne demandez aucun devis.");
    const monitor=process.argv.includes("--network")?observeLookupNetwork(target):null;
+   socketObserver?.start(target);
    try{
     await terminal.question("Une fois la recherche terminée, revenez ici et appuyez sur Entrée. ");
     const after=await observeLookupShape(target);
     const network=monitor?.stop();
-    console.log(JSON.stringify({mode:"lookup_observation",scenario:newClient?"new_client":"existing_client",classification:classifyLookupTransition(before,after),before,after,...(network?{network}:{})},null,2));
-   }finally{monitor?.stop();}
+    const sockets=socketObserver?.stop();
+    console.log(JSON.stringify({mode:"lookup_observation",scenario:newClient?"new_client":"existing_client",classification:classifyLookupTransition(before,after),before,after,...(network?{network,sockets}:{})},null,2));
+   }finally{monitor?.stop();socketObserver?.stop();}
   }else console.log(JSON.stringify({mode:"structure_only_v2",fields},null,2));
   break;
  }
@@ -57,6 +60,7 @@ try{
  console.error("Inspection arrêtée. Étape : "+stage+" ; diagnostic : "+(error?.name==="TimeoutError"?"timeout":"interrupted_or_unavailable")+". Aucun achat tenté.");
  process.exitCode=1;
 }finally{
+ socketObserver?.dispose();
  terminal?.close();
  await browser?.close();
 }

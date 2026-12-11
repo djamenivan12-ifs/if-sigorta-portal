@@ -1,0 +1,11 @@
+{
+  "mode": "simulation",
+  "approvedProducts": [
+    {
+      "company": "GULF",
+      "product": "ECO"
+    }
+  ],
+  "maxCents": 50000,
+  "balanceCents": 50000
+}

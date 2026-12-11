@@ -7,14 +7,15 @@
     "node": ">=22"
   },
   "scripts": {
-    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs && node smoke-browser.mjs",
+    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs simulate-selection.test.mjs && node smoke-browser.mjs",
     "inspect:skyline": "node inspect-skyline.mjs",
     "inspect:lookup": "node inspect-skyline.mjs --lookup",
     "inspect:lookup:new": "node inspect-skyline.mjs --lookup --new-client",
     "inspect:lookup:network": "node inspect-skyline.mjs --lookup --new-client --network",
     "inspect:lookup:network:existing": "node inspect-skyline.mjs --lookup --network",
     "prepare:supervised": "node inspect-skyline.mjs --prepare",
-    "quote:supervised": "node inspect-skyline.mjs --prepare --quote"
+    "quote:supervised": "node inspect-skyline.mjs --prepare --quote",
+    "selection:simulate": "node inspect-skyline.mjs --prepare --quote --simulate"
   },
   "dependencies": {
     "playwright-core": "1.65.2"

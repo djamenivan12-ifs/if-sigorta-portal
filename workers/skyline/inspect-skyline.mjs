@@ -2,6 +2,7 @@ import { chromium } from "playwright-core";
 import { readFile } from "node:fs/promises";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote } from "./supervised-quote.mjs";
+import { simulateSelection } from "./simulate-selection.mjs";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
@@ -52,6 +53,11 @@ try{
     stage="supervised_prepare/quote_preview";
     const quotes=await requestSupervisedQuote(target,report,async prompt=>(await terminal.question(prompt)).trim());
     console.log(JSON.stringify(quotes,null,2));
+    if(process.argv.includes("--simulate")&&quotes.quotePerformed){
+     stage="supervised_prepare/selection_simulation";
+     const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
+     console.log(JSON.stringify({selectionSimulation:simulateSelection(report,quotes,limits)},null,2));
+    }
     await terminal.question("Ne cliquez sur aucun achat. Appuyez sur Entrée pour fermer le navigateur. ");
    }else await terminal.question("Contrôlez le formulaire sans demander de devis. Appuyez sur Entrée pour fermer le navigateur. ");
   }else if(process.argv.includes("--lookup")){

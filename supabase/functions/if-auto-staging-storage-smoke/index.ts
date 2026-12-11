@@ -71,7 +71,7 @@ Deno.serve(async(req:Request)=>{
   phase="transaction";
   const {data,error}=await db.rpc("if_auto_staging_integrated_probe",{p_request:requestId,p_admin:actors[0],p_actor:actors[1],p_sizes:files.map(f=>f.bytes.length)});
   if(error||data?.status!=="hosted_synthetic_completion_verified")throw Error("transaction");
-  for(const key of ["actualStorageMetadataVerified","twoPolicies","exclusiveReservation","wrongDebitRejected","incompleteCompletionRejected","idempotentCompletion","uniqueOutbox","rolledBack","automationDisabled"]){
+  for(const key of ["actualStorageMetadataVerified","twoPolicies","exclusiveReservation","wrongDebitRejected","accountingFreezeVerified","incompleteCompletionRejected","idempotentCompletion","uniqueOutbox","rolledBack","automationDisabled"]){
    if(data[key]!==true)throw Error("transaction_invariant");
   }
   passed=true;
@@ -85,5 +85,5 @@ Deno.serve(async(req:Request)=>{
   const results=await Promise.allSettled(actors.map(id=>db.auth.admin.deleteUser(id)));
   actorsCleaned=results.every(r=>r.status==="fulfilled"&&!r.value.error);
  }
- return passed&&cleaned&&actorsCleaned?reply(200,{status:"staging_storage_verified",authenticatedGitHubWorkflow:true,hostedDatabaseRead:true,automationDisabled:true,uploadVerified:true,copyVerified:true,byteIntegrityVerified:true,anonymousDownloadBlocked:true,temporaryFilesRemoved:true,temporaryActorsRemoved:true,hostedTransactionalCompletionVerified:true,twoDistinctAnnualFiles:true,missingPreparationRejected:true,uniqueOutboxVerified:true,transactionRolledBack:true,realCustomerDataUsed:false,providerContacted:false,purchasePerformed:false}):reply(503,{error:"synthetic_storage_probe_failed",phase,temporaryFilesRemoved:cleaned,temporaryActorsRemoved:actorsCleaned});
+ return passed&&cleaned&&actorsCleaned?reply(200,{status:"staging_storage_verified",authenticatedGitHubWorkflow:true,hostedDatabaseRead:true,automationDisabled:true,uploadVerified:true,copyVerified:true,byteIntegrityVerified:true,anonymousDownloadBlocked:true,temporaryFilesRemoved:true,temporaryActorsRemoved:true,hostedTransactionalCompletionVerified:true,accountingFreezeVerified:true,twoDistinctAnnualFiles:true,missingPreparationRejected:true,uniqueOutboxVerified:true,transactionRolledBack:true,realCustomerDataUsed:false,providerContacted:false,purchasePerformed:false}):reply(503,{error:"synthetic_storage_probe_failed",phase,temporaryFilesRemoved:cleaned,temporaryActorsRemoved:actorsCleaned});
 });

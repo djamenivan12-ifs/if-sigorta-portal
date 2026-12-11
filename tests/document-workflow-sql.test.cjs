@@ -172,4 +172,38 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_purchase_intents'),e=>e.code==='42501');await assert.rejects(()=>prep(g,gr.leaseToken),e=>e.code==='42501');await db.exec('reset role');}
  await ready(false);
 
+
+ // Completion uses the real adoption RPC and synthetic storage preparation rows.
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211160000_if_auto_completion.sql'),'utf8'));
+ const technical=crypto.randomUUID();
+ await db.query("insert into auth.users values($1,$2)",[technical,JSON.stringify({role:'agent',automation_agent:'if_auto'})]);
+ // The prior reservation was frozen before the dates were set: simulate the existing request's original dates.
+ // Set the original start date on a fresh dossier before reserving it.
+ await db.query("select release_if_auto_reservation($1,$2,'test release')",[g.id,gr.leaseToken]);
+ await ready(true);await setAuto(admin,true,8);
+ const z=await seed();await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01' where id=$1",[z.id]);
+ await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',650,'confirmed',now())",[z.id]);
+ await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[z.id]);
+ const zr=await reserve(z.id);
+ await prep(z,zr.leaseToken);
+ await db.query("select verify_if_auto_purchase($1,$2,414,'TEST-DEBIT-2')",[z.id,zr.leaseToken]);
+ const file={policyYear:1,pendingPath:'pending/if-auto/'+z.id+'/one.pdf',finalPath:z.id+'/insurance_policy/year_1/one.pdf',originalFileName:'one.pdf',mimeType:'application/pdf',fileSize:100};
+ const finish=(actor=technical,docs=[file])=>db.query("select complete_if_auto_job($1,$2,$3,'2027-01-01','2028-01-01',$4) as result",[z.id,zr.leaseToken,actor,JSON.stringify(docs)]);
+ await assert.rejects(()=>finish(admin),e=>e.code==='42501');
+ await assert.rejects(()=>finish(technical,[]),e=>e.code==='22023');
+ await assert.rejects(()=>finish(),e=>e.code==='22023');
+ await db.query("select prepare_document_copy($1,$2,$3)",[file.pendingPath,file.finalPath,z.id]);
+ await db.query("select alert_if_auto_job($1,$2,'missing_policy')",[z.id,zr.leaseToken]);
+ await db.query("select alert_if_auto_job($1,$2,'missing_policy')",[z.id,zr.leaseToken]);
+ await setAuto(admin,false,9);
+ const finishedAuto=(await finish()).rows[0].result;assert.equal(finishedAuto.status,'policy_available');
+ assert.deepEqual((await finish()).rows[0].result,finishedAuto);
+ const posted=(await db.query("select actual_insurance_cost,assigned_agent_id from insurance_requests where id=$1",[z.id])).rows[0];
+ assert.equal(Number(posted.actual_insurance_cost),414);assert.equal(posted.assigned_agent_id,technical);
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template='policy_available'",[z.id])).rows[0].n,1);
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template='if_auto_completed'",[z.id])).rows[0].n,1);
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template='if_auto_alert'",[z.id])).rows[0].n,1);
+ assert.equal((await db.query("select posted_at is not null as posted from if_auto_purchase_intents where request_id=$1",[z.id])).rows[0].posted,true);
+ await ready(false);
+
 }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -32,6 +32,14 @@ export async function processClaimedNotification(event:NotificationEvent,db=crea
     const {data:sendData,error:sendError}=await new Resend(process.env.RESEND_API_KEY).emails.send({from:process.env.RESEND_FROM_EMAIL??"IF Sigorta <notifications@ifsigorta.com>",to:p.agentEmail,subject:"Nouveau dossier attribué — "+p.requestCode,html:"<p>Bonjour "+escape(p.agentName)+",</p><p>Le dossier <strong>"+escape(p.requestCode)+"</strong> de "+escape(p.clientName)+" vous a été attribué. Connectez-vous à IF Sigorta pour le consulter.</p>"},{idempotencyKey:event.id});
     if(sendError)throw new ProviderError("Resend",sendError.name);
     providerId=sendData?.id??null;
+   }else if(event.template==="if_auto_completed" || event.template==="if_auto_alert"){
+    if(!process.env.RESEND_API_KEY||!process.env.ADMIN_NOTIFICATION_EMAIL)throw Error("Configuration e-mail absente.");
+    const completed=event.template==="if_auto_completed";
+    const reasons:Record<string,string>={credit:"Crédit insuffisant",price:"Écart tarifaire",identity:"Identité à vérifier",provider:"Skyline indisponible",uncertain_purchase:"Achat incertain — ne pas relancer",missing_policy:"Police manquante",finalization:"Finalisation à vérifier"};
+    const details=completed ? "<p>Partenaire : Skyline · "+escape(p.product)+"</p><p>Durée : "+escape(p.duration)+" an(s). Montant : "+escape(p.amount)+" TL. Coût : "+escape(p.cost)+" TL. Marge brute : "+escape(p.margin)+" TL.</p><p>Les polices sont enregistrées. La notification WhatsApp est gérée par IF Sigorta ; sa livraison reste à vérifier.</p>" : "<p>"+escape(reasons[p.code]??"Vérification nécessaire")+". Consultez le dossier avant toute reprise.</p>";
+    const {data:sendData,error:sendError}=await new Resend(process.env.RESEND_API_KEY).emails.send({from:process.env.RESEND_FROM_EMAIL??"IF Sigorta <notifications@ifsigorta.com>",to:process.env.ADMIN_NOTIFICATION_EMAIL,subject:(completed?"IF AUTO — Assurance disponible : ":"IF AUTO — Intervention requise : ")+p.requestCode,html:"<p>Dossier <strong>"+escape(p.requestCode)+"</strong></p>"+details},{idempotencyKey:event.id});
+    if(sendError)throw new ProviderError("Resend",sendError.name);
+    providerId=sendData?.id??null;
    }else if(event.template==="policy_available"){
     if(!p.phoneNumber)throw Error("Destinataire WhatsApp absent.");const result=await sendWhatsAppMessage({eventId:event.lease_token,phoneNumber:p.phoneNumber,matricule:p.matricule,firstName:p.firstName,preferredLanguage:p.preferredLanguage});providerId=result.messages?.[0]?.id??null;
    }else if(event.template==="partner_policy_available"){

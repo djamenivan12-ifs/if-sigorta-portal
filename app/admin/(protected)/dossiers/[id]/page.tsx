@@ -459,7 +459,7 @@ export default async function DossierPage({ params }: PageProps) {
 
       return {
         id: authUser.id,
-        name: fullName || authUser.email || "Agent",
+        name: authUser.app_metadata?.automation_agent === "if_auto" ? "IF AUTO" : fullName || authUser.email || "Agent",
         email: authUser.email ?? "",
         role,
       };

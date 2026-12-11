@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "scripts": {
-    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs simulate-selection.test.mjs inspect-credit.test.mjs confirmation-review.test.mjs inspect-history.test.mjs history-match.test.mjs history-download.test.mjs && node smoke-browser.mjs",
+    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs simulate-selection.test.mjs inspect-credit.test.mjs confirmation-review.test.mjs inspect-history.test.mjs history-match.test.mjs history-download.test.mjs policy-text-review.test.mjs && node smoke-browser.mjs",
     "inspect:skyline": "node inspect-skyline.mjs",
     "inspect:lookup": "node inspect-skyline.mjs --lookup",
     "inspect:lookup:new": "node inspect-skyline.mjs --lookup --new-client",
@@ -21,9 +21,11 @@
     "test:confirmation": "node --test confirmation-review.test.mjs",
     "inspect:history": "node inspect-skyline.mjs --history",
     "history:match-preview": "node inspect-skyline.mjs --history --match",
-    "history:download-preview": "node inspect-skyline.mjs --history --match --download"
+    "history:download-preview": "node inspect-skyline.mjs --history --match --download",
+    "policy:review": "node review-policy-local.mjs"
   },
   "dependencies": {
-    "playwright-core": "1.65.2"
+    "playwright-core": "1.65.2",
+    "pdfjs-dist": "6.5.438"
   }
 }

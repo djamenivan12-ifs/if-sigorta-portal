@@ -16,16 +16,24 @@ export function reviewHistoryRows(table,target){
  const rows=[...table.querySelectorAll("tbody tr")].filter(r=>r.closest("table")===table&&visible(r)&&r.querySelector("td"));
  if(headers.length!==1||!rows.length||rows.length>60||rows.some(r=>cellsOf(r).length!==13))return {status:"unverified_layout",visibleRowCount:rows.length};
  const values=rows.map(r=>({row:r,cells:cellsOf(r)}));
+ const dateOf=cells=>{
+  const start=cells[7].innerText.trim();
+  const dmy=/^(\d{2})[.-](\d{2})[.-](\d{4})$/u.exec(start);
+  return dmy?dmy[3]+"-"+dmy[2]+"-"+dmy[1]:start;
+ };
  const matches=values.filter(v=>v.cells[2].innerText.trim()===target.policyNumber);
- if(matches.length!==1)return {status:matches.length?"ambiguous_policy_number":"policy_not_visible",visibleRowCount:rows.length,numberMatches:matches.length};
- const {cells}=matches[0];
- const start=cells[7].innerText.trim();
- const dmy=/^(\d{2})[.-](\d{2})[.-](\d{4})$/u.exec(start);
- const date=dmy?dmy[3]+"-"+dmy[2]+"-"+dmy[1]:start;
+ if(!matches.length)return {status:"policy_not_visible",visibleRowCount:rows.length,numberMatches:0,periodMatches:0};
+ const periods=matches.filter(v=>dateOf(v.cells)===target.startDate);
+ // A common policy number may cover several annual records. A period must
+ // identify exactly one row before checking the insured and other fields.
+ if(periods.length>1)return {status:"ambiguous_policy_period",visibleRowCount:rows.length,numberMatches:matches.length,periodMatches:periods.length};
+ if(!periods.length&&matches.length>1)return {status:"policy_period_not_visible",visibleRowCount:rows.length,numberMatches:matches.length,periodMatches:0};
+ const {cells}=periods[0]??matches[0];
+ const date=dateOf(cells);
  const buttons=[...cells[12].querySelectorAll("button[title]")].filter(e=>visible(e)&&!e.matches(":disabled,[aria-disabled=true],.disabled")&&e.getAttribute("title")==="İndir");
  const checks={policyNumber:true,insuredName:!/(?:…|\.{3})/u.test(cells[4].innerText)&&norm(cells[4].innerText)===norm(target.fullName),startDate:date===target.startDate,type:norm(cells[0].innerText)===norm("Yabancı Sağlık"),status:norm(cells[10].innerText)===norm("Onaylandı"),uniqueDownloadButton:buttons.length===1};
  if(target.selectVerifiedButton===true)return Object.values(checks).every(Boolean)?buttons[0]:null;
- return {status:Object.values(checks).every(Boolean)?"exact_visible_match":"policy_mismatch",visibleRowCount:rows.length,numberMatches:1,checks};
+ return {status:Object.values(checks).every(Boolean)?"exact_visible_match":"policy_mismatch",visibleRowCount:rows.length,numberMatches:matches.length,periodMatches:periods.length,checks};
 }
 export async function previewHistoryMatch(page,target){
  const base={mode:"policy_match_preview",downloadPerformed:false,purchasePerformed:false,documentContentVerified:false};

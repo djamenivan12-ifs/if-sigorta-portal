@@ -4,9 +4,10 @@ import {validatePolicyPair,previewPolicyPair,diagnosePolicyPair} from "./policy-
 const a={policyNumber:"123456789",fullName:"TEST EXEMPLE",startDate:"2027-01-01",endDate:"2028-01-01"};
 const b={...a,policyNumber:"987654321",startDate:"2028-01-01",endDate:"2029-01-01"};
 const config={durationYears:2,policies:[a,b]};
-test("two distinct annual references and continuous annual coverage required",()=>{
+test("shared or distinct references allowed with distinct continuous annual periods",()=>{
  assert(validatePolicyPair(config));
- for(const changed of [{...b,policyNumber:a.policyNumber},{...b,fullName:"OTHER NAME"},{...b,startDate:"2028-01-02"},{...b,endDate:"2030-01-01"}])assert(!validatePolicyPair({...config,policies:[a,changed]}));
+ assert(validatePolicyPair({...config,policies:[a,{...b,policyNumber:a.policyNumber}]}));
+ for(const changed of [{...b,startDate:a.startDate},{...b,fullName:"OTHER NAME"},{...b,startDate:"2028-01-02"},{...b,endDate:"2030-01-01"}])assert(!validatePolicyPair({...config,policies:[a,changed]}));
  assert(!validatePolicyPair({...config,policies:[a]}));
  assert(!validatePolicyPair({...config,policies:[b,a]}));
 });
@@ -56,4 +57,11 @@ test("offline diagnostics identify failed condition without disclosing values",(
  assert.equal(missing.years[1].validStart,false);
  assert.equal(missing.checks.continuousCoverage,null);
  assert.equal(diagnosePolicyPair(config).valid,true);
+});
+
+test("shared policy number is informative, not a rejection",()=>{
+ const report=diagnosePolicyPair({...config,policies:[a,{...b,policyNumber:a.policyNumber}]});
+ assert.equal(report.checks.distinctPolicyNumbers,false);
+ assert.equal(report.checks.distinctPolicyPeriods,true);
+ assert.equal(report.valid,true);
 });

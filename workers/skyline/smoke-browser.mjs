@@ -189,7 +189,18 @@ try{
  assert.equal((await previewHistoryMatch(page,{...targetPolicy,startDate:"2028-01-01"})).status,"policy_mismatch");
  assert.equal((await previewHistoryMatch(page,{...targetPolicy,policyNumber:"999999999"})).status,"policy_not_visible");
  await page.locator("tbody").evaluate(e=>e.append(e.firstElementChild.cloneNode(true)));
- assert.equal((await previewHistoryMatch(page,targetPolicy)).status,"ambiguous_policy_number");
+ assert.equal((await previewHistoryMatch(page,targetPolicy)).status,"ambiguous_policy_period");
+ await page.locator("tbody tr").last().evaluate(e=>{e.children[7].textContent="01-01-2028";e.children[1].textContent="SECOND_PRIVATE_ID";});
+ const sharedFirst=await previewHistoryMatch(page,targetPolicy);
+ const sharedSecond=await previewHistoryMatch(page,{...targetPolicy,startDate:"2028-01-01"});
+ assert.equal(sharedFirst.status,"exact_visible_match");
+ assert.equal(sharedSecond.status,"exact_visible_match");
+ assert.equal(sharedFirst.numberMatches,2);
+ assert.equal(sharedFirst.periodMatches,1);
+ assert.equal(sharedSecond.periodMatches,1);
+ assert.equal((await previewHistoryMatch(page,{...targetPolicy,startDate:"2029-01-01"})).status,"policy_period_not_visible");
+ await page.locator("tbody tr").last().evaluate(e=>e.children[4].textContent="OTHER NAME");
+ assert.equal((await previewHistoryMatch(page,{...targetPolicy,startDate:"2028-01-01"})).status,"policy_mismatch");
  await page.locator("tbody tr").last().evaluate(e=>e.remove());
  // Test explicit consent, exact row recheck, and a synthetic PDF download only.
  await page.locator('button[title="İndir"]').evaluate(b=>b.addEventListener("click",()=>{

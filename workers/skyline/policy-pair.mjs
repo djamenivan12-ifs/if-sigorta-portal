@@ -22,11 +22,12 @@ export function diagnosePolicyPair(config){
  });
  const [a,b]=policies;
  checks.distinctPolicyNumbers=years.length===2&&years.every(y=>y.validNumber)?a.policyNumber.toUpperCase()!==b.policyNumber.toUpperCase():null;
+ checks.distinctPolicyPeriods=years.length===2&&years.every(y=>y.validStart)?a.startDate!==b.startDate:null;
  checks.sameInsured=years.length===2&&years.every(y=>y.validName)?norm(a.fullName)===norm(b.fullName):null;
  checks.continuousCoverage=years.length===2&&years[0].validEnd&&years[1].validStart?a.endDate===b.startDate:null;
  checks.totalTwoYears=years.length===2&&years[0].validStart&&years[1].validEnd?b.endDate===coverageAnniversary(a.startDate,2):null;
- // Preserve the strict original validation; diagnostic flags only explain it.
- const valid=checks.durationIsTwo&&checks.exactlyTwoPolicies&&validReviewTarget(a)&&validReviewTarget(b)&&checks.distinctPolicyNumbers===true&&checks.sameInsured===true&&checks.continuousCoverage===true&&years[0].annualAnniversary===true&&checks.totalTwoYears===true;
+ // Shared reference is valid; distinct continuous periods identify annual records.
+ const valid=checks.durationIsTwo&&checks.exactlyTwoPolicies&&validReviewTarget(a)&&validReviewTarget(b)&&checks.distinctPolicyPeriods===true&&checks.sameInsured===true&&checks.continuousCoverage===true&&years[0].annualAnniversary===true&&checks.totalTwoYears===true;
  return {mode:"local_pair_diagnostics",status:valid?"valid_local_pair":"invalid_local_pair",valid,checks,years,downloadPerformed:false,purchasePerformed:false};
 }
 export function validatePolicyPair(config){return diagnosePolicyPair(config).valid;}

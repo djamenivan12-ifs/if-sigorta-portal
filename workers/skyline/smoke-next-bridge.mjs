@@ -9,6 +9,7 @@ import {setTimeout as delay} from "node:timers/promises";
 import assert from "node:assert/strict";
 import {probeWorkerStatus} from "./worker-status-client.mjs";
 import {simulateReservedDossierQuote} from "./simulate-dossier-quote.mjs";
+import {runLocalQuoteJob} from "./local-worker-runner.mjs";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const port=await new Promise((resolve,reject)=>{
@@ -237,6 +238,14 @@ try{
      assert.equal((await readDossier()).status,409);
      assert.equal((await readDossier(partnerPayload)).status,409);
      await db.query("select public.set_if_auto_enabled($1,true,2)",[id]);
+     if(useFlow){
+      await seed();
+      const autonomous=await runLocalQuoteJob({baseUrl,secret,scenario:"new"});
+      assert.equal(autonomous.status,"synthetic_quote_ready");assert.equal(autonomous.candidate.cents,41400);assert.equal(autonomous.reservationRetained,true);assert.equal(autonomous.providerContacted,false);
+      const idle=await runLocalQuoteJob({baseUrl,secret});
+      assert.equal(idle.status,"idle");assert.equal(idle.reason,"queue_empty");
+      console.log(JSON.stringify({status:"autonomous_local_worker_verified",actualNextHttp:true,reservationExclusive:true,quoteSimulated:true,providerContacted:false,realCustomerDataUsed:false},null,2));
+     }
      console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"local_dossier_payload_verified",directAndPartner:true,immutableSnapshotUsed:true,leaseProofRequired:true,originalNationalityPreserved:true,passportPreferred:true,kimlikExpiryUsed:true,geographyMismatchBlocked:true,disabledGateBlocked:true,unnecessaryFieldsExcluded:true,providerMappingVerified:false,purchasePerformed:false,realCustomerDataUsed:false},null,2));
     }
     const next=await seed();
@@ -244,7 +253,7 @@ try{
     assert.equal(nextCandidate.candidate.requestId,next);
     await db.query("select public.set_if_auto_enabled($1,false,$2)",[id,useDossier?3:1]);
     assert.equal((await claim({...nextCandidate.candidate,revision:nextCandidate.revision})).status,409);
-    assert.equal((await db.query("select count(*)::int n from if_auto_jobs where state='reserved'")).rows[0].n,useDossier?2:1);
+    assert.equal((await db.query("select count(*)::int n from if_auto_jobs where state='reserved'")).rows[0].n,useFlow?3:useDossier?2:1);
     console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"exclusive_local_reservation_verified",duplicateClaimBlocked:true,wrongCredentialRejected:true,staleRevisionRejected:true,wrongJobRejected:true,humanMutationBlocked:true,disabledGateRejected:true,realCustomerDataUsed:false,purchasePerformed:false,uploaded:false},null,2));
    }
    await db.exec("update if_auto_settings set worker_ready=false where agent_code='if_auto'");

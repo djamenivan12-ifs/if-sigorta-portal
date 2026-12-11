@@ -7,7 +7,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs simulate-selection.test.mjs inspect-credit.test.mjs confirmation-review.test.mjs inspect-history.test.mjs history-match.test.mjs history-download.test.mjs policy-text-review.test.mjs policy-field-diagnostics.test.mjs policy-pair.test.mjs worker-status.test.mjs dossier-payload.test.mjs simulate-dossier-quote.test.mjs financial-intent-preview.test.mjs synthetic-debit-review.test.mjs && node smoke-browser.mjs",
+    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs simulate-selection.test.mjs inspect-credit.test.mjs confirmation-review.test.mjs inspect-history.test.mjs history-match.test.mjs history-download.test.mjs policy-text-review.test.mjs policy-field-diagnostics.test.mjs policy-pair.test.mjs worker-status.test.mjs dossier-payload.test.mjs simulate-dossier-quote.test.mjs financial-intent-preview.test.mjs synthetic-debit-review.test.mjs local-worker-runner.test.mjs && node smoke-browser.mjs",
     "inspect:skyline": "node inspect-skyline.mjs",
     "inspect:lookup": "node inspect-skyline.mjs --lookup",
     "inspect:lookup:new": "node inspect-skyline.mjs --lookup --new-client",
@@ -31,7 +31,7 @@
     "test:queue-bridge": "node smoke-next-bridge.mjs --queue",
     "test:claim-bridge": "node smoke-next-bridge.mjs --claim",
     "test:payload-bridge": "node --test dossier-payload.test.mjs && node smoke-next-bridge.mjs --dossier",
-    "test:quote-flow": "node --test simulate-dossier-quote.test.mjs && node smoke-next-bridge.mjs --quote-flow",
+    "test:quote-flow": "node --test simulate-dossier-quote.test.mjs local-worker-runner.test.mjs && node smoke-next-bridge.mjs --quote-flow",
     "test:finance-preview": "node --test financial-intent-preview.test.mjs",
     "test:debit-preview": "node --test synthetic-debit-review.test.mjs"
   },

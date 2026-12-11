@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {handle} from "./r2-documents-locked-worker.mjs";
+let calls=0;
+const bucket={head(){calls++;throw Error("unexpected bucket access")},get(){calls++;throw Error("unexpected bucket access")},put(){calls++;throw Error("unexpected bucket access")},delete(){calls++;throw Error("unexpected bucket access")}};
+const env={STORAGE_MODE:"disabled",R2_DOCUMENTS:bucket};
+const req=(path,method="GET")=>new Request("https://example.invalid"+path,{method});
+test("version reports locked only when expected configuration exists",async()=>{const r=handle(req("/version"),env);assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:"locked",storageEnabled:false,version:"documents-locked-v1"})});
+test("missing binding and unexpected modes fail closed",()=>{for(const e of [{},{STORAGE_MODE:"disabled"},{...env,STORAGE_MODE:"enabled"},{...env,STORAGE_MODE:"live"}])assert.equal(handle(req("/version"),e).status,503)});
+test("no document action or query opens storage",()=>{for(const method of ["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"])for(const p of ["/","/documents","/upload","/download","/delete","/version?unlock=true"])assert.equal(handle(req(p,method),env).status,503);assert.equal(calls,0)});

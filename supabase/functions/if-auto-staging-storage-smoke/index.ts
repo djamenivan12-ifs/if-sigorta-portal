@@ -46,7 +46,7 @@ Deno.serve(async(req:Request)=>{
  let phase="create_fixture_actors",passed=false,cleaned=false,actorsCleaned=false;
  try{
   for(const role of ["admin","agent"]){
-   const {data,error}=await db.auth.admin.createUser({email:"if-auto-"+role+"-"+requestId+"@example.invalid",password:crypto.randomUUID()+crypto.randomUUID()+"Aa!1",email_confirm:true,app_metadata:{role,if_auto_test_run:requestId,...(role==="agent"?{automation_agent:"if_auto"}:{})}});
+   const {data,error}=await db.auth.admin.createUser({email:"if-auto-"+role+"-"+requestId+"@example.com",password:crypto.randomUUID()+crypto.randomUUID().slice(0,16)+"Aa!1",email_confirm:true,app_metadata:{role,if_auto_test_run:requestId,...(role==="agent"?{automation_agent:"if_auto"}:{})}});
    if(error||!data.user?.id)throw Error("actor_creation");
    actors.push(data.user.id);
   }

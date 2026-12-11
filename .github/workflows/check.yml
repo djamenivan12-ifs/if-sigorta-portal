@@ -18,3 +18,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - name: Verify IF AUTO is locked in compiled production mode
+        if: github.ref == 'refs/heads/feature/if-auto'
+        run: node scripts/test-if-auto-release-lock.mjs

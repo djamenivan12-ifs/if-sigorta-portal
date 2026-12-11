@@ -1,0 +1,34 @@
+name: IF AUTO dependency upgrade candidate
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - '.github/workflows/if-auto-upgrade-candidate.yml'
+      - 'scripts/if-auto-upgrade-candidate.mjs'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: build-placeholder
+      SUPABASE_SERVICE_ROLE_KEY: build-placeholder
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve reviewed framework upgrade
+        run: node scripts/if-auto-upgrade-candidate.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build
+      - run: node scripts/test-if-auto-release-lock.mjs
+      - name: Audit candidate without changing versions
+        if: always()
+        run: node scripts/if-auto-audit-dependencies.mjs

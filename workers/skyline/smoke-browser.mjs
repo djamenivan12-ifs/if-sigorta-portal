@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { describeControls } from "./inspect-controls.mjs";
+import { enterDocumentOnBlur,observeLookupShape } from "./lookup-trigger.mjs";
 import { loginForAuthorizedTest,previewQuote,recoverExistingPolicies } from "./adapter.mjs";
 
 const origin="https://skylinegroupsigorta.com";
@@ -47,6 +48,17 @@ try{
  assert.deepEqual(metadata[3].knownOptions,["1 Yıl"]);
  assert(!JSON.stringify(metadata).includes("PRIVATE_TEST"));
  assert.equal(await inspectionPage.locator(metadata[0].structuralPath).count(),1);
+ // Test the observed blur trigger without any provider requests.
+ await page.goto(origin+"/app/ysSatinAlma");
+ await page.setContent('<label>Passport No<input id="lookup-doc"></label><label>Adı<input id="lookup-name"></label><label>Kimlik No<input id="lookup-kimlik"></label>');
+ await page.locator("#lookup-doc").evaluate(e=>e.addEventListener("blur",()=>{document.querySelector("#lookup-name").value="SYNTHETIC_PRIVATE_NAME";}));
+ assert.equal((await observeLookupShape(page)).firstName.nonempty,false);
+ await enterDocumentOnBlur(page,"passport","SYNTHETIC_DOC");
+ assert.equal((await observeLookupShape(page)).firstName.nonempty,true);
+ assert.equal(await page.locator("#lookup-kimlik").inputValue(),"");
+ assert(!JSON.stringify(await observeLookupShape(page)).includes("SYNTHETIC_PRIVATE_NAME"));
+ await page.locator("body").evaluate(e=>e.insertAdjacentHTML("beforeend",'<label>Passport No<input></label>'));
+ await assert.rejects(()=>enterDocumentOnBlur(page,"passport","SYNTHETIC_DOC"),/Ambiguous/);
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

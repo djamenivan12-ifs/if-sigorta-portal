@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs && node smoke-browser.mjs",
-    "inspect:skyline": "node inspect-skyline.mjs"
+    "inspect:skyline": "node inspect-skyline.mjs",
+    "inspect:lookup": "node inspect-skyline.mjs --lookup"
   },
   "dependencies": {
     "playwright-core": "1.65.2"

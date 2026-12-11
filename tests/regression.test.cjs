@@ -127,3 +127,36 @@ test('IF AUTO rejects non-admin access before database use',async()=>{
  assert.equal((await route.GET()).status,403);
  assert.equal((await route.PUT(new Request('https://ifsigorta.com',{method:'PUT'}))).status,403);
 });
+
+// IF AUTO Skyline rules: synthetic fixtures only, no network or real policies.
+test('Skyline quotes compare Tahsilat in integer kurus and refuse ambiguity',async()=>{
+ const m=await import('../workers/skyline/rules.mjs');
+ for(const [s,v] of [['414 ₺',41400],['414,00 ₺',41400],['813.4 ₺',81340],['1.797,00 TL',179700]])assert.equal(m.parseTahsilat(s),v);
+ for(const s of ['1.797 ₺','0 ₺','NaN','414 USD','414 ₺ / 690 ₺'])assert.throws(()=>m.parseTahsilat(s));
+ const rows=[{id:'a',product:'GIG ECO',available:true,tahsilat:'414 ₺'},{id:'b',product:'Demir ECO',available:true,tahsilat:'498 ₺'},{id:'c',product:'unknown',available:true,tahsilat:'100 ₺'}];
+ assert.equal(m.selectQuote(rows,['GIG ECO','Demir ECO'],50000,100000).id,'a');
+ assert.throws(()=>m.selectQuote(rows,['GIG ECO'],40000,100000));
+ assert.throws(()=>m.selectQuote(rows,['GIG ECO'],50000,10000));
+ assert.throws(()=>m.selectQuote([...rows,rows[0]],['GIG ECO'],50000,100000));
+});
+test('Skyline Congo selection is scoped and approval gated',async()=>{
+ const m=await import('../workers/skyline/rules.mjs');
+ assert.throws(()=>m.skylineNationality('CG',{},false));
+ const cg=m.skylineNationality('CG',{},true),cd=m.skylineNationality('CD',{},true);
+ assert.equal(cg.selection,'Demokratik Kongo');assert.equal(cg.original,'CG');assert.equal(cg.requiresContractIdentityCheck,true);
+ assert.equal(cd.selection,'Demokratik Kongo');assert.equal(cd.original,'CD');
+ assert.equal(m.skylineNationality('CM',{cm:'Kamerun'}).selection,'Kamerun');
+ assert.throws(()=>m.skylineNationality('unknown',{}));
+});
+test('Skyline confirmation and two-year reconciliation fail closed',async()=>{
+ const m=await import('../workers/skyline/rules.mjs');
+ const expected={company:'GULF SİGORTA ECO',fullName:'TEST EXEMPLE',period:'22.10.2027 – 22.10.2028',cents:41400};
+ const message='Şirket : GULF SİGORTA ECO\nSigortalı : TEST EXEMPLE\nDönem : 22.10.2027 – 22.10.2028\nPrim : 690,00 ₺\nTAHSİLAT : 414,00 ₺\nÖdeme : Bayi kredisinden';
+ assert.equal(m.validateConfirmation(message,expected),true);
+ assert.throws(()=>m.validateConfirmation(message.replace('414,00','415,00'),expected));
+ assert.throws(()=>m.validateConfirmation(message.replace('TEST EXEMPLE','OTHER'),expected));
+ const a={policyNumber:'TEST-1',fullName:'TEST EXEMPLE',start:'22-10-2027',status:'Onaylandı'};
+ const b={...a,policyNumber:'TEST-2',start:'22-10-2028'};
+ assert.deepEqual(m.matchPolicies([b,a],[a,b]).map(x=>[x.policyNumber,x.year]),[['TEST-1',1],['TEST-2',2]]);
+ assert.throws(()=>m.matchPolicies([a],[a,b]));assert.throws(()=>m.matchPolicies([a,a,b],[a,b]));
+});

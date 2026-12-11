@@ -1,0 +1,9 @@
+# IF AUTO Skyline adapter — phase 5
+
+This is a **preview-only** adapter. It receives a Playwright Page from an authorized test harness. It is not connected to the production queue, does not install Playwright into the Next.js app, and has no purchase button or dialog acceptance path. The UI and SQL readiness flags remain false. Do not pass real customer data to unapproved test environments.
+
+Verified from screenshots: /login, /app/ysSatinAlma, /app/policeIslemleri; labels Giriş Yap, Fiyatları gör, Tahsilat; history displays separate rows for annual policies. The HTML selectors, option labels, logo/product identifiers, availability marker, date input behavior, exact 2-year confirmation format and policy-number filter must still be inspected on the authorized portal. Do not guess or choose positional fields. Supply reviewed selector configuration to the adapter. Dates and addresses must be normalized from the immutable request snapshot. The exact full policy number, not the abbreviated table text, must be obtained for recovery. Contract identity and coverage of downloaded PDFs must still be verified before adoption.
+
+Congo mapping: enable only on confirmed authorization, retain original nationality; verify actual contract identity before any issue. Product allowlist must be approved against requested coverage. Set explicit per-dossier cap and verified available credit. Amount parser intentionally refuses ambiguous grouped values without decimal separator.
+
+Future steps: install pinned Playwright in the separate worker with lockfile and integration fixtures; implement atomic purchase authorization and durable uncertain-purchase reconciliation before any confirmation; verify live DOM under authorized access; reconcile exact Skyline debits with accounting; use existing policy adoption and notifications. No credentials, tokens, real client identifiers or PDFs belong in Git, fixtures, logs or screenshots.

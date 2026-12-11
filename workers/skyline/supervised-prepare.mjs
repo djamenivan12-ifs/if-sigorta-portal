@@ -2,7 +2,7 @@ import { isFormUrl } from "./inspection-target.mjs";
 import { describeControls } from "./inspect-controls.mjs";
 import { enterDocumentOnBlur,observeLookupShape } from "./lookup-trigger.mjs";
 import { classifyLookupTransition } from "./lookup-state.mjs";
-import { preferredIdentity,planClientFields } from "./client-profile.mjs";
+import { preferredIdentity,planClientFields,identityMismatches,isPrefilledCongo } from "./client-profile.mjs";
 import { resolveCoverageStart } from "./coverage-start.mjs";
 import { observeManualWidget } from "./widget-observation.mjs";
 
@@ -136,12 +136,32 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{},widgetRe
  if(await ask("Dossier de test autorisé, formulaire vierge : tapez OUI pour lancer la recherche. ")!=="OUI")throw Error("Cancelled");
  await enterDocumentOnBlur(page,chosen.field,chosen.value);
  const confirmation=await ask("Vérifiez la recherche dans le navigateur. Tapez EXISTANT ou NOUVEAU seulement si le résultat est certain, sinon STOP. ");
+ progress("lookup","checking");
  const after=await observeLookupShape(page);
  const signature=classifyLookupTransition(before,after);
+ progress("lookup",signature);
+ // Only fixed field names and booleans: no identity values.
+ widgetReport("lookup_shape",{identity:Object.fromEntries(identity.map(k=>[k,{nonempty:after[k]?.nonempty??null,disabled:after[k]?.disabled??null}]))});
  if(!((confirmation==="EXISTANT"&&signature==="found_signature")||(confirmation==="NOUVEAU"&&signature==="unresolved_empty")))throw Error("Unconfirmed lookup");
  const verifyDocument=async()=>{if(text(await read(page,chosen.field))!==text(chosen.value))throw Error("Document mismatch");};
+ progress("identity_document","checking");
  await verifyDocument();
- const profile=confirmation==="EXISTANT"?Object.fromEntries(await Promise.all(identity.map(async k=>[k,await read(page,k)]))):null;
+ progress("identity_document","verified");
+ let profile=null;
+ if(confirmation==="EXISTANT"){
+  profile={};
+  for(const k of identity){
+   progress("prefilled_"+k,"reading");
+   try{profile[k]=await read(page,k);}catch(error){progress("prefilled_"+k,"unreadable");throw error;}
+   progress("prefilled_"+k,"read");
+  }
+  progress("identity_comparison","checking");
+  const mismatches=identityMismatches(client,profile);
+  for(const k of identity)progress("prefilled_"+k,mismatches.includes(k)?"mismatch":"matches");
+  if(isPrefilledCongo(profile.nationality))progress("identity_comparison","SKYLINE_CONGO_PREFILLED");
+  else if(mismatches.length)progress("identity_comparison","mismatch");
+  else progress("identity_comparison","verified");
+ }
  const plan=planClientFields(client,{state:profile?"found":"not_found",field:chosen.field,document:chosen.value,profile});
  const automatic=[],manual=[];
  const fieldNames={birthDate:"Doğum Tarihi",firstName:"Adı",lastName:"Soyadı",gender:"Cinsiyet",nationality:"Uyruğu",province:"İl",district:"İlçe",address:"Adres",durationYears:"Poliçe Süresi",startDate:"Date de début"};

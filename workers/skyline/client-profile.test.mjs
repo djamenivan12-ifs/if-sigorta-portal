@@ -48,3 +48,12 @@ test("expected Demokratik Kongo passes through address and coverage preparation"
  assert.deepEqual(result.changedFields,["province","district","address","startDate","durationYears"]);
  assert.equal(current.nationality,"Demokratik Kongo");
 });
+
+// Diagnostics never contain identity values and preserve the existing match rules.
+test("identity diagnostics identify only mismatching fields",async()=>{
+ const {identityMismatches}=await import("./client-profile.mjs");
+ const expected={birthDate:"2000-01-01",firstName:"TEST",lastName:"EXAMPLE",gender:"Erkek",nationality:"Kamerun"};
+ assert.deepEqual(identityMismatches(expected,{...expected,firstName:"OTHER",birthDate:"2001-01-01"}),["birthDate","firstName"]);
+ assert.deepEqual(identityMismatches(expected,{...expected,lastName:"example"}),[]);
+ assert.deepEqual(identityMismatches(expected,null),["birthDate","firstName","lastName","gender","nationality"]);
+});

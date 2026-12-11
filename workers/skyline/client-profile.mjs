@@ -23,6 +23,10 @@ function congoError(){
  return error;
 }
 const same=(field,a,b)=>field==="birthDate"?clean(a)===clean(b):canonical(a)===canonical(b);
+// Return field names only; never disclose expected or observed identity values.
+export function identityMismatches(expected,profile){
+ return identityFields.filter(k=>!clean(profile?.[k])||!same(k,profile[k],expected?.[k]));
+}
 export function planClientFields(expected,lookup){
  const chosen=preferredIdentity(expected);
  if([...identityFields,...addressFields].some(k=>!clean(expected[k])))throw Error("Incomplete client dossier");
@@ -35,7 +39,7 @@ export function planClientFields(expected,lookup){
  }
  const profile=lookup.profile;
  if(isPrefilledCongo(profile?.nationality))throw congoError();
- if(!profile||identityFields.some(k=>!clean(profile[k])||!same(k,profile[k],expected[k])))throw Error("Skyline identity mismatch");
+ if(identityMismatches(expected,profile).length)throw Error("Skyline identity mismatch");
  // Always apply the current dossier address; province before dependent district.
  const writes=addressFields.map(field=>({field,value:expected[field]}));
  return {mode:"existing",writes};

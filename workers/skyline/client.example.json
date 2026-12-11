@@ -1,0 +1,16 @@
+{
+  "passport": "",
+  "kimlik": "",
+  "hasKimlik": false,
+  "kimlikExpirationDate": "",
+  "startDate": "2027-01-01",
+  "durationYears": 1,
+  "birthDate": "2000-01-01",
+  "firstName": "",
+  "lastName": "",
+  "gender": "Erkek",
+  "nationality": "Kamerun",
+  "province": "Karabük",
+  "district": "Merkez",
+  "address": ""
+}

@@ -1,4 +1,6 @@
 import { chromium } from "playwright-core";
+import { readFile } from "node:fs/promises";
+import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
@@ -40,7 +42,13 @@ try{
   if(!isFormUrl(target.url()))throw Error("navigation");
   const fields=await target.locator("input,select,textarea,[role=combobox]").evaluateAll(describeControls);
   if(!isFormUrl(target.url()))throw Error("navigation");
-  if(process.argv.includes("--lookup")){
+  if(process.argv.includes("--prepare")){
+   stage="supervised_prepare";
+   const client=JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
+   const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim());
+   console.log(JSON.stringify(report,null,2));
+   await terminal.question("Contrôlez le formulaire sans demander de devis. Appuyez sur Entrée pour fermer le navigateur. ");
+  }else if(process.argv.includes("--lookup")){
    const before=await observeLookupShape(target);
    const newClient=process.argv.includes("--new-client");
    console.log(newClient?"Utilisez uniquement le passeport d’un nouveau dossier de test autorisé, non enregistré dans Skyline. Quittez le champ et observez tout message ou indicateur de chargement. Ne demandez aucun devis.":"Dans le navigateur, utilisez un dossier de test autorisé déjà enregistré. Saisissez le passeport puis cliquez dans un autre champ. Ne demandez aucun devis.");

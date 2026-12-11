@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { describeControls } from "./inspect-controls.mjs";
+import { writeKnownField } from "./supervised-prepare.mjs";
 import { enterDocumentOnBlur,observeLookupShape } from "./lookup-trigger.mjs";
 import { loginForAuthorizedTest,previewQuote,recoverExistingPolicies } from "./adapter.mjs";
 
@@ -59,6 +60,11 @@ try{
  assert(!JSON.stringify(await observeLookupShape(page)).includes("SYNTHETIC_PRIVATE_NAME"));
  await page.locator("body").evaluate(e=>e.insertAdjacentHTML("beforeend",'<label>Passport No<input></label>'));
  await assert.rejects(()=>enterDocumentOnBlur(page,"passport","SYNTHETIC_DOC"),/Ambiguous/);
+ await page.setContent('<label>Adres<input></label><label>Poliçe Süresi<select><option>Seçiniz</option><option>1 Yıl</option><option>2 Yıl</option></select></label>');
+ await writeKnownField(page,"address","SYNTHETIC ADDRESS");
+ await writeKnownField(page,"durationYears",2);
+ assert.equal(await page.locator("input").inputValue(),"SYNTHETIC ADDRESS");
+ await assert.rejects(()=>writeKnownField(page,"province","TEST"));
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

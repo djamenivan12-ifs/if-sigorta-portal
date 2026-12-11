@@ -239,22 +239,50 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await db.query("insert into insurance_cost_rates(insurance_company_id,min_age,max_age,duration_years,real_cost,effective_from,is_active) values($1,0,100,2,828,current_date-1,true)",[insurer]);
  await db.query("insert into insurance_company_deposits values($1,3000,current_date-1)",[insurer]);
  await ready(true);await setAuto(admin,true,10);
+ // Use the real payment decision RPC, not a manually forced confirmed status.
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/202609170003_payment_decisions_atomic.sql'),'utf8'));
  const zz=await seed('waiting_payment',2);
  await db.query("update insurance_requests set assigned_agent_id=null,has_kimlik=true,kimlik_number='TEST-K',kimlik_expiration_date='2027-01-01',insurance_start_date=null,calculated_price=1200 where id=$1",[zz.id]);
- await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',1200,'confirmed',now())",[zz.id]);
- await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[zz.id]);
+ const submitted=(await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',1200,'submitted',now()) returning id,submitted_at",[zz.id])).rows[0];
+ await db.query("update insurance_requests set status='payment_review' where id=$1",[zz.id]);
+ const decisionId=crypto.randomUUID();
+ const confirmTwo=()=>db.query("select decide_payment($1,$2,$3,'confirm_payment',null,$4,$5) as result",[zz.id,submitted.id,submitted.submitted_at,admin,decisionId]);
+ assert.equal((await confirmTwo()).rows[0].result.status,'payment_confirmed');
+ assert.equal((await confirmTwo()).rows[0].result.status,'payment_confirmed');
+ assert.equal((await db.query("select count(*)::int n from if_auto_jobs where request_id=$1",[zz.id])).rows[0].n,1);
  const zzr=await reserve(zz.id);assert(zzr);
- await prep(zz,zzr.leaseToken,828,1500,1000); // Kimlik expiry is the coverage start; the generic start column is NULL.
- const annual=yr=>({policyYear:yr,pendingPath:'pending/if-auto/'+zz.id+'/'+yr+'.pdf',finalPath:zz.id+'/insurance_policy/year_'+yr+'/'+yr+'.pdf',originalFileName:'shared-policy-reference.pdf',mimeType:'application/pdf',fileSize:100});
- const annualDocs=[annual(1),annual(2)];
+ const twoQuote=await simulateReservedDossierQuote({...dossierFixture,dossier:{...dossierFixture.dossier,hasKimlik:true,kimlikExpirationDate:'2027-01-01',startDate:'2027-01-01',durationYears:2}},{scenario:'existing'});
+ assert.equal(twoQuote.status,'synthetic_quote_candidate');
+ const twoStamp=new Date().toISOString();
+ const twoFinancial=reviewSyntheticFinancialIntent(twoQuote,{...financialFacts,durationYears:2,rateCents:82800,clientPriceCents:120000,confirmedPaymentCents:120000,providerCreditCents:150000,ledgerCents:200000,capCents:100000,quoteObservedAt:twoStamp,creditObservedAt:twoStamp});
+ assert.equal(twoFinancial.status,'synthetic_intent_ready');assert.equal(twoFinancial.grossMarginCents,37200);
+ const twoIntent=(await prep(zz,zzr.leaseToken,twoFinancial.costCents/100,1500,1000)).rows[0].result;
+ const twoExpected={company:'GULF SİGORTA ECO',fullName:'TEST EXEMPLE',period:'01.01.2027 - 01.01.2029',premiumCents:138000,cents:82800};
+ const twoMessage=['YSS poliçesi kesilecek','Şirket: '+twoExpected.company,'Sigortalı: '+twoExpected.fullName,'Dönem: '+twoExpected.period,'Prim: 1.380,00 ₺','TAHSİLAT: 828,00 ₺','Ödeme: Bayi kredisinden'].join('\n');
+ const twoProof=reconcileSyntheticDebit({environment:'isolated_accounting_fixture',state:twoIntent.state,companyCode:twoIntent.companyCode,costCents:Math.round(Number(twoIntent.quotedCost)*100)},twoExpected,{...syntheticEvidence,confirmationMessage:twoMessage,creditBeforeCents:150000,creditAfterCents:67200,debitCents:82800,debitReference:'TEST-DEBIT-3'});
+ assert.equal(twoProof.status,'synthetic_debit_matched');
+ const {createSyntheticPolicyPdf,stageSyntheticPolicies}=await import('./fixtures/if-auto-synthetic-policies.mjs');
+ const targets=[{policyNumber:'TEST-SHARED-REF',fullName:'TEST EXEMPLE',documentId:'TEST123',originalNationality:'CM',startDate:'2027-01-01',endDate:'2028-01-01'},{policyNumber:'TEST-SHARED-REF',fullName:'TEST EXEMPLE',documentId:'TEST123',originalNationality:'CM',startDate:'2028-01-01',endDate:'2029-01-01'}];
+ const files=await Promise.all(targets.map(createSyntheticPolicyPdf));
+ const registerCopy=(pending,final,requestId)=>db.query("select prepare_document_copy($1,$2,$3)",[pending,final,requestId]);
+ const stage=(input=files,fault=null)=>stageSyntheticPolicies({requestId:zz.id,targets,files:input,registerCopy,fault});
+ await assert.rejects(()=>stage([files[0],files[0]]),/fixture_pdf_fields_mismatch/);
+ await assert.rejects(()=>stage([files[0],Buffer.from('not a pdf')]));
+ const wrongIdentity=await createSyntheticPolicyPdf({...targets[1],documentId:'TESTOTHER'});
+ await assert.rejects(()=>stage([files[0],wrongIdentity]),/fixture_pdf_fields_mismatch/);
+ assert.equal((await db.query("select count(*)::int n from document_preparations where request_id=$1",[zz.id])).rows[0].n,0);
+ await assert.rejects(()=>stage(files,'second_copy_failure'),/fixture_copy_failed/);
+ const staged=await stage();
+ assert.equal(staged.storedCount,2);assert.equal(staged.uploadedToRealStorage,false);
+ const annualDocs=staged.docs;
  const finalizeTwo=(docs=annualDocs,token=zzr.leaseToken,end='2029-01-01')=>db.query("select complete_if_auto_job($1,$2,$3,'2027-01-01',$4,$5) as result",[zz.id,token,technical,end,JSON.stringify(docs)]);
  await assert.rejects(()=>finalizeTwo(),e=>e.code==='40001');
- assert.equal((await db.query("select verify_if_auto_purchase($1,$2,828,'TEST-DEBIT-3') as ok",[zz.id,zzr.leaseToken])).rows[0].ok,true);
+ assert.equal((await db.query("select verify_if_auto_purchase($1,$2,$3,$4) as ok",[zz.id,zzr.leaseToken,twoProof.confirmedCostCents/100,twoProof.reference])).rows[0].ok,true);
  await assert.rejects(()=>finalizeTwo([annualDocs[0]]),e=>e.code==='22023');
  await assert.rejects(()=>finalizeTwo([annualDocs[0],annualDocs[0]]),e=>e.code==='22023');
  await assert.rejects(()=>finalizeTwo(annualDocs,crypto.randomUUID()),e=>e.code==='40001');
  await assert.rejects(()=>finalizeTwo(annualDocs,zzr.leaseToken,'2028-01-01'),e=>e.code==='22023');
- for(const doc of annualDocs)await db.query("select prepare_document_copy($1,$2,$3)",[doc.pendingPath,doc.finalPath,zz.id]);
+ // Copies were already registered by the synthetic byte-verifying storage fixture.
  await db.exec("create function fail_second_auto_pdf() returns trigger language plpgsql as $$begin if new.policy_year=2 then raise exception 'simulated second PDF failure';end if;return new;end$$;create trigger fail_second_auto_pdf before insert on insurance_policies for each row execute function fail_second_auto_pdf();");
  await assert.rejects(()=>finalizeTwo());
  await db.exec("drop trigger fail_second_auto_pdf on insurance_policies;drop function fail_second_auto_pdf();");
@@ -280,6 +308,12 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal((await db.query("select count(*)::int n from insurance_renewals where request_id=$1",[zz.id])).rows[0].n,1);
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>finalizeTwo(),e=>e.code==='42501');await db.exec('reset role');}
  await ready(false);
- console.log('IF AUTO two-year rollback, recovery while disabled, idempotency and unique notifications verified.');
+ const completedEvents=(await db.query("select template,payload from notification_outbox where request_id=$1 order by template",[zz.id])).rows;
+ assert.equal(completedEvents.length,2);
+ const completionEvent=completedEvents.find(e=>e.template==='if_auto_completed');
+ assert.equal(Number(completionEvent.payload.cost),828);assert.equal(Number(completionEvent.payload.margin),372);
+ assert.equal(completedEvents.filter(e=>e.template==='policy_available').length,1);
+ assert.equal((await db.query("select count(*)::int n from payment_decision_operations where request_id=$1",[zz.id])).rows[0].n,1);
+ console.log('IF AUTO full synthetic two-year flow: real payment decision SQL, quote, debit, actual fixture PDF bytes, private memory storage, atomic completion, rollback and unique outbox events verified.');
 
 }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

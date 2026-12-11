@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import { reviewConfirmation } from "./confirmation-review.mjs";
 import { expected as confirmationExpected,message as confirmationMessage } from "./confirmation-fixture.mjs";
+import { inspectPolicyHistory } from "./inspect-history.mjs";
 import { inspectAvailableCredit } from "./inspect-credit.mjs";
 import { inspectQuoteStructure } from "./supervised-quote.mjs";
 import assert from "node:assert/strict";
@@ -155,6 +156,16 @@ try{
  assert.equal((await inspectAvailableCredit(page)).status,"balance_missing_or_ambiguous");
  await page.setContent('<section><h3>Kredi Bilgileri</h3><div>Mevcut krediniz: 0,00 ₺</div></section>');
  assert.equal((await inspectAvailableCredit(page)).balanceCents,0);
+ assert.equal(unexpected.length,0);
+ // Inspect a synthetic history table; no customer or URL text escapes.
+ await page.goto(origin+"/app/policeIslemleri");
+ await page.setContent('<table><thead><tr><th>Poliçe No</th><th>Sigortalı</th><th>Durum</th><th>İşlemler</th></tr></thead><tbody><tr><td>PRIVATE_POLICY</td><td>PRIVATE_NAME</td><td>Onaylandı</td><td><a title="Poliçeyi İndir" href="/PRIVATE_URL" download><i class="fa-download"></i></a><button title="PRIVATE_TOOLTIP">PRIVATE_BUTTON</button></td></tr></tbody></table>');
+ const historyReport=await inspectPolicyHistory(page);
+ assert.equal(historyReport.visibleTableCount,1);
+ assert.equal(historyReport.tables[0].visibleRowCount,1);
+ assert(historyReport.tables[0].columns[0].controls.some(c=>c.title==="Poliçeyi İndir"&&c.hasDownload));
+ assert(!JSON.stringify(historyReport).includes("PRIVATE"));
+ assert.equal(historyReport.downloadPerformed,false);
  assert.equal(unexpected.length,0);
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");

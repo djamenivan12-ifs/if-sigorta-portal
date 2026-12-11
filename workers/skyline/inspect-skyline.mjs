@@ -4,6 +4,7 @@ import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
+import { inspectPolicyHistory,isHistoryUrl } from "./inspect-history.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
@@ -29,7 +30,15 @@ try{
  await page.goto(origin+"/login");
  if(new URL(page.url()).origin!==origin)throw Error("origin");
  terminal=createInterface({input:process.stdin,output:process.stdout});
- if(process.argv.includes("--credit")){
+ if(process.argv.includes("--history")){
+  stage="policy_history_structure";
+  console.log("Connectez-vous manuellement et ouvrez Poliçe İşlemleri. Affichez une police déjà émise que vous êtes autorisé à consulter. Ne cliquez sur aucun téléchargement, renouvellement ou annulation.");
+  await terminal.question("Lorsque le tableau des polices est visible, appuyez sur Entrée. ");
+  const histories=context.pages().filter(p=>!p.isClosed()&&isHistoryUrl(p.url()));
+  if(histories.length!==1)console.log(JSON.stringify({status:"history_missing_or_ambiguous",downloadPerformed:false,purchasePerformed:false},null,2));
+  else console.log(JSON.stringify(await inspectPolicyHistory(histories[0]),null,2));
+  await terminal.question("Inspection terminée. Appuyez sur Entrée pour fermer le navigateur. ");
+ }else if(process.argv.includes("--credit")){
   stage="credit_dashboard";
   console.log("Connectez-vous manuellement et restez sur Ana Sayfa. Ne remplissez rien et ne cliquez pas sur Gönder.");
   await terminal.question("Lorsque Kredi Bilgileri est visible et le solde chargé, appuyez sur Entrée. ");

@@ -54,3 +54,6 @@ next-env.d.ts
 /workers/skyline/*.local.json
 /workers/skyline/playwright-report/
 /workers/skyline/test-results/
+
+# Private pilot journal; never commit even though it contains only status markers.
+/workers/skyline/pilot-state.local/

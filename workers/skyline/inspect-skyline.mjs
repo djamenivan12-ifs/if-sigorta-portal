@@ -1,5 +1,7 @@
 import { chromium } from "playwright-core";
 import { readFile } from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {beginPilotJournal,stopPilotAtPreview} from "./pilot-journal.mjs";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
@@ -22,8 +24,13 @@ if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
-let browser,terminal,socketObserver,stage="browser";
+let browser,terminal,socketObserver,pilotJournal,stage="browser";
 try{
+ if(process.argv.includes("--pilot-preview")){
+  stage="pilot_journal";
+  if(!["--prepare","--quote","--observed-credit"].every(x=>process.argv.includes(x))||process.argv.includes("--history")||process.argv.includes("--credit")||process.argv.includes("--download"))throw Error("invalid_pilot_mode");
+  pilotJournal=await beginPilotJournal(fileURLToPath(new URL("./pilot-state.local/",import.meta.url)));
+ }
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
  const context=await browser.newContext({acceptDownloads:process.argv.includes("--history")&&process.argv.includes("--download"),serviceWorkers:"block"});
  context.on("page",attachSkylineSafety);
@@ -83,10 +90,12 @@ try{
    const client=JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
    const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim(),(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);},(field,info)=>console.log("[WIDGET] "+JSON.stringify({field,...info})));
    console.log(JSON.stringify(report,null,2));
+   if(pilotJournal){if(report.startDateVerified!==true||report.endDateVerified!==true)throw Error("pilot_form_unverified");await pilotJournal.advance("form_verified");}
    if(process.argv.includes("--quote")){
     stage="supervised_prepare/quote_preview";
     const quotes=await requestSupervisedQuote(target,report,async prompt=>(await terminal.question(prompt)).trim());
     console.log(JSON.stringify(quotes,null,2));
+    if(pilotJournal){if(quotes.quotePerformed!==true||quotes.purchasePerformed!==false)throw Error("pilot_quote_unverified");await pilotJournal.advance("quote_verified");}
     if(process.argv.includes("--observed-credit")&&quotes.quotePerformed){
      stage="supervised_prepare/observed_credit";
      const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
@@ -101,6 +110,7 @@ try{
      const unchanged=JSON.stringify(current.tables)===JSON.stringify(quotes.tables)&&JSON.stringify(current.rankedOffers)===JSON.stringify(quotes.rankedOffers)&&JSON.stringify(current.offerStructure)===JSON.stringify(quotes.offerStructure);
      const preview=unchanged?previewWithObservedCredit(report,quotes,limits,credit):{mode:"observed_credit_preview",status:"blocked",reason:"quote_changed",purchasePerformed:false,financialInputsVerified:false,eligibilityVerified:false};
      console.log(JSON.stringify({observedCreditPreview:preview},null,2));
+     if(pilotJournal)console.log(JSON.stringify(await stopPilotAtPreview(pilotJournal,report,quotes,preview),null,2));
     }else if(process.argv.includes("--simulate")&&quotes.quotePerformed){
      stage="supervised_prepare/selection_simulation";
      const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
@@ -126,6 +136,7 @@ try{
  }
  }
 }catch(error){
+ if(pilotJournal){try{await pilotJournal.advance("blocked");}catch{}}
  console.error("Inspection arrêtée. Étape : "+stage+" ; diagnostic : "+(error?.name==="TimeoutError"?"timeout":"interrupted_or_unavailable")+". Aucun achat tenté.");
  process.exitCode=1;
  if(process.argv.includes("--prepare")&&stage.startsWith("supervised_prepare")&&terminal&&browser?.isConnected()){

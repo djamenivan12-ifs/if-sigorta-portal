@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import assert from "node:assert/strict";
 import {probeWorkerStatus} from "./worker-status-client.mjs";
+import {simulateReservedDossierQuote} from "./simulate-dossier-quote.mjs";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const port=await new Promise((resolve,reject)=>{
@@ -16,7 +17,8 @@ const port=await new Promise((resolve,reject)=>{
  s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(err=>err?reject(err):resolve(p));});
 });
 const secret=randomBytes(32).toString("hex");
-const useDossier=process.argv.includes("--dossier");
+const useFlow=process.argv.includes("--quote-flow");
+const useDossier=process.argv.includes("--dossier")||useFlow;
 const useClaim=process.argv.includes("--claim")||useDossier;
 const useQueue=process.argv.includes("--queue")||useClaim;
 const useDb=process.argv.includes("--database")||useQueue;
@@ -220,6 +222,17 @@ try{
      const partnerPayload={...partnerBody,leaseToken:partnerClaim.body.reservation.leaseToken};
      const partnerDossier=await readDossier(partnerPayload);
      assert.equal(partnerDossier.status,200);assert.equal(partnerDossier.body.dossier.passport,"TEST123");assert.equal(partnerDossier.body.dossier.kimlik,"");assert.equal(partnerDossier.body.dossier.hasKimlik,true);assert.equal(partnerDossier.body.dossier.startDate,"2025-01-01");assert.equal(partnerDossier.body.dossier.durationYears,2);
+     if(useFlow){
+      const one=await simulateReservedDossierQuote(dossier.body,{scenario:"new"});
+      const two=await simulateReservedDossierQuote(partnerDossier.body,{scenario:"existing"});
+      assert.equal(one.status,"synthetic_quote_candidate");assert.equal(one.candidate.cents,41400);
+      assert.equal(two.status,"synthetic_quote_candidate");assert.equal(two.candidate.cents,82800);
+      assert.equal(two.identityFieldsPreserved,true);
+      assert.equal(one.addressAndPeriodWritten,true);assert.equal(two.addressAndPeriodWritten,true);
+      assert.equal((await simulateReservedDossierQuote(dossier.body,{fault:"unresolved_lookup"})).status,"blocked");
+      assert.equal((await simulateReservedDossierQuote(partnerDossier.body,{balanceCents:100})).status,"blocked");
+      console.log(JSON.stringify({environment:"local_nextjs_pglite_synthetic_provider",status:"payment_status_to_quote_simulation_verified",directOneYear:true,partnerTwoYears:true,newAndExisting:true,unresolvedLookupBlocked:true,insufficientCreditBlocked:true,simulatedOneYearCents:one.candidate.cents,simulatedTwoYearCents:two.candidate.cents,realPaymentConfirmationInvoked:false,providerContacted:false,purchasePerformed:false,financialInputsVerified:false,realCustomerDataUsed:false},null,2));
+     }
      await db.query("select public.set_if_auto_enabled($1,false,1)",[id]);
      assert.equal((await readDossier()).status,409);
      assert.equal((await readDossier(partnerPayload)).status,409);

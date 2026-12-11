@@ -36,3 +36,6 @@ jobs:
       - name: Test reserved dossier payload
         working-directory: workers/skyline
         run: npm run test:payload-bridge
+      - name: Test synthetic paid-dossier-to-quote flow
+        working-directory: workers/skyline
+        run: npm run test:quote-flow

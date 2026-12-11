@@ -30,3 +30,6 @@ jobs:
       - name: Run queue bridge against isolated PostgreSQL fixture
         working-directory: workers/skyline
         run: npm run test:queue-bridge
+      - name: Test exclusive local reservation
+        working-directory: workers/skyline
+        run: npm run test:claim-bridge

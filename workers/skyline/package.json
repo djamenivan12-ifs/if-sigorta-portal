@@ -28,7 +28,8 @@
     "test:bridge": "node --test worker-status.test.mjs && node smoke-worker-bridge.mjs",
     "test:next-bridge": "node smoke-next-bridge.mjs",
     "test:db-bridge": "node smoke-next-bridge.mjs --database",
-    "test:queue-bridge": "node smoke-next-bridge.mjs --queue"
+    "test:queue-bridge": "node smoke-next-bridge.mjs --queue",
+    "test:claim-bridge": "node smoke-next-bridge.mjs --claim"
   },
   "dependencies": {
     "playwright-core": "1.65.2",

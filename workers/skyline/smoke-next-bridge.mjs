@@ -16,7 +16,8 @@ const port=await new Promise((resolve,reject)=>{
  s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(err=>err?reject(err):resolve(p));});
 });
 const secret=randomBytes(32).toString("hex");
-const useQueue=process.argv.includes("--queue");
+const useClaim=process.argv.includes("--claim");
+const useQueue=process.argv.includes("--queue")||useClaim;
 const useDb=process.argv.includes("--database")||useQueue;
 let fixture,db,dbUrl="",dbKey="",reads=0,denied=0,fixtureBroken=false;
 if(useDb){
@@ -33,6 +34,17 @@ if(useDb){
   fixture=createHttpServer(async(req,res)=>{
    const u=new URL(req.url,"http://127.0.0.1");
    res.setHeader("Content-Type","application/json");
+   if(useClaim&&u.pathname==="/rest/v1/rpc/reserve_if_auto_job"){
+    if(req.method!=="POST"||req.headers.apikey!==dbKey||req.headers.authorization!=="Bearer "+dbKey){denied++;res.writeHead(403);res.end('{"message":"blocked"}');return;}
+    try{
+     const chunks=[];for await(const chunk of req)chunks.push(chunk);
+     const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+     if(Object.keys(body).length!==1||typeof body.p_request_id!=="string")throw Error("invalid");
+     const result=(await db.query("select public.reserve_if_auto_job($1) as result",[body.p_request_id])).rows[0].result;
+     res.writeHead(200);res.end(JSON.stringify(result));
+    }catch{res.writeHead(500);res.end('{"message":"unavailable"}');}
+    return;
+   }
    if(useQueue&&u.pathname==="/rest/v1/if_auto_jobs"){
     const q=u.searchParams;
     const valid=req.method==="GET"&&req.headers.apikey===dbKey&&req.headers.authorization==="Bearer "+dbKey&&q.get("select")==="id,request_id,insurance_requests!inner(status,assigned_agent_id,source,payments!inner(status))"&&q.get("agent_code")==="eq.if_auto"&&q.get("state")==="eq.queued"&&/^eq\.\d+$/u.test(q.get("setting_revision")??"")&&q.get("insurance_requests.status")==="eq.payment_confirmed"&&q.get("insurance_requests.assigned_agent_id")==="is.null"&&q.get("insurance_requests.source")==="in.(direct,partner)"&&q.get("insurance_requests.payments.status")==="eq.confirmed"&&q.get("order")==="created_at.asc,id.asc"&&q.get("limit")==="1";
@@ -62,7 +74,7 @@ if(useDb){
 // Override any inherited or dotenv production settings with empty values.
 // The route itself imports no database or external integrations.
 const env={...process.env,IF_AUTO_LOCAL_BRIDGE:"1",IF_AUTO_WORKER_SECRET:secret,NEXT_TELEMETRY_DISABLED:"1",
- IF_AUTO_LOCAL_BRIDGE_DB:useDb?"1":"0",IF_AUTO_TEST_DB_URL:dbUrl,IF_AUTO_TEST_DB_KEY:dbKey,
+ IF_AUTO_LOCAL_BRIDGE_DB:useDb?"1":"0",IF_AUTO_LOCAL_BRIDGE_CLAIM:useClaim?"1":"0",IF_AUTO_TEST_DB_URL:dbUrl,IF_AUTO_TEST_DB_KEY:dbKey,
  NEXT_PUBLIC_SUPABASE_URL:"",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"",SUPABASE_SERVICE_ROLE_KEY:"",
  RESEND_API_KEY:"",WHATSAPP_ACCESS_TOKEN:"",WHATSAPP_PHONE_NUMBER_ID:"",PAYMENT_REMINDER_CRON_SECRET:"",
  PAYMENT_REMINDERS_ENABLED_FROM:"",NEXT_PUBLIC_SITE_URL:"http://127.0.0.1:"+port};
@@ -133,6 +145,36 @@ try{
    assert.equal((await peek()).body.reason,"queue_empty");
    assert.equal((await db.query("select count(*)::int n from if_auto_jobs where request_id=$1",[human])).rows[0].n,0);
    assert.equal((await db.query("select state from if_auto_jobs where request_id=$1",[unpaid])).rows[0].state,"queued");
+   if(useClaim){
+    const target=await seed();
+    const candidate=(await peek()).body;
+    const body={...candidate.candidate,revision:candidate.revision};
+    assert.equal(body.requestId,target);
+    const claim=async(payload=body,token=secret)=>{
+     const response=await fetch(baseUrl+"/api/if-auto/local-claim",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(10000)});
+     return {status:response.status,body:await response.json()};
+    };
+    assert.equal((await claim(body,"0".repeat(64))).status,401);
+    assert.equal((await claim({...body,revision:0})).status,409);
+    assert.equal((await claim({...body,jobId:randomUUID()})).status,409);
+    const claims=await Promise.all([claim(),claim()]);
+    assert.deepEqual(claims.map(c=>c.status).sort(),[200,409]);
+    const reservation=claims.find(c=>c.status===200).body;
+    assert.equal(reservation.mode,"local_test_reservation");
+    assert.equal(reservation.canPurchase,false);assert.equal(reservation.canUpload,false);
+    const row=(await db.query("select state,lease_token from if_auto_jobs where request_id=$1",[target])).rows[0];
+    assert.equal(row.state,"reserved");
+    assert.equal(row.lease_token,reservation.reservation.leaseToken);
+    await assert.rejects(()=>db.query("update insurance_requests set assigned_agent_id=$2 where id=$1",[target,randomUUID()]),e=>e.code==="40001");
+    assert.equal((await claim()).status,409);
+    const next=await seed();
+    const nextCandidate=(await peek()).body;
+    assert.equal(nextCandidate.candidate.requestId,next);
+    await db.query("select public.set_if_auto_enabled($1,false,1)",[id]);
+    assert.equal((await claim({...nextCandidate.candidate,revision:nextCandidate.revision})).status,409);
+    assert.equal((await db.query("select count(*)::int n from if_auto_jobs where state='reserved'")).rows[0].n,1);
+    console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"exclusive_local_reservation_verified",duplicateClaimBlocked:true,wrongCredentialRejected:true,staleRevisionRejected:true,wrongJobRejected:true,humanMutationBlocked:true,disabledGateRejected:true,realCustomerDataUsed:false,purchasePerformed:false,uploaded:false},null,2));
+   }
    await db.exec("update if_auto_settings set worker_ready=false where agent_code='if_auto'");
    assert.equal((await peek()).body.reason,"gate_closed");
    assert.equal(denied,0);

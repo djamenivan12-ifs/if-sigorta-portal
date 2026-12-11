@@ -39,3 +39,32 @@ export async function workerQueueResponse(request,{secret,readQueue}={}){
   return reply(200,{protocol:PROTOCOL,mode:"queue_preview",revision:data.revision,reason:data.reason,candidate:c?{jobId:c.jobId,requestId:c.requestId}:null,canClaim:false,canPurchase:false,canUpload:false});
  }catch{return reply(503,{error:"unavailable"});}
 }
+
+// This contract is exercised only by the disposable local fixture.
+// It is not an operational claim or permission to issue an insurance policy.
+export async function workerLocalClaimResponse(request,{secret,reserve}={}){
+ if(!validWorkerSecret(secret))return reply(503,{error:"unavailable"});
+ const provided=Buffer.from(request.headers.get("authorization")??"");
+ const expected=Buffer.from("Bearer "+secret);
+ if(provided.length!==expected.length||!timingSafeEqual(provided,expected))return reply(401,{error:"unauthorized"});
+ if(request.method!=="POST")return reply(405,{error:"method_not_allowed"});
+ const u=new URL(request.url);
+ if(u.pathname!=="/api/if-auto/local-claim"||u.search)return reply(404,{error:"not_found"});
+ if(request.headers.get("content-type")?.split(";")[0]!=="application/json")return reply(415,{error:"unsupported_content_type"});
+ const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(v);
+ let body;
+ try{
+  const stream=request.body?.getReader();
+  if(!stream)throw Error("missing");
+  const chunks=[];let size=0;
+  try{while(true){const {done,value}=await stream.read();if(done)break;size+=value.byteLength;if(size>1024){await stream.cancel();throw Error("oversize");}chunks.push(value);}}finally{stream.releaseLock();}
+  body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ }catch{return reply(400,{error:"invalid_request"});}
+ if(!body||Object.keys(body).length!==3||!uuid(body.jobId)||!uuid(body.requestId)||!Number.isSafeInteger(body.revision)||body.revision<0)return reply(400,{error:"invalid_request"});
+ try{
+  const data=await reserve(body);
+  if(data===null)return reply(409,{error:"candidate_unavailable"});
+  if(data?.jobId!==body.jobId||data?.requestId!==body.requestId||data.agentCode!=="if_auto"||!uuid(data.leaseToken))throw Error("uncertain");
+  return reply(200,{protocol:PROTOCOL,mode:"local_test_reservation",reservation:{jobId:data.jobId,requestId:data.requestId,leaseToken:data.leaseToken,agentCode:"if_auto"},canPurchase:false,canUpload:false});
+ }catch{return reply(503,{error:"reservation_outcome_uncertain",retryAllowed:false});}
+}

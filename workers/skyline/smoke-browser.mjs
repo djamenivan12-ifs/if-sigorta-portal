@@ -116,6 +116,15 @@ try{
  assert(logoQuotes.offerStructure[0].rows[0].columns.some(c=>c.companies.includes("GIG")&&c.products.includes("ECO")&&c.sources.includes("image_alt")));
  assert(!JSON.stringify(logoQuotes).includes("PRIVATE_UNKNOWN"));
  assert(!JSON.stringify(logoQuotes).includes("base64"));
+ await page.setContent('<table><thead><tr><th>Şirket</th><th>Tahsilat</th><th>Satın Al</th></tr></thead><tbody><tr><td><img alt="GULF ECO"></td><td>414 ₺</td><td><button title="Poliçe Kes">OK</button><button title="PRIVATE_UNKNOWN_TITLE">X</button></td></tr><tr><td><img alt="DEMİR SİGORTA"></td><td>813,40 ₺</td><td><button title="Satın Al">OK</button></td></tr></tbody></table>');
+ const ranked=await inspectQuoteStructure(page);
+ assert.equal(ranked.rankedOffers[0].company,"GULF");
+ assert.equal(ranked.rankedOffers[0].product,"ECO");
+ assert.equal(ranked.rankedOffers[1].product,null);
+ assert.equal(ranked.rankedOffers[0].eligibility,"unverified");
+ assert.equal(ranked.rankedOffers[0].recognizedPurchaseControls,0);
+ assert(ranked.offerStructure[0].rows[0].columns.some(c=>c.controls.some(b=>b.title==="Poliçe Kes")));
+ assert(!JSON.stringify(ranked).includes("PRIVATE_UNKNOWN_TITLE"));
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

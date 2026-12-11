@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { describeControls } from "./inspect-controls.mjs";
 import { loginForAuthorizedTest,previewQuote,recoverExistingPolicies } from "./adapter.mjs";
 
 const origin="https://skylinegroupsigorta.com";
@@ -37,6 +38,15 @@ try{
  const files=await recoverExistingPolicies(page,selectors,annual);
  assert.deepEqual(files.map(f=>[f.year,f.policyNumber]),[[1,"TEST-1"],[2,"TEST-2"]]);
  assert.equal(unexpected.length,0);
+ // Verify the inspection recognizes static labels but never exposes values or arbitrary DOM text.
+ const inspectionPage=await context.newPage();
+ await inspectionPage.setContent('<label>Pasaport No<input value="PRIVATE_TEST_VALUE" placeholder="Pasaport No"></label><div><span>Doğum Tarihi</span><input type="date"></div><label>PRIVATE_TEST_LABEL<input value="PRIVATE_TEST_VALUE" placeholder="PRIVATE_TEST_LABEL"></label><select><option>1 Yıl</option><option>PRIVATE_TEST_OPTION</option></select>');
+ const metadata=await inspectionPage.locator("input,select").evaluateAll(describeControls);
+ assert.deepEqual(metadata[0].labels,["Pasaport No"]);
+ assert(metadata[1].nearbyLabels.includes("Doğum Tarihi"));
+ assert.deepEqual(metadata[3].knownOptions,["1 Yıl"]);
+ assert(!JSON.stringify(metadata).includes("PRIVATE_TEST"));
+ assert.equal(await inspectionPage.locator(metadata[0].structuralPath).count(),1);
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

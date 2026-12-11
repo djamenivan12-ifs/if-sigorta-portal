@@ -2,6 +2,7 @@ import { chromium } from "playwright-core";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
+import { describeControls } from "./inspect-controls.mjs";
 
 if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  console.error("Autorisation de consultation requise. Aucune connexion.");
@@ -33,12 +34,9 @@ try{
   stage="form_controls";
   await target.locator("input:visible,select:visible,textarea:visible").first().waitFor({timeout:15000});
   if(!isFormUrl(target.url()))throw Error("navigation");
-  const fields=await target.locator("input,select,textarea").evaluateAll(elements=>elements.map(e=>{
-   const safe=v=>typeof v==="string"&&/^[A-Za-z_][A-Za-z0-9_.:\[\]-]{0,100}$/.test(v)?v:null;
-   return {tag:e.tagName.toLowerCase(),type:safe(e.getAttribute("type")),id:safe(e.id),name:safe(e.getAttribute("name")),visible:!!e.getClientRects().length};
-  }));
+  const fields=await target.locator("input,select,textarea,[role=combobox]").evaluateAll(describeControls);
   if(!isFormUrl(target.url()))throw Error("navigation");
-  console.log(JSON.stringify({mode:"structure_only",fields},null,2));
+  console.log(JSON.stringify({mode:"structure_only_v2",fields},null,2));
   break;
  }
 }catch(error){

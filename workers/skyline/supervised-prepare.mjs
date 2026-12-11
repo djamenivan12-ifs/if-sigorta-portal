@@ -99,14 +99,7 @@ export async function writeKnownField(page,field,value){
    // Match exact normalized Turkish labels (including uppercase), never substrings.
    const pattern=new RegExp("^\\s*"+text(value).split("").map(c=>{
     if(c==="İ"||c==="I")return c==="İ"?"[İi]":"[Iı]";
-    return c.replace(/[.*+?^${}()|[\]\\]/g,"\\   await control.click({timeout:5000});
-   await control.fill(value,{timeout:5000});
-   const option=options.and(parent.getByRole("button",{name:value,exact:true}));
-   await option.waitFor({state:"visible",timeout:5000});
-   if(await option.count()!==1||!await option.isEnabled())throw Error("Missing or ambiguous autocomplete option");
-   check(page);
-   await option.click({timeout:5000});
-   await options.first().waitFor({state:"hidden",timeout:5000});");
+    return "\\^$.*+?()[]{}|".includes(c)?"\\"+c:c;
    }).join("").replace(/ /g,"\\s+")+"\\s*$","iu");
    const option=options.filter({hasText:pattern});
    if(!await option.count()){

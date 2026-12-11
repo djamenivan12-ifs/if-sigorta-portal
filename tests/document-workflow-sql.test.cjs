@@ -212,11 +212,11 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await db.query("insert into insurance_company_deposits values($1,3000,current_date-1)",[insurer]);
  await ready(true);await setAuto(admin,true,10);
  const zz=await seed('waiting_payment',2);
- await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01',calculated_price=1200 where id=$1",[zz.id]);
+ await db.query("update insurance_requests set assigned_agent_id=null,has_kimlik=true,kimlik_number='TEST-K',kimlik_expiration_date='2027-01-01',insurance_start_date=null,calculated_price=1200 where id=$1",[zz.id]);
  await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',1200,'confirmed',now())",[zz.id]);
  await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[zz.id]);
  const zzr=await reserve(zz.id);assert(zzr);
- await prep(zz,zzr.leaseToken,828,1500,1000);
+ await prep(zz,zzr.leaseToken,828,1500,1000); // Kimlik expiry is the coverage start; the generic start column is NULL.
  const annual=yr=>({policyYear:yr,pendingPath:'pending/if-auto/'+zz.id+'/'+yr+'.pdf',finalPath:zz.id+'/insurance_policy/year_'+yr+'/'+yr+'.pdf',originalFileName:yr+'.pdf',mimeType:'application/pdf',fileSize:100});
  const annualDocs=[annual(1),annual(2)];
  const finalizeTwo=(docs=annualDocs,token=zzr.leaseToken,end='2029-01-01')=>db.query("select complete_if_auto_job($1,$2,$3,'2027-01-01',$4,$5) as result",[zz.id,token,technical,end,JSON.stringify(docs)]);

@@ -33,6 +33,8 @@ BEGIN
   SELECT * INTO company FROM public.insurance_companies WHERE business_code='skyline' AND is_active FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Skyline indisponible.' USING ERRCODE='40001'; END IF;
   today:=(stamp AT TIME ZONE 'Europe/Istanbul')::date;
+  IF dossier.has_kimlik AND (dossier.kimlik_expiration_date IS NULL OR dossier.kimlik_expiration_date<today OR (dossier.insurance_start_date IS NOT NULL AND dossier.insurance_start_date IS DISTINCT FROM dossier.kimlik_expiration_date)) THEN
+    RAISE EXCEPTION 'Date expiration Kimlik : vérification manuelle nécessaire.' USING ERRCODE='22023'; END IF;
   SELECT * INTO rate FROM public.insurance_cost_rates WHERE insurance_company_id=company.id AND is_active
     AND duration_years=dossier.insurance_duration_years AND dossier.calculated_age BETWEEN min_age AND max_age
     AND effective_from<=today ORDER BY effective_from DESC,created_at DESC LIMIT 1;
@@ -77,7 +79,7 @@ BEGIN
    OR r.assigned_agent_id IS NOT NULL OR r.insurance_company_id IS NOT NULL THEN RAISE EXCEPTION 'Dossier non admissible.' USING ERRCODE='40001'; END IF;
  SELECT * INTO i FROM public.if_auto_purchase_intents WHERE job_id=j.id FOR UPDATE;
  IF NOT FOUND OR i.state<>'verified' OR i.posted_at IS NOT NULL THEN RAISE EXCEPTION 'Débit non rapproché.' USING ERRCODE='40001'; END IF;
- IF p_start IS NULL OR p_end IS NULL OR r.insurance_start_date IS DISTINCT FROM p_start
+ IF p_start IS NULL OR p_end IS NULL OR (CASE WHEN r.has_kimlik THEN r.kimlik_expiration_date ELSE r.insurance_start_date END) IS DISTINCT FROM p_start
    OR p_end IS DISTINCT FROM (p_start+make_interval(years=>r.insurance_duration_years))::date
    OR jsonb_typeof(p_policies) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Période ou documents invalides.' USING ERRCODE='22023'; END IF;
  IF jsonb_array_length(p_policies)<>r.insurance_duration_years OR

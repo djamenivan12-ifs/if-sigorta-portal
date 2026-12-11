@@ -1,0 +1,32 @@
+name: IF AUTO integrated Chromium and SQL issuance fixture
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - 'workers/skyline/**'
+      - 'tests/fixtures/if-auto-*.mjs'
+      - 'tests/document-workflow-sql.test.cjs'
+      - 'supabase/migrations/**'
+      - '.github/workflows/if-auto-browser-issuance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser_sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: workers/skyline
+      - run: npx --no-install playwright-core install --with-deps chromium
+        working-directory: workers/skyline
+      - run: npm run test:document-workflow-db
+        env:
+          IF_AUTO_BROWSER_FIXTURE: '1'

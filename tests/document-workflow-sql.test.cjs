@@ -280,11 +280,22 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  const twoIntent=(await prep(zz,zzr.leaseToken,twoFinancial.costCents/100,1500,1000)).rows[0].result;
  const twoExpected={company:'GULF SİGORTA ECO',fullName:'TEST EXEMPLE',period:'01.01.2027 - 01.01.2029',premiumCents:138000,cents:82800};
  const twoMessage=['YSS poliçesi kesilecek','Şirket: '+twoExpected.company,'Sigortalı: '+twoExpected.fullName,'Dönem: '+twoExpected.period,'Prim: 1.380,00 ₺','TAHSİLAT: 828,00 ₺','Ödeme: Bayi kredisinden'].join('\n');
- const twoProof=reconcileSyntheticDebit({environment:'isolated_accounting_fixture',state:twoIntent.state,companyCode:twoIntent.companyCode,costCents:Math.round(Number(twoIntent.quotedCost)*100)},twoExpected,{...syntheticEvidence,confirmationMessage:twoMessage,creditBeforeCents:150000,creditAfterCents:67200,debitCents:82800,debitReference:'TEST-DEBIT-3'});
+ let twoProof=reconcileSyntheticDebit({environment:'isolated_accounting_fixture',state:twoIntent.state,companyCode:twoIntent.companyCode,costCents:Math.round(Number(twoIntent.quotedCost)*100)},twoExpected,{...syntheticEvidence,confirmationMessage:twoMessage,creditBeforeCents:150000,creditAfterCents:67200,debitCents:82800,debitReference:'TEST-DEBIT-3'});
  assert.equal(twoProof.status,'synthetic_debit_matched');
  const {createSyntheticPolicyPdf,stageSyntheticPolicies}=await import('./fixtures/if-auto-synthetic-policies.mjs');
  const targets=[{policyNumber:'TEST-SHARED-REF',fullName:'TEST EXEMPLE',documentId:'TEST123',originalNationality:'CM',startDate:'2027-01-01',endDate:'2028-01-01'},{policyNumber:'TEST-SHARED-REF',fullName:'TEST EXEMPLE',documentId:'TEST123',originalNationality:'CM',startDate:'2028-01-01',endDate:'2029-01-01'}];
- const files=await Promise.all(targets.map(createSyntheticPolicyPdf));
+ let files;
+ if(process.env.IF_AUTO_BROWSER_FIXTURE==="1"){
+  const {browserIssuanceFixture}=await import('./fixtures/if-auto-browser-issuance.mjs');
+  const browserInput={intent:{environment:'isolated_accounting_fixture',state:twoIntent.state,companyCode:twoIntent.companyCode,costCents:Math.round(Number(twoIntent.quotedCost)*100)},expected:twoExpected,message:twoMessage,targets};
+  const rejected=await browserIssuanceFixture({...browserInput,fault:'bad_confirmation'});
+  assert.equal(rejected.status,'blocked');
+  const recovered=await browserIssuanceFixture(browserInput);
+  assert.equal(recovered.status,'synthetic_browser_recovered');assert.equal(recovered.simulatedClicks,1);
+  assert.equal(recovered.purchasePerformed,false);assert.equal(recovered.providerContacted,false);
+  twoProof=recovered.proof;files=recovered.files;
+  console.log('Chromium fixture: rejected mismatched confirmation; single synthetic debit despite lost response; recovered exact two annual PDF bytes.');
+ }else files=await Promise.all(targets.map(createSyntheticPolicyPdf));
  const registerCopy=(pending,final,requestId)=>db.query("select prepare_document_copy($1,$2,$3)",[pending,final,requestId]);
  const stage=(input=files,fault=null)=>stageSyntheticPolicies({requestId:zz.id,targets,files:input,registerCopy,fault});
  await assert.rejects(()=>stage([files[0],files[0]]),/fixture_pdf_fields_mismatch/);

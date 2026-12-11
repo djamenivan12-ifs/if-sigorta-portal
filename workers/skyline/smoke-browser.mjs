@@ -1,6 +1,8 @@
 import { chromium } from "playwright-core";
 import { reviewConfirmation } from "./confirmation-review.mjs";
 import { expected as confirmationExpected,message as confirmationMessage } from "./confirmation-fixture.mjs";
+import { unlink } from "node:fs/promises";
+import { downloadPolicyPreview } from "./history-download.mjs";
 import { previewHistoryMatch } from "./history-match.mjs";
 import { inspectPolicyHistory } from "./inspect-history.mjs";
 import { inspectAvailableCredit } from "./inspect-credit.mjs";
@@ -189,6 +191,28 @@ try{
  await page.locator("tbody").evaluate(e=>e.append(e.firstElementChild.cloneNode(true)));
  assert.equal((await previewHistoryMatch(page,targetPolicy)).status,"ambiguous_policy_number");
  await page.locator("tbody tr").last().evaluate(e=>e.remove());
+ // Test explicit consent, exact row recheck, and a synthetic PDF download only.
+ await page.locator('button[title="İndir"]').evaluate(b=>b.addEventListener("click",()=>{
+  const a=document.createElement("a");
+  a.href="data:application/pdf;base64,"+btoa("%PDF-1.7\nsynthetic fixture\n%%EOF\n");
+  a.download="synthetic.pdf";
+  document.body.append(a);a.click();a.remove();
+ }));
+ assert.equal((await downloadPolicyPreview(page,targetPolicy,async()=>"STOP")).reason,"operator_cancelled");
+ assert.equal((await downloadPolicyPreview(page,{...targetPolicy,fullName:"OTHER NAME"},async()=>"TELECHARGER")).reason,"policy_mismatch");
+ const changed=await downloadPolicyPreview(page,targetPolicy,async()=>{
+  await page.locator("tbody tr").first().evaluate(r=>r.children[10].textContent="İptal");
+  return "TELECHARGER";
+ });
+ assert.equal(changed.reason,"match_changed");
+ await page.locator("tbody tr").first().evaluate(r=>r.children[10].textContent="Onaylandı");
+ const saved=await downloadPolicyPreview(page,targetPolicy,async()=>"TELECHARGER");
+ assert.equal(saved.status,"downloaded_pending_content_review");
+ assert.equal(saved.documentContentVerified,false);
+ assert.equal(saved.uploadedToIfSigorta,false);
+ assert.equal(saved.purchasePerformed,false);
+ assert(saved.pdfEnvelopeVerified);
+ await unlink(new URL(saved.localFile,import.meta.url));
  await page.locator("thead tr").last().evaluate(e=>e.children[4].textContent="Unknown");
  assert.equal((await inspectPolicyHistory(page)).tables[0].layout,"unrecognized_header");
  assert.equal(unexpected.length,0);

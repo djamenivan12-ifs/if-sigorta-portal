@@ -5,6 +5,7 @@ import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
 import { previewHistoryMatch } from "./history-match.mjs";
+import { downloadPolicyPreview } from "./history-download.mjs";
 import { inspectPolicyHistory,isHistoryUrl } from "./inspect-history.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import { createInterface } from "node:readline/promises";
@@ -23,7 +24,7 @@ const origin="https://skylinegroupsigorta.com";
 let browser,terminal,socketObserver,stage="browser";
 try{
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
- const context=await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
+ const context=await browser.newContext({acceptDownloads:process.argv.includes("--history")&&process.argv.includes("--download"),serviceWorkers:"block"});
  context.on("page",attachSkylineSafety);
  if(process.argv.includes("--network"))socketObserver=createSocketObserver(context);
  const page=await context.newPage();
@@ -40,7 +41,10 @@ try{
   else if(process.argv.includes("--match")){
    stage="policy_history_match";
    const target=JSON.parse(await readFile(new URL("./policy.local.json",import.meta.url),"utf8"));
-   console.log(JSON.stringify(await previewHistoryMatch(histories[0],target),null,2));
+   if(process.argv.includes("--download")){
+    stage="policy_history_download";
+    console.log(JSON.stringify(await downloadPolicyPreview(histories[0],target,async prompt=>(await terminal.question(prompt)).trim()),null,2));
+   }else console.log(JSON.stringify(await previewHistoryMatch(histories[0],target),null,2));
   }else console.log(JSON.stringify(await inspectPolicyHistory(histories[0]),null,2));
   await terminal.question("Inspection terminée. Appuyez sur Entrée pour fermer le navigateur. ");
  }else if(process.argv.includes("--credit")){

@@ -24,6 +24,7 @@ export function reviewHistoryRows(table,target){
  const date=dmy?dmy[3]+"-"+dmy[2]+"-"+dmy[1]:start;
  const buttons=[...cells[12].querySelectorAll("button[title]")].filter(e=>visible(e)&&!e.matches(":disabled,[aria-disabled=true],.disabled")&&e.getAttribute("title")==="İndir");
  const checks={policyNumber:true,insuredName:!/(?:…|\.{3})/u.test(cells[4].innerText)&&norm(cells[4].innerText)===norm(target.fullName),startDate:date===target.startDate,type:norm(cells[0].innerText)===norm("Yabancı Sağlık"),status:norm(cells[10].innerText)===norm("Onaylandı"),uniqueDownloadButton:buttons.length===1};
+ if(target.selectVerifiedButton===true)return Object.values(checks).every(Boolean)?buttons[0]:null;
  return {status:Object.values(checks).every(Boolean)?"exact_visible_match":"policy_mismatch",visibleRowCount:rows.length,numberMatches:1,checks};
 }
 export async function previewHistoryMatch(page,target){
@@ -35,7 +36,7 @@ export async function previewHistoryMatch(page,target){
  if(count!==1)return {...base,status:"ambiguous_history_table"};
  const layout=await tables.first().evaluate(describeHistoryTable);
  if(!layout.rowShapeVerified||layout.truncated)return {...base,status:"unverified_layout"};
- const report=await tables.first().evaluate(reviewHistoryRows,target);
+ const report=await tables.first().evaluate(reviewHistoryRows,{policyNumber:target.policyNumber,fullName:target.fullName,startDate:target.startDate});
  if(!isHistoryUrl(page.url()))return {...base,status:"history_changed"};
  return {...base,...report};
 }

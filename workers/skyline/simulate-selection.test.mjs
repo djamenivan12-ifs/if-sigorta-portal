@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {simulateSelection} from "./simulate-selection.mjs";
+import {previewWithObservedCredit} from "./observed-credit-preview.mjs";
 const prep={startDateVerified:true,endDateVerified:true};
 const limits={mode:"simulation",approvedProducts:[{company:"GULF",product:"ECO"}],maxCents:50000,balanceCents:50000};
 const offer=(row,cents,company,product,n=1)=>({row,cents,company,product,recognizedPurchaseControls:n});
@@ -22,4 +23,20 @@ test("missing period, ambiguous controls and incomplete rows fail closed",()=>{
  assert.equal(simulateSelection({...prep,endDateVerified:false},base,limits).status,"blocked");
  assert.equal(simulateSelection(prep,quote([offer(1,41400,"GULF","ECO",2)]),limits).status,"blocked");
  assert.equal(simulateSelection(prep,{...base,rankedOffers:base.rankedOffers.slice(1)},limits).reason,"incomplete_quote");
+});
+
+const now=Date.parse("2026-12-11T16:07:25.366Z");
+const credit={status:"observed",source:"Mevcut krediniz",balanceCents:208172,observedAt:new Date(now).toISOString(),purchasePerformed:false,creditRequestPerformed:false};
+test("observed balance replaces fictional balance without authorizing purchase",()=>{
+ const out=previewWithObservedCredit(prep,base,{...limits,balanceCents:0},credit,now);
+ assert.equal(out.status,"candidate_identified");assert.equal(out.observedBalanceCents,208172);
+ assert.equal(out.projectedRemainingCents,166772);assert.equal(out.financialInputsVerified,false);
+ assert.equal(out.purchasePerformed,false);assert.equal(out.eligibilityVerified,false);
+});
+test("actual displayed balance, stale observations and test ceiling block preview",()=>{
+ assert.equal(previewWithObservedCredit(prep,base,limits,{...credit,balanceCents:100},now).reason,"observed_credit_insufficient");
+ assert.equal(previewWithObservedCredit(prep,base,limits,credit,now+30001).reason,"missing_or_stale_dashboard_credit");
+ assert.equal(previewWithObservedCredit(prep,base,limits,credit,now-1).reason,"missing_or_stale_dashboard_credit");
+ assert.equal(previewWithObservedCredit(prep,base,{...limits,maxCents:40000},credit,now).reason,"simulated_cost_limit");
+ assert.equal(previewWithObservedCredit(prep,base,limits,null,now).status,"blocked");
 });

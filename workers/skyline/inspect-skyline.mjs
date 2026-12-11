@@ -1,7 +1,8 @@
 import { chromium } from "playwright-core";
 import { readFile } from "node:fs/promises";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
-import { requestSupervisedQuote } from "./supervised-quote.mjs";
+import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
+import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import { createInterface } from "node:readline/promises";
@@ -63,7 +64,21 @@ try{
     stage="supervised_prepare/quote_preview";
     const quotes=await requestSupervisedQuote(target,report,async prompt=>(await terminal.question(prompt)).trim());
     console.log(JSON.stringify(quotes,null,2));
-    if(process.argv.includes("--simulate")&&quotes.quotePerformed){
+    if(process.argv.includes("--observed-credit")&&quotes.quotePerformed){
+     stage="supervised_prepare/observed_credit";
+     const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
+     const dashboard=await context.newPage();
+     await dashboard.goto(origin+"/",{waitUntil:"domcontentloaded"});
+     if(!isCreditDashboard(dashboard.url()))throw Error("Dashboard navigation changed");
+     if(await terminal.question("Dans le nouvel onglet Ana Sayfa, vérifiez que Mevcut krediniz est chargé. Tapez OK sans toucher au formulaire de crédit. ")!=="OK")throw Error("Cancelled");
+     const credit=await inspectAvailableCredit(dashboard);
+     console.log(JSON.stringify({creditObservation:credit},null,2));
+     // Re-read the original quote, without another quote request or purchase click.
+     const current=await inspectQuoteStructure(target);
+     const unchanged=JSON.stringify(current.tables)===JSON.stringify(quotes.tables)&&JSON.stringify(current.rankedOffers)===JSON.stringify(quotes.rankedOffers)&&JSON.stringify(current.offerStructure)===JSON.stringify(quotes.offerStructure);
+     const preview=unchanged?previewWithObservedCredit(report,quotes,limits,credit):{mode:"observed_credit_preview",status:"blocked",reason:"quote_changed",purchasePerformed:false,financialInputsVerified:false,eligibilityVerified:false};
+     console.log(JSON.stringify({observedCreditPreview:preview},null,2));
+    }else if(process.argv.includes("--simulate")&&quotes.quotePerformed){
      stage="supervised_prepare/selection_simulation";
      const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
      console.log(JSON.stringify({selectionSimulation:simulateSelection(report,quotes,limits)},null,2));

@@ -16,7 +16,8 @@
     "prepare:supervised": "node inspect-skyline.mjs --prepare",
     "quote:supervised": "node inspect-skyline.mjs --prepare --quote",
     "selection:simulate": "node inspect-skyline.mjs --prepare --quote --simulate",
-    "inspect:credit": "node inspect-skyline.mjs --credit"
+    "inspect:credit": "node inspect-skyline.mjs --credit",
+    "selection:credit-preview": "node inspect-skyline.mjs --prepare --quote --observed-credit"
   },
   "dependencies": {
     "playwright-core": "1.65.2"

@@ -13,7 +13,7 @@ const STAGING_STATUS_URL="https://zgqbjbrsagsbliemytqo.supabase.co/functions/v1/
 async function stagingStatus(env,fetcher){
  if(typeof env.STAGING_STATUS_TOKEN!=="string"||!/^[a-f0-9]{64}$/.test(env.STAGING_STATUS_TOKEN)||env.STAGING_STATUS_TOKEN===env.TEST_TOKEN)return reply({error:"staging_secret_missing_or_invalid"},503);
  try{
-  const response=await fetcher(STAGING_STATUS_URL,{method:"GET",headers:{Authorization:"Bearer "+env.STAGING_STATUS_TOKEN,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
+  const response=await fetcher(STAGING_STATUS_URL,{method:"GET",headers:{Authorization:"Bearer "+env.STAGING_STATUS_TOKEN,Accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(8000)});
   if(!response.ok){await response.body?.cancel();return reply({error:"staging_status_unavailable",upstreamStatus:response.status},502);}
   if(!response.body)return reply({error:"staging_response_invalid"},502);
   const reader=response.body.getReader();let total=0;const chunks=[];

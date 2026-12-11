@@ -1,4 +1,5 @@
 import {timingSafeEqual} from "node:crypto";
+import {DOSSIER_KEYS,isLocalDossierPayload} from "./dossier-payload.mjs";
 // Transport contract only; deliberately no database or mutation dependency.
 // A future Next route can bind an internal server-side status reader.
 export const PROTOCOL="if-auto-preview-v1";
@@ -67,4 +68,32 @@ export async function workerLocalClaimResponse(request,{secret,reserve}={}){
   if(data?.jobId!==body.jobId||data?.requestId!==body.requestId||data.agentCode!=="if_auto"||!uuid(data.leaseToken))throw Error("uncertain");
   return reply(200,{protocol:PROTOCOL,mode:"local_test_reservation",reservation:{jobId:data.jobId,requestId:data.requestId,leaseToken:data.leaseToken,agentCode:"if_auto"},canPurchase:false,canUpload:false});
  }catch{return reply(503,{error:"reservation_outcome_uncertain",retryAllowed:false});}
+}
+
+// Test-only payload retrieval. Lease proof is in the POST body, never a URL.
+export async function workerLocalDossierResponse(request,{secret,readDossier}={}){
+ if(!validWorkerSecret(secret))return reply(503,{error:"unavailable"});
+ const provided=Buffer.from(request.headers.get("authorization")??"");
+ const expected=Buffer.from("Bearer "+secret);
+ if(provided.length!==expected.length||!timingSafeEqual(provided,expected))return reply(401,{error:"unauthorized"});
+ if(request.method!=="POST")return reply(405,{error:"method_not_allowed"});
+ const u=new URL(request.url);
+ if(u.pathname!=="/api/if-auto/local-dossier"||u.search)return reply(404,{error:"not_found"});
+ if(request.headers.get("content-type")?.split(";")[0]!=="application/json")return reply(415,{error:"unsupported_content_type"});
+ const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(v);
+ let body;
+ try{
+  const stream=request.body?.getReader();if(!stream)throw Error("missing");
+  const chunks=[];let size=0;
+  try{while(true){const {done,value}=await stream.read();if(done)break;size+=value.byteLength;if(size>1024){await stream.cancel();throw Error("oversize");}chunks.push(value);}}finally{stream.releaseLock();}
+  body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+ }catch{return reply(400,{error:"invalid_request"});}
+ if(!body||Object.keys(body).length!==4||![body.jobId,body.requestId,body.leaseToken].every(uuid)||!Number.isSafeInteger(body.revision)||body.revision<0)return reply(400,{error:"invalid_request"});
+ try{
+  const data=await readDossier(body);
+  if(data===null)return reply(409,{error:"reservation_unavailable"});
+  if(!isLocalDossierPayload(data))throw Error("invalid");
+  const dossier=Object.fromEntries(DOSSIER_KEYS.map(k=>[k,data[k]]));
+  return reply(200,{protocol:PROTOCOL,mode:"local_test_dossier",dossier,providerMappingVerified:false,canPurchase:false,canUpload:false});
+ }catch{return reply(503,{error:"dossier_unavailable"});}
 }

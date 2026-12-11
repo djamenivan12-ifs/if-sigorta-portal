@@ -33,3 +33,6 @@ jobs:
       - name: Test exclusive local reservation
         working-directory: workers/skyline
         run: npm run test:claim-bridge
+      - name: Test reserved dossier payload
+        working-directory: workers/skyline
+        run: npm run test:payload-bridge

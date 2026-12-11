@@ -16,7 +16,8 @@ const port=await new Promise((resolve,reject)=>{
  s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(err=>err?reject(err):resolve(p));});
 });
 const secret=randomBytes(32).toString("hex");
-const useClaim=process.argv.includes("--claim");
+const useDossier=process.argv.includes("--dossier");
+const useClaim=process.argv.includes("--claim")||useDossier;
 const useQueue=process.argv.includes("--queue")||useClaim;
 const useDb=process.argv.includes("--database")||useQueue;
 let fixture,db,dbUrl="",dbKey="",reads=0,denied=0,fixtureBroken=false;
@@ -30,6 +31,9 @@ if(useDb){
    await db.exec("create table public.insurance_requests(id uuid primary key,status text not null,assigned_agent_id uuid,source text not null);create table public.payments(request_id uuid references public.insurance_requests(id),status text not null);");
    await db.exec(await readFile(new URL("../../supabase/migrations/20261211140000_if_auto_queue.sql",import.meta.url),"utf8"));
   }else await db.exec("alter table public.if_auto_settings add column worker_ready boolean not null default false");
+  if(useDossier){
+   await db.exec("alter table insurance_requests add column passport_number text, add column kimlik_number text, add column has_kimlik boolean, add column kimlik_expiration_date date, add column insurance_start_date date, add column insurance_duration_years integer, add column client_snapshot jsonb; create table provinces(id int primary key,name text);create table districts(id int primary key,name text,province_id int);create table neighborhoods(id int primary key,name text,district_id int);insert into provinces values(1,'TEST PROVINCE');insert into districts values(2,'TEST DISTRICT',1);insert into neighborhoods values(3,'TEST QUARTER',2);");
+  }
   dbKey=randomBytes(32).toString("hex");
   fixture=createHttpServer(async(req,res)=>{
    const u=new URL(req.url,"http://127.0.0.1");
@@ -43,6 +47,24 @@ if(useDb){
      const result=(await db.query("select public.reserve_if_auto_job($1) as result",[body.p_request_id])).rows[0].result;
      res.writeHead(200);res.end(JSON.stringify(result));
     }catch{res.writeHead(500);res.end('{"message":"unavailable"}');}
+    return;
+   }
+   if(useDossier&&u.pathname==="/rest/v1/if_auto_jobs"&&u.searchParams.get("state")==="eq.reserved"){
+    const q=u.searchParams,eq=k=>q.get(k)?.slice(3);
+    const valid=req.method==="GET"&&req.headers.apikey===dbKey&&req.headers.authorization==="Bearer "+dbKey&&q.get("select")==="id,request_id,setting_revision,lease_token,insurance_requests!inner(status,assigned_agent_id,source,passport_number,kimlik_number,has_kimlik,kimlik_expiration_date,insurance_start_date,insurance_duration_years,client_snapshot,payments!inner(status))"&&q.get("agent_code")==="eq.if_auto"&&q.get("insurance_requests.status")==="eq.payment_confirmed"&&q.get("insurance_requests.assigned_agent_id")==="is.null"&&q.get("insurance_requests.payments.status")==="eq.confirmed"&&q.get("limit")==="2"&&["id","request_id","setting_revision"].every(k=>q.get(k)?.startsWith("eq."));
+    if(!valid){denied++;res.writeHead(403);res.end('{"message":"blocked"}');return;}
+    reads++;
+    try{
+     const rows=(await db.query("select j.id,j.request_id,j.setting_revision::int as setting_revision,j.lease_token,jsonb_build_object('status',r.status,'assigned_agent_id',r.assigned_agent_id,'source',r.source,'passport_number',r.passport_number,'kimlik_number',r.kimlik_number,'has_kimlik',r.has_kimlik,'kimlik_expiration_date',r.kimlik_expiration_date,'insurance_start_date',r.insurance_start_date,'insurance_duration_years',r.insurance_duration_years,'client_snapshot',r.client_snapshot,'payments',(select jsonb_agg(jsonb_build_object('status',p.status)) from payments p where p.request_id=r.id and p.status='confirmed')) as insurance_requests from if_auto_jobs j join insurance_requests r on r.id=j.request_id where j.id=$1 and j.request_id=$2 and j.setting_revision=$3 and j.agent_code='if_auto' and j.state='reserved' and r.status='payment_confirmed' and r.assigned_agent_id is null and exists(select 1 from payments p where p.request_id=r.id and p.status='confirmed')",[eq("id"),eq("request_id"),Number(eq("setting_revision"))])).rows;
+     res.writeHead(200);res.end(JSON.stringify(rows));
+    }catch{res.writeHead(500);res.end('{"message":"unavailable"}');}
+    return;
+   }
+   if(useDossier&&["/rest/v1/provinces","/rest/v1/districts","/rest/v1/neighborhoods"].includes(u.pathname)){
+    const table=u.pathname.split("/").at(-1),fields={provinces:"id,name",districts:"id,name,province_id",neighborhoods:"id,name,district_id"}[table];
+    if(req.method!=="GET"||req.headers.apikey!==dbKey||req.headers.authorization!=="Bearer "+dbKey||u.searchParams.get("select")!==fields||u.searchParams.get("limit")!=="2"||!/^eq\.\d+$/u.test(u.searchParams.get("id")??"")){denied++;res.writeHead(403);res.end('{"message":"blocked"}');return;}
+    reads++;
+    try{const rows=(await db.query("select "+fields+" from "+table+" where id=$1",[Number(u.searchParams.get("id").slice(3))])).rows;res.writeHead(200);res.end(JSON.stringify(rows));}catch{res.writeHead(500);res.end('{"message":"unavailable"}');}
     return;
    }
    if(useQueue&&u.pathname==="/rest/v1/if_auto_jobs"){
@@ -74,7 +96,7 @@ if(useDb){
 // Override any inherited or dotenv production settings with empty values.
 // The route itself imports no database or external integrations.
 const env={...process.env,IF_AUTO_LOCAL_BRIDGE:"1",IF_AUTO_WORKER_SECRET:secret,NEXT_TELEMETRY_DISABLED:"1",
- IF_AUTO_LOCAL_BRIDGE_DB:useDb?"1":"0",IF_AUTO_LOCAL_BRIDGE_CLAIM:useClaim?"1":"0",IF_AUTO_TEST_DB_URL:dbUrl,IF_AUTO_TEST_DB_KEY:dbKey,
+ IF_AUTO_LOCAL_BRIDGE_DB:useDb?"1":"0",IF_AUTO_LOCAL_BRIDGE_CLAIM:useClaim?"1":"0",IF_AUTO_LOCAL_BRIDGE_DOSSIER:useDossier?"1":"0",IF_AUTO_TEST_DB_URL:dbUrl,IF_AUTO_TEST_DB_KEY:dbKey,
  NEXT_PUBLIC_SUPABASE_URL:"",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"",SUPABASE_SERVICE_ROLE_KEY:"",
  RESEND_API_KEY:"",WHATSAPP_ACCESS_TOKEN:"",WHATSAPP_PHONE_NUMBER_ID:"",PAYMENT_REMINDER_CRON_SECRET:"",
  PAYMENT_REMINDERS_ENABLED_FROM:"",NEXT_PUBLIC_SITE_URL:"http://127.0.0.1:"+port};
@@ -122,7 +144,12 @@ try{
    await db.exec("update if_auto_settings set worker_ready=true where agent_code='if_auto'");
    const seed=async({paid=true,assigned=false,source="direct"}={})=>{
     const requestId=randomUUID();
-    await db.query("insert into insurance_requests values($1,'payment_review',$2,$3)",[requestId,assigned?randomUUID():null,source]);
+    await db.query("insert into insurance_requests(id,status,assigned_agent_id,source) values($1,'payment_review',$2,$3)",[requestId,assigned?randomUUID():null,source]);
+    if(useDossier){
+     const snapshot={first_name:"TEST",last_name:"EXEMPLE",birth_date:"2000-01-01",gender:"male",nationality:"CG",province_id:1,district_id:2,neighborhood_id:3,street:"TEST STREET",building_number:"5",apartment_number:"2",whatsapp_number:"PRIVATE_TEST_MARKER"};
+     if(source==="partner")Object.assign(snapshot,{province_name:"TEST PROVINCE",district_name:"TEST DISTRICT",neighborhood_name:"TEST QUARTER"});
+     await db.query("update insurance_requests set passport_number='TEST123',kimlik_number=$2,has_kimlik=$3,kimlik_expiration_date=$4,insurance_start_date=$5,insurance_duration_years=$6,client_snapshot=$7 where id=$1",[requestId,source==="partner"?"99000000000":null,source==="partner",source==="partner"?"2025-01-01":null,source==="partner"?null:"2027-01-01",source==="partner"?2:1,JSON.stringify(snapshot)]);
+    }
     await db.query("insert into payments values($1,$2)",[requestId,paid?"confirmed":"pending"]);
     await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[requestId]);
     return requestId;
@@ -167,18 +194,50 @@ try{
     assert.equal(row.lease_token,reservation.reservation.leaseToken);
     await assert.rejects(()=>db.query("update insurance_requests set assigned_agent_id=$2 where id=$1",[target,randomUUID()]),e=>e.code==="40001");
     assert.equal((await claim()).status,409);
+    if(useDossier){
+     const payload={...body,leaseToken:reservation.reservation.leaseToken};
+     const readDossier=async(p=payload,token=secret)=>{
+      const r=await fetch(baseUrl+"/api/if-auto/local-dossier",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(p),redirect:"error",signal:AbortSignal.timeout(10000)});
+      return {status:r.status,body:await r.json(),cache:r.headers.get("cache-control")};
+     };
+     const before=reads;assert.equal((await readDossier(payload,"0".repeat(64))).status,401);assert.equal(reads,before);
+     assert.equal((await readDossier({...payload,leaseToken:randomUUID()})).status,409);
+     assert.equal((await readDossier({...payload,requestId:randomUUID()})).status,409);
+     assert.equal((await readDossier({...payload,revision:0})).status,409);
+     const dossier=await readDossier();
+     assert.equal(dossier.status,200);assert.equal(dossier.cache,"private, no-store");
+     assert.equal(dossier.body.dossier.passport,"TEST123");assert.equal(dossier.body.dossier.originalNationality,"CG");assert.equal(dossier.body.dossier.startDate,"2027-01-01");
+     assert.equal(dossier.body.dossier.address,"TEST QUARTER, TEST STREET, No: 5, Daire: 2");assert.equal(dossier.body.providerMappingVerified,false);assert.equal(dossier.body.canPurchase,false);
+     assert(!JSON.stringify(dossier.body).includes("PRIVATE_TEST_MARKER"));
+     await db.exec("update districts set province_id=7 where id=2");assert.equal((await readDossier()).status,503);
+     await db.exec("update districts set province_id=1 where id=2");
+     const partnerTarget=await seed({source:"partner"});
+     const partnerPreview=(await peek()).body;
+     assert.equal(partnerPreview.candidate.requestId,partnerTarget);
+     const partnerBody={...partnerPreview.candidate,revision:partnerPreview.revision};
+     const partnerClaim=await claim(partnerBody);
+     assert.equal(partnerClaim.status,200);
+     const partnerPayload={...partnerBody,leaseToken:partnerClaim.body.reservation.leaseToken};
+     const partnerDossier=await readDossier(partnerPayload);
+     assert.equal(partnerDossier.status,200);assert.equal(partnerDossier.body.dossier.passport,"TEST123");assert.equal(partnerDossier.body.dossier.kimlik,"");assert.equal(partnerDossier.body.dossier.hasKimlik,true);assert.equal(partnerDossier.body.dossier.startDate,"2025-01-01");assert.equal(partnerDossier.body.dossier.durationYears,2);
+     await db.query("select public.set_if_auto_enabled($1,false,1)",[id]);
+     assert.equal((await readDossier()).status,409);
+     assert.equal((await readDossier(partnerPayload)).status,409);
+     await db.query("select public.set_if_auto_enabled($1,true,2)",[id]);
+     console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"local_dossier_payload_verified",directAndPartner:true,immutableSnapshotUsed:true,leaseProofRequired:true,originalNationalityPreserved:true,passportPreferred:true,kimlikExpiryUsed:true,geographyMismatchBlocked:true,disabledGateBlocked:true,unnecessaryFieldsExcluded:true,providerMappingVerified:false,purchasePerformed:false,realCustomerDataUsed:false},null,2));
+    }
     const next=await seed();
     const nextCandidate=(await peek()).body;
     assert.equal(nextCandidate.candidate.requestId,next);
-    await db.query("select public.set_if_auto_enabled($1,false,1)",[id]);
+    await db.query("select public.set_if_auto_enabled($1,false,$2)",[id,useDossier?3:1]);
     assert.equal((await claim({...nextCandidate.candidate,revision:nextCandidate.revision})).status,409);
-    assert.equal((await db.query("select count(*)::int n from if_auto_jobs where state='reserved'")).rows[0].n,1);
+    assert.equal((await db.query("select count(*)::int n from if_auto_jobs where state='reserved'")).rows[0].n,useDossier?2:1);
     console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"exclusive_local_reservation_verified",duplicateClaimBlocked:true,wrongCredentialRejected:true,staleRevisionRejected:true,wrongJobRejected:true,humanMutationBlocked:true,disabledGateRejected:true,realCustomerDataUsed:false,purchasePerformed:false,uploaded:false},null,2));
    }
    await db.exec("update if_auto_settings set worker_ready=false where agent_code='if_auto'");
    assert.equal((await peek()).body.reason,"gate_closed");
    assert.equal(denied,0);
-   console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"queue_preview_verified",unpaidExcluded:true,assignedExcluded:true,staleRevisionExcluded:true,cancelledExcluded:true,directAndPartnerEligible:true,humanAssignmentRespected:true,emptyQueueHandled:true,closedGateRespected:true,jobReserved:false,realSupabaseConnected:false,realCustomerDataUsed:false},null,2));
+   console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"queue_preview_verified",unpaidExcluded:true,assignedExcluded:true,staleRevisionExcluded:true,cancelledExcluded:true,directAndPartnerEligible:true,humanAssignmentRespected:true,emptyQueueHandled:true,closedGateRespected:true,jobReserved:useClaim,realSupabaseConnected:false,realCustomerDataUsed:false},null,2));
   }
   fixtureBroken=true;
   assert.equal((await probeWorkerStatus({baseUrl,secret,allowLoopback:true})).reason,"http_503");

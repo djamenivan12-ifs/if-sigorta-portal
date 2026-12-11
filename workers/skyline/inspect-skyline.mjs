@@ -4,6 +4,7 @@ import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
 import { describeControls } from "./inspect-controls.mjs";
 import { observeLookupShape } from "./lookup-trigger.mjs";
+import { classifyLookupTransition } from "./lookup-state.mjs";
 
 if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  console.error("Autorisation de consultation requise. Aucune connexion.");
@@ -39,10 +40,11 @@ try{
   if(!isFormUrl(target.url()))throw Error("navigation");
   if(process.argv.includes("--lookup")){
    const before=await observeLookupShape(target);
-   console.log("Dans le navigateur, utilisez un dossier de test autorisé déjà enregistré. Saisissez le passeport puis cliquez dans un autre champ. Ne demandez aucun devis.");
+   const newClient=process.argv.includes("--new-client");
+   console.log(newClient?"Utilisez uniquement le passeport d’un nouveau dossier de test autorisé, non enregistré dans Skyline. Quittez le champ et observez tout message ou indicateur de chargement. Ne demandez aucun devis.":"Dans le navigateur, utilisez un dossier de test autorisé déjà enregistré. Saisissez le passeport puis cliquez dans un autre champ. Ne demandez aucun devis.");
    await terminal.question("Une fois la recherche terminée, revenez ici et appuyez sur Entrée. ");
    const after=await observeLookupShape(target);
-   console.log(JSON.stringify({mode:"lookup_observation",before,after},null,2));
+   console.log(JSON.stringify({mode:"lookup_observation",scenario:newClient?"new_client":"existing_client",classification:classifyLookupTransition(before,after),before,after},null,2));
   }else console.log(JSON.stringify({mode:"structure_only_v2",fields},null,2));
   break;
  }

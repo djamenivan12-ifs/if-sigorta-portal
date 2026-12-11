@@ -65,13 +65,8 @@ export async function browserIssuanceFixture({intent,expected,message,targets,fa
    }
    if(url.href===historyOrigin+"/app/policeIslemleri"&&method==="GET"){
     try{await parse(debitPath);}catch{return route.fulfill({status:409,body:"no fixture debit"});}
-    const table="<table><thead><tr>"+headers.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+targets.map((t,i)=>"<tr>"+["Yabancı Sağlık","TEST-"+(i+1),t.policyNumber,"TEST AGENCY",t.fullName,"690 ₺","414 ₺",t.startDate,"2026-12-11","GULF","Onaylandı","",'<button title="İndir" onclick="const a=document.createElement(\'a\');a.href=\'/fixture-annual/'+(i+1)+'.pdf\';a.download=\'synthetic.pdf\';a.click()">Download</button>'].map(c=>"<td>"+c+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
+    const table="<table><thead><tr>"+headers.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+targets.map((t,i)=>"<tr>"+["Yabancı Sağlık","TEST-"+(i+1),t.policyNumber,"TEST AGENCY",t.fullName,"690 ₺","414 ₺",t.startDate,"2026-12-11","GULF","Onaylandı","",'<button title="İndir" onclick="const a=document.createElement(\'a\');a.href=\'data:application/pdf;base64,'+annual[i].toString("base64")+'\';a.download=\'synthetic.pdf\';document.body.append(a);a.click();a.remove()">Download</button>'].map(c=>"<td>"+c+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
     return route.fulfill({contentType:"text/html; charset=utf-8",body:html(table)});
-   }
-   const m=url.origin===historyOrigin&&/^\/fixture-annual\/([12])\.pdf$/u.exec(url.pathname);
-   if(m&&method==="GET"&&!url.search){
-    try{await parse(debitPath);}catch{return fail();}
-    return route.fulfill({contentType:"application/pdf",headers:{"Content-Disposition":"attachment; filename=synthetic.pdf"},body:annual[Number(m[1])-1]});
    }
    if((url.origin===origin||url.origin===historyOrigin)&&url.pathname==="/favicon.ico"&&method==="GET")return route.fulfill({status:204});
    return fail();
@@ -107,7 +102,7 @@ export async function browserIssuanceFixture({intent,expected,message,targets,fa
    const m=await previewHistoryMatch(page,target);
    assert.equal(m.status,"exact_visible_match");assert.equal(m.numberMatches,2);assert.equal(m.periodMatches,1);
    const dl=await downloadPolicyPreview(page,target,async()=>"TELECHARGER");
-   assert.equal(dl.status,"downloaded_pending_content_review");
+   assert.equal(dl.status,"downloaded_pending_content_review","Synthetic download result: "+(dl.reason??"unknown"));
    const saved=new URL(dl.localFile,workerRoot);downloads.push(saved);
    const bytes=await readFile(saved);
    await verifySyntheticPolicyPdf(bytes,target);

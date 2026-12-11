@@ -36,20 +36,25 @@ async function read(page,field){
 }
 export async function writeKnownField(page,field,value){
  const {control,meta}=await locate(page,field);
- if(meta.disabled||!await control.isEditable()&&meta.tag!=="select")throw Error("Control unavailable: "+field);
+ if(meta.disabled||(meta.tag==="select"?!await control.isEnabled():!await control.isEditable()))throw Error("Control unavailable: "+field);
  check(page);
  if(field==="gender"||field==="durationYears"){
   if(meta.tag!=="select")throw Error("Unverified select: "+field);
-  await control.selectOption({label:field==="durationYears"?value+" Yıl":value});
+  const wanted=field==="durationYears"?value+" Yıl":value;
+  const options=await control.evaluate(e=>Array.from(e.options).map((o,index)=>({index,label:o.textContent?.trim()??"",disabled:o.disabled||o.parentElement?.matches("optgroup:disabled")})));
+  const matching=options.filter(o=>!o.disabled&&text(o.label)===text(wanted));
+  if(matching.length!==1)throw Error("Missing or ambiguous select option");
+  check(page);
+  await control.selectOption({index:matching[0].index},{timeout:5000});
  }else if(["firstName","lastName","address"].includes(field)){
   if(!["input","textarea"].includes(meta.tag))throw Error("Unexpected text control");
-  await control.fill(value);
-  await control.blur();
+  await control.fill(value,{timeout:5000});
+  await control.blur({timeout:5000});
  }else throw Error("Unverified write: "+field);
  check(page);
  if(field==="durationYears"?await read(page,field)!==value:text(await read(page,field))!==text(value))throw Error("Write verification failed: "+field);
 }
-export async function supervisedPrepare(page,client,ask){
+export async function supervisedPrepare(page,client,ask,progress=()=>{}){
  const chosen=preferredIdentity(client),start=resolveCoverageStart(client);
  if(![1,2].includes(client.durationYears)||[...identity,...address].some(k=>typeof client[k]!=="string"||!client[k].trim()))throw Error("Incomplete test dossier");
  const before=await observeLookupShape(page);
@@ -65,21 +70,46 @@ export async function supervisedPrepare(page,client,ask){
  const profile=confirmation==="EXISTANT"?Object.fromEntries(await Promise.all(identity.map(async k=>[k,await read(page,k)]))):null;
  const plan=planClientFields(client,{state:profile?"found":"not_found",field:chosen.field,document:chosen.value,profile});
  const automatic=[],manual=[];
+ const fieldNames={birthDate:"Doğum Tarihi",firstName:"Adı",lastName:"Soyadı",gender:"Cinsiyet",nationality:"Uyruğu",province:"İl",district:"İlçe",address:"Adres",durationYears:"Poliçe Süresi",startDate:"Date de début"};
+ const manualWrite=async(field,value)=>{
+  if(await ask("Dans Skyline, renseignez "+fieldNames[field]+" conformément au dossier local, puis tapez OK (ou STOP). ")!=="OK")throw Error("Cancelled");
+  await verifyDocument();
+  const actual=await read(page,field);
+  if(field==="durationYears"?actual!==value:text(actual)!==text(value))throw Error("Manual field verification failed");
+  manual.push(field);
+ };
  // Only verified text/select controls are automated. Dependent autocomplete and date
  // widgets are still operator-controlled, with value verification where available.
- for(const {field,value} of [...plan.writes,{field:"durationYears",value:client.durationYears}]){
+ const apply=async(field,value)=>{
+  progress(field,"checking");
   await verifyDocument();
   if(["firstName","lastName","gender","address","durationYears"].includes(field)){
-   await writeKnownField(page,field,value);automatic.push(field);
-  }else{
-   if(await ask("Dans Skyline, renseignez "+field+" conformément au dossier local, puis tapez OK. ")!=="OK")throw Error("Cancelled");
-   if(text(await read(page,field))!==text(value))throw Error("Manual field verification failed: "+field);
-   manual.push(field);
-  }
- }
- if(await ask("Renseignez la date de début exacte du dossier dans Skyline (expiration Kimlik si applicable), puis vérifiez la date de fin. Tapez OK sans demander de devis. ")!=="OK")throw Error("Cancelled");
+   progress(field,"automatic");
+   try{
+    await writeKnownField(page,field,value);
+    automatic.push(field);
+   }catch(error){
+    // An unsuccessful write can have partially changed the widget. Do not retry
+    // blindly: verify document and require an operator to set and verify the value.
+    progress(field,error?.name==="TimeoutError"?"timeout_manual_required":"manual_required");
+    await verifyDocument();
+    await manualWrite(field,value);
+   }
+  }else await manualWrite(field,value);
+  progress(field,"verified");
+ };
+ for(const {field,value} of plan.writes)await apply(field,value);
+ progress("startDate","manual");
+ if(await ask("Renseignez la date de début exacte du dossier dans Skyline (expiration Kimlik si applicable), puis tapez OK. Ne demandez aucun devis. ")!=="OK")throw Error("Cancelled");
  let startVerified=false;
  try{startVerified=(await read(page,"startDate"))===start;}catch{}
+ progress("startDate",startVerified?"verified":"not_machine_verified");
+ await apply("durationYears",client.durationYears);
+ progress("endDate","manual");
+ if(await ask("Vérifiez la date de début et la date de fin après la sélection de la durée. Tapez OK sans demander de devis. ")!=="OK")throw Error("Cancelled");
+ progress("final_check","checking");
+ // Recheck start after duration changes. An unknown date locator remains explicitly unverified.
+ if(startVerified&&await read(page,"startDate")!==start)throw Error("Start date changed");
  await verifyDocument();
  for(const k of [...identity,...address])if(text(await read(page,k))!==text(client[k]))throw Error("Final profile mismatch: "+k);
  if(await read(page,"durationYears")!==client.durationYears)throw Error("Final duration mismatch");

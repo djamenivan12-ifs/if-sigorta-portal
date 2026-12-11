@@ -45,7 +45,7 @@ try{
   if(process.argv.includes("--prepare")){
    stage="supervised_prepare";
    const client=JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
-   const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim());
+   const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim(),(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);});
    console.log(JSON.stringify(report,null,2));
    await terminal.question("Contrôlez le formulaire sans demander de devis. Appuyez sur Entrée pour fermer le navigateur. ");
   }else if(process.argv.includes("--lookup")){
@@ -67,6 +67,9 @@ try{
 }catch(error){
  console.error("Inspection arrêtée. Étape : "+stage+" ; diagnostic : "+(error?.name==="TimeoutError"?"timeout":"interrupted_or_unavailable")+". Aucun achat tenté.");
  process.exitCode=1;
+ if(process.argv.includes("--prepare")&&stage.startsWith("supervised_prepare")&&terminal&&browser?.isConnected()){
+  try{await terminal.question("Le traitement est arrêté. Examinez le formulaire sans demander de devis ni acheter. Appuyez sur Entrée pour fermer le navigateur. ");}catch{}
+ }
 }finally{
  socketObserver?.dispose();
  terminal?.close();

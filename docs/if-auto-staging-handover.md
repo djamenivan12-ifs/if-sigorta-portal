@@ -30,3 +30,25 @@ CI 48846230338 passed independent ExcelJS readback of the generated XLSX, applic
 
 ## Hosted staging integrated fixture
 Hosted project `if-sigorta-staging` was created independently; synthetic schema from test fixtures installed and 30 schema checks passed. All 26 base public tables had RLS, private 10 MiB storage configured. No production access. Initial hosted storage CI 48849166042 passed OIDC, real upload/copy/download integrity, anonymous denial, cleanup, replay denial. The separate staging-only SQL integrated probe adds explicitly synthetic company, 828 TRY two-year rate, deposit and 1000 TRY cap; **these are not real operating settings**. The OIDC-restricted Edge Function now creates temporary Auth test actors, two distinct synthetic PDFs, checks real Storage bytes and metadata, calls the actual payment/claim/debit/completion RPCs in a rolled-back transaction, verifies unique outbox and incomplete-file rejection, and cleans files and actors. Actual provider purchase, contracts, hosted permanent worker and notification delivery are not tested by this fixture. Both operational gates stay off; no service key in GitHub. The integrated hosted test is pending.
+
+
+## Verified hosted staging results — 2026-12-11
+
+- Dependency audit: 0 reported npm vulnerabilities in app runtime, all app dependencies, and worker at 9624229 (run 48847765112). Audit is time-dependent, not a guarantee against every vulnerability.
+- PostgreSQL separate-connection financial conflict test: run 48846034191 passed.
+- Dedicated Supabase project: if-sigorta-staging; synthetic baseline only, not a production schema clone. Actual hosted schema checks passed (30/30 before the staging-only replay table was added), private Storage bucket configured, RLS enabled on all public tables, security advisors returned no lints.
+- Storage-only OIDC smoke: 48849166042 passed.
+- Hosted integrated smoke: 48849941378 passed, using the actual Storage API, temporary Auth users with server-managed app_metadata, two distinct synthetic annual PDFs, SQL payment confirmation/reservation/intent/debit reconciliation/completion/outbox, partial-finalization rejection, replay protection and rollback. Actual provider purchase and real notification delivery were NOT executed.
+- Post-run database inspection: 0 retained users/files/clients/requests/outbox/intents; both IF AUTO flags false; 0 public tables without RLS. Synthetic insurer, rate, deposit, cap and replay-run markers remain in staging only.
+
+## Release decision: BLOCKED for real issuance
+
+The hosted synthetic chain is verified. The actual automated provider purchase, real provider transaction proof, and actual contract field validation are not implemented/validated. The local runner is a preview-only worker. No permanent operational browser host or scoped live worker credential exists; no live provider access or production change is authorized.
+
+Required external evidence before further provider-specific implementation:
+1. Skyline's explicit authorization for automated issuance and an approved sandbox/demo access with no real charge (or an alternative documented provider-approved validation procedure).
+2. Verified mapping and sample contract templates for each approved product, actual one- and two-year confirmation formats, and a reliable independent debit reference and lookup mechanism. No PII/secrets in GitHub, logs, or chat. Keep unknown lookup outcomes supervised; never repeat an uncertain purchase.
+3. Owner-selected approved products and actual cap; complete staging API/runner, stable technical identity and private secret provisioning on a separate host. Synthetic cap/rates do not authorize real purchase.
+4. Verified full schema compatibility and accounting mutation coverage (the current isolated baseline is deliberately incomplete), controlled notification delivery and real PDF semantic tests, independent hosting and monitoring, final release approval.
+
+Do not deploy or merge into production. Keep the compile-time and DB operational gates OFF until all conditions pass. No site or production database touched during the hosted tests.

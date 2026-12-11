@@ -6,6 +6,7 @@ on:
       - '.github/workflows/if-auto-export-candidate.yml'
       - 'lib/export/dossiers-xlsx.mjs'
       - 'tests/dossiers-xlsx.test.mjs'
+      - 'tests/admin-audit.test.cjs'
 permissions:
   contents: read
 jobs:

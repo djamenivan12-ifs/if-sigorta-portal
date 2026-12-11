@@ -1,13 +1,16 @@
-const test=require('node:test'),assert=require('node:assert/strict'),ExcelJS=require('exceljs');
+const test=require('node:test'),assert=require('node:assert/strict'),JSZip=require('jszip');
 const {loadTs}=require('./load-ts.cjs');
 const base={source:'direct',status:'waiting_payment',insurance_duration_years:1,calculated_age:25,calculated_price:525,created_at:'2026-09-17T10:00:00Z',client:{first_name:'Exemple',last_name:'Test'}};
 const rows=[{...base,id:'own',request_code:'OWN',assigned_agent_id:'agent-a'},{...base,id:'other',request_code:'OTHER',assigned_agent_id:'agent-b'},{...base,id:'free',request_code:'FREE',assigned_agent_id:null}];
 function database(tables,cap=1,failure=null){return {from(table){let predicates=[];let start=0,end=Infinity;const q={select(){return q},order(){return q},eq(k,v){predicates.push(r=>r[k]===v);return q},is(k,v){return q.eq(k,v)},in(k,values){predicates.push(r=>values.includes(r[k]));return q},or(value){const conditions=value.split(',').map(x=>{const [key,op,...v]=x.split('.');return r=>op==='is'?r[key]===null:r[key]===v.join('.')});predicates.push(r=>conditions.some(c=>c(r)));return q},range(a,b){start=a;end=Math.min(b,a+cap-1);return q},then(resolve){return Promise.resolve({data:failure?null:(tables[table]||[]).filter(r=>predicates.every(p=>p(r))).slice(start,end+1),error:failure?{message:failure}:null}).then(resolve)}};return q}}}
 async function exported(role='agent',params='',userId='agent-a'){
- const {GET}=loadTs('app/api/admin/exports/dossiers/route.ts',{'@/lib/supabase/server':{createServerSupabaseClient:async()=>({auth:{getUser:async()=>({data:{user:userId?{id:userId,app_metadata:{role}}:null},error:null})}})},'@/lib/supabase/service':{createServiceClient:()=>database({insurance_requests:rows})}});
+ const writer=await import('../lib/export/dossiers-xlsx.mjs');
+ const {GET}=loadTs('app/api/admin/exports/dossiers/route.ts',{'@/lib/export/dossiers-xlsx.mjs':writer,'@/lib/supabase/server':{createServerSupabaseClient:async()=>({auth:{getUser:async()=>({data:{user:userId?{id:userId,app_metadata:{role}}:null},error:null})}})},'@/lib/supabase/service':{createServiceClient:()=>database({insurance_requests:rows})}});
  const response=await GET(new Request('http://test.local/api/admin/exports/dossiers?'+params));
  if(response.status!==200)return {status:response.status,codes:[]};
- const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(Buffer.from(await response.arrayBuffer()));const codes=[];workbook.getWorksheet(1).eachRow((r,i)=>{if(i>1)codes.push(r.getCell(1).value)});return {status:200,codes};
+ const zip=await JSZip.loadAsync(Buffer.from(await response.arrayBuffer()));const sheet=await zip.file('xl/worksheets/sheet1.xml').async('string');const codes=[];
+ for(const match of sheet.matchAll(/<c r="A(\d+)" t="inlineStr" s="\d+"><is><t xml:space="preserve">([^<]*)<\/t><\/is><\/c>/g)){if(Number(match[1])>1)codes.push(match[2]);}
+ return {status:200,codes};
 }
 test('audit export: agent scope survives a server cap and excludes another agent',async()=>assert.deepEqual(await exported(),{status:200,codes:['OWN','FREE']}));
 test('audit export: agent cannot bypass scope using an arbitrary agent filter',async()=>assert.deepEqual((await exported('agent','agent=agent-b')).codes,['OWN','FREE']));

@@ -1,0 +1,23 @@
+name: IF AUTO hosted staging storage smoke
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - '.github/workflows/if-auto-staging-storage.yml'
+      - 'scripts/test-if-auto-staging-storage.mjs'
+      - 'supabase/functions/if-auto-staging-storage-smoke/**'
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-if-auto-staging-storage.mjs

@@ -1,0 +1,40 @@
+name: IF AUTO PostgreSQL concurrency
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - '.github/workflows/if-auto-postgres-concurrency.yml'
+      - 'scripts/test-if-auto-postgres-concurrency.mjs'
+      - 'tests/fixtures/if-auto-postgres-concurrency.sql'
+      - 'tests/fixtures/if-auto-financial-policy-candidate.sql'
+      - 'supabase/migrations/**'
+permissions:
+  contents: read
+jobs:
+  concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: if_auto_fixture
+          POSTGRES_PASSWORD: fixture-only-not-a-secret
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d if_auto_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run concurrent financial guard test on separate PostgreSQL connections
+        env:
+          IF_AUTO_POSTGRES_FIXTURE: '1'
+        run: node scripts/test-if-auto-postgres-concurrency.mjs

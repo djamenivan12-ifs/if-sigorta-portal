@@ -76,7 +76,7 @@ async function stagingCopySmoke(request,env,uuid,sha256,fetcher){
  let sourceVerified=false,copied=false,sourcePreserved=false,cleanupVerified=false,created=false;
  let phase="source";
  async function getSource(){
-  const response=await fetcher(signed,{method:"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const response=await fetcher(signed,{method:"GET",redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
   if(!response.ok||(response.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="image/png"){await response.body?.cancel();throw Error("source_invalid");}
   const bytes=await boundedBytes(response.body,512);
   if(!equalBytes(bytes,expected))throw Error("fixture_mismatch");

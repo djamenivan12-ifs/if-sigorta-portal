@@ -3,6 +3,7 @@ import PageFrame from "@/components/admin/pages/PageFrame";
 import Link from "next/link";
 
 import BankSettingsForm from "./BankSettingsForm";
+import IfAutoSettingsForm from "./IfAutoSettingsForm";
 import ContactSettingsForm from "./ContactSettingsForm";
 import PriceSettingsForm from "./PriceSettingsForm";
 
@@ -143,6 +144,7 @@ export default async function SettingsPage() {
       href="/admin/parametres"
       detail={false}
       sections={[
+        { id: "if-auto", label: "IF AUTO" },
         { id: "section-1", label: "Tarifs d’assurance" },
         { id: "section-2", label: "Coordonnées bancaires" },
         { id: "section-3", label: "WhatsApp IF Sigorta" },
@@ -176,6 +178,11 @@ export default async function SettingsPage() {
             </Link>
           </div>
         </header>
+
+        <section className="mt-6 min-w-0 sm:mt-8">
+          <h2 id="if-auto" className="mb-3 text-xl font-semibold text-brand-navy">Automatisation IF AUTO</h2>
+          <IfAutoSettingsForm />
+        </section>
 
         {/* TARIFS */}
 

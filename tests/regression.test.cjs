@@ -110,3 +110,20 @@ test('Smart Mail resolves the receipt operation only for the matching request',(
  assert.equal(smartMail.receiptOperationKey(smartMailId,'other:receipt:pending'),null);
  assert.equal(smartMail.receiptOperationKey(smartMailId,smartMailId+':policy_available'),null);
 });
+
+const ifAutoControl=loadTs('lib/automation/control.ts');
+test('IF AUTO owner is explicit and fail-closed; worker is not yet connected',()=>{
+ const owner='12345678-1234-4234-8234-123456789abc';
+ assert.equal(ifAutoControl.isIfAutoOwner(owner,owner),true);
+ assert.equal(ifAutoControl.isIfAutoOwner(owner,undefined),false);
+ assert.equal(ifAutoControl.isIfAutoOwner(owner,'invalid'),false);
+ assert.equal(ifAutoControl.isIfAutoOwner(owner,crypto.randomUUID()),false);
+ assert.equal(ifAutoControl.IF_AUTO_WORKER_READY,false);
+ for(const bad of [null,{enabled:'true',revision:0},{enabled:true,revision:-1},{enabled:true,revision:1.5}])assert.equal(ifAutoControl.validIfAutoChange(bad),false);
+ assert.equal(ifAutoControl.validIfAutoChange({enabled:false,revision:0}),true);
+});
+test('IF AUTO rejects non-admin access before database use',async()=>{
+ const route=loadTs('app/api/admin/settings/if-auto/route.ts',{'@/lib/auth/requireApiRole':{requireApiRole:async()=>({success:false,response:NextResponse.json({error:'auth'},{status:403})})},'@/lib/supabase/service':{createServiceClient:()=>{throw Error('must not query');}}});
+ assert.equal((await route.GET()).status,403);
+ assert.equal((await route.PUT(new Request('https://ifsigorta.com',{method:'PUT'}))).status,403);
+});

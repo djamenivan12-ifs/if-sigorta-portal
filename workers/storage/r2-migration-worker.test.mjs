@@ -14,3 +14,5 @@ test("preexisting key never modified",async()=>{const f=fixture();const k="if-st
 test("corrupt read blocks",async()=>{const f=fixture(),get=f.bucket.get;f.bucket.get=async k=>{const v=await get(k);return v?{...v,arrayBuffer:async()=>new Uint8Array(v.size).buffer}:null};assert.equal((await run(f)).status,502);assert.equal(f.store.size,0)});
 test("missing token and live config blocked before writes",async()=>{const f=fixture();assert.equal((await handle(req("wrong"),f.env,()=>id,sha)).status,401);assert.equal((await handle(req(),{...f.env,R2_TEST_MODE:"live"},()=>id,sha)).status,503);assert.equal(f.puts,0)});
 test("cleanup failure cannot pass",async()=>{const f=fixture();f.bucket.delete=async()=>{throw Error("test")};assert.equal((await run(f)).status,502)});
+
+test("read exception after confirmed put still cleans created fixture",async()=>{const f=fixture();f.bucket.get=async()=>{throw Error("fixture")};assert.equal((await run(f)).status,502);assert.equal(f.store.size,0)});

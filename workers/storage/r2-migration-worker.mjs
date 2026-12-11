@@ -20,7 +20,7 @@ async function verifiedCopy({bucket,key,sourceBytes,sha256}){
  }
  const saved=await bucket.put(key,sourceBytes,{onlyIf:{etagDoesNotMatch:"*"},sha256:digest,httpMetadata:{contentType:"application/octet-stream",cacheControl:"no-store"}});
  if(!saved)return {status:"blocked",reason:"destination_conflict",created:false};
- return await verify()?{status:"copied",created:true}:{status:"blocked",reason:"verification_failed",created:true};
+ try{return await verify()?{status:"copied",created:true}:{status:"blocked",reason:"verification_failed",created:true};}catch{return {status:"blocked",reason:"verification_failed",created:true};}
 }
 async function digestHex(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");}
 async function migrationSmoke(env,uuid,sha256){

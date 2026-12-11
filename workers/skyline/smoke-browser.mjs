@@ -125,6 +125,15 @@ try{
  assert.equal(ranked.rankedOffers[0].recognizedPurchaseControls,0);
  assert(ranked.offerStructure[0].rows[0].columns.some(c=>c.controls.some(b=>b.title==="Poliçe Kes")));
  assert(!JSON.stringify(ranked).includes("PRIVATE_UNKNOWN_TITLE"));
+ // User-observed exact titles: card must never count as credit, even when first.
+ await page.setContent('<table><thead><tr><th>Şirket</th><th>Poliçe Fiyatı</th><th>İndirim</th><th>Tahsilat</th><th>Satın Al</th></tr></thead><tbody><tr><td><img alt="GULF ECO"></td><td>690 ₺</td><td>%40</td><td>414 ₺</td><td><button title="Kart ile öde">Card</button><button title="Kredi ile anında kes">Credit</button></td></tr><tr><td><img alt="DEMİR ECO"></td><td>600 ₺</td><td>%17</td><td>498 ₺</td><td><button disabled title="Kredi ile anında kes">Disabled</button><button title="Kart ile öde">Card</button></td></tr><tr><td><img alt="ANKARA ECO"></td><td>600 ₺</td><td>%17</td><td>498 ₺</td><td><button title="Kredi ile anında kesme">Other</button></td></tr></tbody></table>');
+ const paymentModes=await inspectQuoteStructure(page);
+ assert.equal(paymentModes.rankedOffers[0].recognizedPurchaseControls,1);
+ assert.equal(paymentModes.rankedOffers[0].cardPaymentControls,1);
+ assert.equal(paymentModes.rankedOffers[1].recognizedPurchaseControls,0);
+ assert.equal(paymentModes.rankedOffers[2].recognizedPurchaseControls,0);
+ assert.equal(paymentModes.eligibleOfferSelected,false);
+ assert(paymentModes.rankedOffers.every(r=>r.eligibility==="unverified"));
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

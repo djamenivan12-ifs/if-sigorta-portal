@@ -26,7 +26,7 @@ export function summarizeQuoteTables(tables){
 // Fixed commercial vocabulary only. Unknown labels are not guessed or exported.
 export function describeOfferTable(table){
  const norm=v=>String(v??"").normalize("NFC").trim().replace(/\s+/g," ").toLocaleUpperCase("tr");
- const headerWords=["Şirket","Sigorta Şirketi","Firma","Ürün","Ürün Adı","Paket","Sigorta","Poliçe Fiyatı","Tahsilat","İşlem","İşlemler","Satın Al","Durum","Teminat","Plan","Şirket / Ürün"];
+ const headerWords=["Şirket","Sigorta Şirketi","Firma","Ürün","Ürün Adı","Paket","Sigorta","Poliçe Fiyatı","İndirim","Tahsilat","İşlem","İşlemler","Satın Al","Durum","Teminat","Plan","Şirket / Ürün"];
  const companies=["GIG","GIG SİGORTA","GULF","GULF SİGORTA","DEMİR","DEMİR SİGORTA","ANKARA","ANKARA SİGORTA","SOMPO","SOMPO SİGORTA"];
  const products=["ECO","EKONOMİK","GÜMÜŞ","ALTIN","PLATİN","STANDART","GOLD","SILVER","PREMIUM","PLUS","YSS","YABANCI SAĞLIK"];
  const known=(v,words)=>words.find(w=>norm(w)===norm(v))??null;
@@ -79,9 +79,12 @@ export function describeOfferTable(table){
    }
    const controls=[...c.querySelectorAll("button,a,[role=button]")].filter(e=>e.getClientRects().length).slice(0,8).map(e=>{
     const attrs=[e.textContent,e.getAttribute("title"),e.getAttribute("aria-label")];
-    const actionLabels=["Satın Al","Poliçe Satın Al","Poliçe Kes","Poliçe Kesimi","Poliçe Oluştur","Poliçeleştir","Onayla","Onay","Satın Alma","Teklif Al","Teklif Oluştur","Teklif","Detay","Detaylar","Detay Gör","Detayları Gör","Bilgi","Görüntüle","İndir","PDF","Teminat","Teminatlar","Teminat Detayları","Yazdır","Hesapla","Fiyat Al","Sorgula","Yenile","İptal","Satın Alınamaz","Satın Alınabilir","Poliçe Kesilemez","Başarılı","Hata","Uyarı"];
+    const actionLabels=["Kredi ile anında kes","Kart ile öde","Satın Al","Poliçe Satın Al","Poliçe Kes","Poliçe Kesimi","Poliçe Oluştur","Poliçeleştir","Onayla","Onay","Satın Alma","Teklif Al","Teklif Oluştur","Teklif","Detay","Detaylar","Detay Gör","Detayları Gör","Bilgi","Görüntüle","İndir","PDF","Teminat","Teminatlar","Teminat Detayları","Yazdır","Hesapla","Fiyat Al","Sorgula","Yenile","İptal","Satın Alınamaz","Satın Alınabilir","Poliçe Kesilemez","Başarılı","Hata","Uyarı"];
     const title=known(e.getAttribute("title"),actionLabels);
-    const action=attrs.some(v=>norm(v)===norm("Satın Al"))?"Satın Al":null;
+    // Observed native tooltips distinguish credit issue from card payment.
+    // Count only an exact title on a native button, never color or row position.
+    const paymentMode=e.localName==="button"&&title==="Kredi ile anında kes"?"agency_credit":e.localName==="button"&&title==="Kart ile öde"?"card":null;
+    const action=paymentMode==="agency_credit"?"Kredi ile anında kes":paymentMode==="card"?"Kart ile öde":attrs.some(v=>norm(v)===norm("Satın Al"))?"Satın Al":null;
     const labelMatches=[...new Set(attrs.map(v=>known(v,actionLabels)).filter(Boolean))];
     // Safe title diagnostics: allowlisted Turkish UI words only, no arbitrary text.
     const safeWords=new Set(actionLabels.flatMap(v=>words(v)).concat(["yss","sigorta","satin","alma","al","icin","tiklayin","tikla","tiklayiniz","olusturmak","kesmek","yap","yapmak","duzenle","duzenlemek","goster","gostermek","bak","incele","incelemek","gonder","gondermek","tekrar","yukle","dokuman","dokumani","belge","belgesi","goruntule","goruntulemek","bilgileri","odeme","kredi","krediyle","bayi","kredisinden","uygun","degil","mevcut","yok","var","baslat","baslatmak","devam","et","edilebilir","edilemez","islem","islemi","yapilamaz","yapilabilir"]));
@@ -89,7 +92,7 @@ export function describeOfferTable(table){
     const safeTitleTokens=titleTokens.length>0&&titleTokens.length<=12&&titleTokens.every(w=>safeWords.has(w))?titleTokens:[];
     const iconClasses=["fa-check","fa-check-circle","bi-check","bi-check-circle","text-success","btn-success","fa-times","bi-x","text-danger","btn-danger"];
     const icons=[...new Set([e,...e.querySelectorAll("i,span,svg")].flatMap(el=>[...el.classList].filter(x=>iconClasses.includes(x))))];
-    return {tag:e.localName==="a"?"a":e.localName==="button"?"button":"role_button",action,title,labelMatches,safeTitleTokens,disabled:e.matches(":disabled,[aria-disabled=true],.disabled"),icons,hasSvg:!!e.querySelector("svg"),hasImage:!!e.querySelector("img"),hasTitle:e.hasAttribute("title"),hasAriaLabel:e.hasAttribute("aria-label")};
+    return {tag:e.localName==="a"?"a":e.localName==="button"?"button":"role_button",action,title,paymentMode,labelMatches,safeTitleTokens,disabled:e.matches(":disabled,[aria-disabled=true],.disabled"),icons,hasSvg:!!e.querySelector("svg"),hasImage:!!e.querySelector("img"),hasTitle:e.hasAttribute("title"),hasAriaLabel:e.hasAttribute("aria-label")};
    });
    return {column:index+1,companies:[...candidateCompanies],products:[...candidateProducts],sources:[...sources],imageCount:isCommercial?images.length:0,controls};
   }).filter(c=>c.companies.length||c.products.length||c.controls.length||c.imageCount);
@@ -110,7 +113,7 @@ export function rankRecognizedOffers(summary,structure){
   const companies=[...new Set(columns.flatMap(c=>c.companies.map(canonical)))];
   const products=[...new Set(columns.flatMap(c=>c.products))];
   const controls=columns.filter(c=>detail.headers[c.column-1]==="Satın Al").flatMap(c=>c.controls);
-  return [{row:price.row,cents:price.cents,company:companies.length===1?companies[0]:null,product:products.length===1?products[0]:null,recognizedPurchaseControls:controls.filter(c=>!c.disabled&&c.action==="Satın Al").length,eligibility:"unverified"}];
+  return [{row:price.row,cents:price.cents,company:companies.length===1?companies[0]:null,product:products.length===1?products[0]:null,recognizedPurchaseControls:controls.filter(c=>!c.disabled&&c.paymentMode==="agency_credit").length,cardPaymentControls:controls.filter(c=>!c.disabled&&c.paymentMode==="card").length,eligibility:"unverified"}];
  }).sort((a,b)=>a.cents-b.cents||a.row-b.row);
 }
 export async function inspectQuoteStructure(page){

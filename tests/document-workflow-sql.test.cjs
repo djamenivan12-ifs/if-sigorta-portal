@@ -164,10 +164,10 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  const candidate=await simulateReservedDossierQuote(dossierFixture);
  assert.equal(candidate.status,'synthetic_quote_candidate');
  const financialRow=(await db.query("select r.calculated_age,r.insurance_duration_years,r.calculated_price, p.expected_amount, rate.real_cost from insurance_requests r join payments p on p.request_id=r.id and p.status='confirmed' join insurance_cost_rates rate on rate.insurance_company_id=$2 and rate.is_active and rate.duration_years=r.insurance_duration_years and r.calculated_age between rate.min_age and rate.max_age and rate.effective_from<=current_date where r.id=$1 order by rate.effective_from desc,rate.created_at desc limit 1",[f.id,insurer])).rows[0];
- const ledger=(await db.query("select (select coalesce(sum(amount),0) from insurance_company_deposits where insurance_company_id=$1 and deposit_date<=current_date)-(select coalesce(sum(amount),0) from insurance_company_withdrawals where insurance_company_id=$1 and cancelled_at is null)-(select coalesce(sum(actual_insurance_cost),0) from insurance_requests where insurance_company_id=$1 and status in ('policy_available','policy_preparation'))-(select coalesce(sum(quoted_cost),0) from if_auto_purchase_intents where company_id=$1) as available",[insurer])).rows[0].available;
+ const autoLedger=(await db.query("select (select coalesce(sum(amount),0) from insurance_company_deposits where insurance_company_id=$1 and deposit_date<=current_date)-(select coalesce(sum(amount),0) from insurance_company_withdrawals where insurance_company_id=$1 and cancelled_at is null)-(select coalesce(sum(actual_insurance_cost),0) from insurance_requests where insurance_company_id=$1 and status in ('policy_available','policy_preparation'))-(select coalesce(sum(quoted_cost),0) from if_auto_purchase_intents where company_id=$1) as available",[insurer])).rows[0].available;
  const money=v=>Math.round(Number(v)*100);
  const stamp=new Date().toISOString();
- const financialFacts={environment:'isolated_accounting_fixture',companyCode:'skyline',durationYears:financialRow.insurance_duration_years,age:financialRow.calculated_age,approvedProducts:[{company:'GULF',product:'ECO'}],rateCents:money(financialRow.real_cost),clientPriceCents:money(financialRow.calculated_price),confirmedPaymentCents:money(financialRow.expected_amount),capCents:50000,ledgerCents:money(ledger),providerCreditCents:100000,quoteObservedAt:stamp,creditObservedAt:stamp,unresolvedIntent:false};
+ const financialFacts={environment:'isolated_accounting_fixture',companyCode:'skyline',durationYears:financialRow.insurance_duration_years,age:financialRow.calculated_age,approvedProducts:[{company:'GULF',product:'ECO'}],rateCents:money(financialRow.real_cost),clientPriceCents:money(financialRow.calculated_price),confirmedPaymentCents:money(financialRow.expected_amount),capCents:50000,ledgerCents:money(autoLedger),providerCreditCents:100000,quoteObservedAt:stamp,creditObservedAt:stamp,unresolvedIntent:false};
  const financialPreview=reviewSyntheticFinancialIntent(candidate,financialFacts);
  assert.equal(financialPreview.status,'synthetic_intent_ready');assert.equal(financialPreview.grossMarginCents,23600);assert.equal(financialPreview.authorizationGranted,false);
  assert.equal(reviewSyntheticFinancialIntent(candidate,{...financialFacts,capCents:40000}).status,'blocked');
@@ -182,8 +182,18 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal((await verify(415)).rows[0].result,false);
  assert.equal((await db.query("select release_if_auto_reservation($1,$2,'unsafe release') as result",[f.id,fr.leaseToken])).rows[0].result,false);
  await setAuto(admin,false,7);
- assert.equal((await verify(414)).rows[0].result,true);
- assert.equal((await verify(414)).rows[0].result,true);
+ // Reconcile only independent synthetic debit evidence after disabling the switch.
+ const {reconcileSyntheticDebit}=await import('../workers/skyline/synthetic-debit-review.mjs');
+ const {expected:fixtureExpected,message:fixtureMessage}=await import('../workers/skyline/confirmation-fixture.mjs');
+ const syntheticEvidence={environment:'synthetic_provider_memory',purchasePerformed:false,providerContacted:false,confirmationMessage:fixtureMessage,creditBeforeCents:208172,creditAfterCents:166772,debitCents:41400,debitReference:'TEST-DEBIT-1',referenceSource:'synthetic_debit_transaction'};
+ const syntheticIntent={environment:'isolated_accounting_fixture',state:intent.state,companyCode:intent.companyCode,costCents:Math.round(Number(intent.quotedCost)*100)};
+ assert.equal(reconcileSyntheticDebit(syntheticIntent,fixtureExpected,{...syntheticEvidence,creditAfterCents:166771}).status,'blocked');
+ assert.equal((await db.query("select state from if_auto_purchase_intents where request_id=$1",[f.id])).rows[0].state,'uncertain');
+ const debitProof=reconcileSyntheticDebit(syntheticIntent,fixtureExpected,syntheticEvidence);
+ assert.equal(debitProof.status,'synthetic_debit_matched');assert.equal(debitProof.authorizationGranted,false);
+ assert.equal((await verify(debitProof.confirmedCostCents/100,debitProof.reference)).rows[0].result,true);
+ console.log('IF AUTO synthetic confirmation and debit matched to durable intent while OFF; no provider purchase.');
+ assert.equal((await verify(414,'TEST-DEBIT-1')).rows[0].result,true);
  assert.equal((await verify(414,'OTHER')).rows[0].result,false);
  assert.equal((await db.query("select release_if_auto_reservation($1,$2,'unsafe release') as result",[f.id,fr.leaseToken])).rows[0].result,false);
  assert.equal((await db.query("select actual_insurance_cost from insurance_requests where id=$1",[f.id])).rows[0].actual_insurance_cost,null);

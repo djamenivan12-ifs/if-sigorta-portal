@@ -1,4 +1,6 @@
 import { chromium } from "playwright-core";
+import { reviewConfirmation } from "./confirmation-review.mjs";
+import { expected as confirmationExpected,message as confirmationMessage } from "./confirmation-fixture.mjs";
 import { inspectAvailableCredit } from "./inspect-credit.mjs";
 import { inspectQuoteStructure } from "./supervised-quote.mjs";
 import assert from "node:assert/strict";
@@ -40,6 +42,14 @@ try{
  assert.equal(result.purchasePerformed,false);assert.equal(result.offer.cents,82800);
  assert.equal(await page.locator("#duration").inputValue(),"2 yıl");
  assert.equal(await page.evaluate(()=>confirm("Synthetic purchase dialog")),false);
+ // Observe the synthetic confirmation and verify existing safety still dismisses it.
+ const confirmationEvent=page.waitForEvent("dialog",{timeout:5000});
+ const confirmationResult=page.evaluate(text=>confirm(text),confirmationMessage);
+ const dialog=await confirmationEvent;
+ assert.equal(dialog.type(),"confirm");
+ assert.equal(reviewConfirmation(dialog.message(),confirmationExpected).status,"matched_fixture");
+ assert.equal(await confirmationResult,false);
+
  const files=await recoverExistingPolicies(page,selectors,annual);
  assert.deepEqual(files.map(f=>[f.year,f.policyNumber]),[[1,"TEST-1"],[2,"TEST-2"]]);
  assert.equal(unexpected.length,0);

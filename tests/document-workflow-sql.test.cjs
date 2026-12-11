@@ -157,7 +157,25 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await assert.rejects(()=>prep(f,fr.leaseToken,415),e=>e.code==='22023');
  await assert.rejects(()=>prep(f,fr.leaseToken,414,400),e=>e.code==='22023');
  await assert.rejects(()=>prep(f,fr.leaseToken,414,1000,400),e=>e.code==='22023');
- const intent=(await prep(f,fr.leaseToken)).rows[0].result;assert.equal(intent.state,'uncertain');assert.equal(intent.companyCode,'skyline');
+ // Link the actual preparation/selection simulation to the existing SQL intent.
+ const {simulateReservedDossierQuote}=await import('../workers/skyline/simulate-dossier-quote.mjs');
+ const {reviewSyntheticFinancialIntent}=await import('../workers/skyline/financial-intent-preview.mjs');
+ const dossierFixture={protocol:'if-auto-preview-v1',mode:'local_test_dossier',providerMappingVerified:false,canPurchase:false,canUpload:false,dossier:{passport:'TEST123',kimlik:'',hasKimlik:false,kimlikExpirationDate:'',startDate:'2027-01-01',durationYears:1,birthDate:'2000-01-01',firstName:'TEST',lastName:'EXEMPLE',gender:'Erkek',originalNationality:'CM',province:'TEST PROVINCE',district:'TEST DISTRICT',address:'TEST ADDRESS'}};
+ const candidate=await simulateReservedDossierQuote(dossierFixture);
+ assert.equal(candidate.status,'synthetic_quote_candidate');
+ const financialRow=(await db.query("select r.calculated_age,r.insurance_duration_years,r.calculated_price, p.expected_amount, rate.real_cost from insurance_requests r join payments p on p.request_id=r.id and p.status='confirmed' join insurance_cost_rates rate on rate.insurance_company_id=$2 and rate.is_active and rate.duration_years=r.insurance_duration_years and r.calculated_age between rate.min_age and rate.max_age and rate.effective_from<=current_date where r.id=$1 order by rate.effective_from desc,rate.created_at desc limit 1",[f.id,insurer])).rows[0];
+ const ledger=(await db.query("select (select coalesce(sum(amount),0) from insurance_company_deposits where insurance_company_id=$1 and deposit_date<=current_date)-(select coalesce(sum(amount),0) from insurance_company_withdrawals where insurance_company_id=$1 and cancelled_at is null)-(select coalesce(sum(actual_insurance_cost),0) from insurance_requests where insurance_company_id=$1 and status in ('policy_available','policy_preparation'))-(select coalesce(sum(quoted_cost),0) from if_auto_purchase_intents where company_id=$1) as available",[insurer])).rows[0].available;
+ const money=v=>Math.round(Number(v)*100);
+ const stamp=new Date().toISOString();
+ const financialFacts={environment:'isolated_accounting_fixture',companyCode:'skyline',durationYears:financialRow.insurance_duration_years,age:financialRow.calculated_age,approvedProducts:[{company:'GULF',product:'ECO'}],rateCents:money(financialRow.real_cost),clientPriceCents:money(financialRow.calculated_price),confirmedPaymentCents:money(financialRow.expected_amount),capCents:50000,ledgerCents:money(ledger),providerCreditCents:100000,quoteObservedAt:stamp,creditObservedAt:stamp,unresolvedIntent:false};
+ const financialPreview=reviewSyntheticFinancialIntent(candidate,financialFacts);
+ assert.equal(financialPreview.status,'synthetic_intent_ready');assert.equal(financialPreview.grossMarginCents,23600);assert.equal(financialPreview.authorizationGranted,false);
+ assert.equal(reviewSyntheticFinancialIntent(candidate,{...financialFacts,capCents:40000}).status,'blocked');
+ // The test harness alone calls SQL. No network, no external click permission.
+ const intent=(await db.query("select prepare_if_auto_purchase($1,$2,$3,$4,$5,$6,$7) as result",[f.id,fr.leaseToken,'GULF ECO',financialPreview.costCents/100,financialFacts.providerCreditCents/100,financialPreview.capCents/100,financialPreview.quoteObservedAt])).rows[0].result;
+ assert.equal(intent.state,'uncertain');assert.equal(intent.companyCode,'skyline');assert.equal(Number(intent.quotedCost),414);
+ assert.equal((await db.query("select count(*)::int n from if_auto_purchase_intents where request_id=$1",[f.id])).rows[0].n,1);
+ console.log('IF AUTO synthetic quote, configured cost, confirmed revenue, server fixture cap, gross margin and durable financial intent linked; no provider purchase.');
  await assert.rejects(()=>prep(f,fr.leaseToken),e=>e.code==='40001');
  await assert.rejects(()=>prep(g,gr.leaseToken),e=>e.code==='40001');
  const verify=(cost,reference='TEST-DEBIT')=>db.query("select verify_if_auto_purchase($1,$2,$3,$4) as result",[f.id,fr.leaseToken,cost,reference]);

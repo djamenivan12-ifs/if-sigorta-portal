@@ -39,3 +39,9 @@ jobs:
       - name: Test synthetic paid-dossier-to-quote flow
         working-directory: workers/skyline
         run: npm run test:quote-flow
+      - name: Test synthetic financial preflight
+        working-directory: workers/skyline
+        run: npm run test:finance-preview
+      - name: Verify durable financial and document workflow SQL
+        working-directory: .
+        run: npm run test:document-workflow-db

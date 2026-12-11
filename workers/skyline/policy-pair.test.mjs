@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validatePolicyPair,previewPolicyPair} from "./policy-pair.mjs";
+const a={policyNumber:"123456789",fullName:"TEST EXEMPLE",startDate:"2027-01-01",endDate:"2028-01-01"};
+const b={...a,policyNumber:"987654321",startDate:"2028-01-01",endDate:"2029-01-01"};
+const config={durationYears:2,policies:[a,b]};
+test("two distinct annual references and continuous annual coverage required",()=>{
+ assert(validatePolicyPair(config));
+ for(const changed of [{...b,policyNumber:a.policyNumber},{...b,fullName:"OTHER NAME"},{...b,startDate:"2028-01-02"},{...b,endDate:"2030-01-01"}])assert(!validatePolicyPair({...config,policies:[a,changed]}));
+ assert(!validatePolicyPair({...config,policies:[a]}));
+ assert(!validatePolicyPair({...config,policies:[b,a]}));
+});
+function fixture({failMatch=false,failSecond=false,samePdf=false,failReview=false}={}){
+ let calls=0,downloads=0;
+ const deps={
+ match:async()=>({status:++calls===2&&failMatch?"policy_not_visible":"exact_visible_match"}),
+ download:async()=>{
+  downloads++;
+  if(downloads===2&&failSecond)return {status:"blocked",downloadPerformed:false};
+  return {status:"downloaded_pending_content_review",downloadPerformed:true,localFile:"test-results/policy-downloads/00000000-0000-0000-0000-00000000000"+downloads+".pdf"};
+ },
+ fingerprint:async file=>samePdf?"same":file,
+ review:async()=>({status:failReview?"manual_review_required":"expected_values_present",documentContentVerified:false})
+ };
+ return {deps,count:()=>downloads};
+}
+test("both matched before consent; missing annual policy or cancellation never downloads",async()=>{
+ const f=fixture({failMatch:true});
+ assert.equal((await previewPolicyPair(null,config,async()=>"DEUXPDF",f.deps)).status,"blocked");assert.equal(f.count(),0);
+ const g=fixture();
+ assert.equal((await previewPolicyPair(null,config,async()=>"STOP",g.deps)).reason,"operator_cancelled");assert.equal(g.count(),0);
+});
+test("two successful PDFs still require field review and cannot finalize",async()=>{
+ const f=fixture();
+ const out=await previewPolicyPair(null,config,async()=>"DEUXPDF",f.deps);
+ assert.equal(out.status,"two_pdfs_pending_field_review");assert.equal(out.downloadedCount,2);assert.equal(out.documentContentVerified,false);assert.equal(out.automaticFinalizationAllowed,false);assert(!JSON.stringify(out).includes(a.fullName));
+});
+test("partial failure, identical files and missing expected values block",async()=>{
+ const f=fixture({failSecond:true});const out=await previewPolicyPair(null,config,async()=>"DEUXPDF",f.deps);
+ assert.equal(out.status,"blocked");assert.equal(out.downloadedCount,1);assert.equal(f.count(),2);
+ const g=fixture({samePdf:true});assert.equal((await previewPolicyPair(null,config,async()=>"DEUXPDF",g.deps)).reason,"identical_pdf_files");
+ const h=fixture({failReview:true});assert.equal((await previewPolicyPair(null,config,async()=>"DEUXPDF",h.deps)).reason,"year_1_text_review_failed");assert.equal(h.count(),1);
+});

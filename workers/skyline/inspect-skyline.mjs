@@ -6,6 +6,7 @@ import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
 import { previewHistoryMatch } from "./history-match.mjs";
 import { downloadPolicyPreview } from "./history-download.mjs";
+import { previewPolicyPair } from "./policy-pair.mjs";
 import { inspectPolicyHistory,isHistoryUrl } from "./inspect-history.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import { createInterface } from "node:readline/promises";
@@ -38,7 +39,11 @@ try{
   await terminal.question("Lorsque le tableau des polices est visible, appuyez sur Entrée. ");
   const histories=context.pages().filter(p=>!p.isClosed()&&isHistoryUrl(p.url()));
   if(histories.length!==1)console.log(JSON.stringify({status:"history_missing_or_ambiguous",downloadPerformed:false,purchasePerformed:false},null,2));
-  else if(process.argv.includes("--match")){
+  else if(process.argv.includes("--pair")){
+   stage="policy_history_pair";
+   const config=JSON.parse(await readFile(new URL("./policy-pair.local.json",import.meta.url),"utf8"));
+   console.log(JSON.stringify(await previewPolicyPair(histories[0],config,async prompt=>(await terminal.question(prompt)).trim()),null,2));
+  }else if(process.argv.includes("--match")){
    stage="policy_history_match";
    const target=JSON.parse(await readFile(new URL("./policy.local.json",import.meta.url),"utf8"));
    if(process.argv.includes("--download")){

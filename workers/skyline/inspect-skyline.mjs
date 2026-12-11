@@ -1,29 +1,50 @@
 import { chromium } from "playwright-core";
+import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
+import { isFormUrl,classifyPages } from "./inspection-target.mjs";
 
 if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
- console.error("Authorized manual preview required. No connection attempted.");
+ console.error("Autorisation de consultation requise. Aucune connexion.");
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
-const browser=await chromium.launch({headless:false,chromiumSandbox:true});
+let browser,terminal,stage="browser";
 try{
+ browser=await chromium.launch({headless:false,chromiumSandbox:true});
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
+ context.on("page",attachSkylineSafety);
  const page=await context.newPage();
- attachSkylineSafety(page);
+ stage="login_page";
  await page.goto(origin+"/login");
- if(new URL(page.url()).origin!==origin)throw Error("Unexpected login origin");
- console.log("Sign in manually in the browser; never enter credentials into chat or the terminal. No session is saved.");
- await page.waitForURL(url=>url.origin===origin&&url.pathname.startsWith("/app/"),{timeout:180000});
- await page.goto(origin+"/app/ysSatinAlma");
- if(new URL(page.url()).origin!==origin||new URL(page.url()).pathname!=="/app/ysSatinAlma")throw Error("Unexpected form page");
- // Static control structure only. Never capture values, full page content, cookies, screenshots or history.
- const fields=await page.locator("input,select,textarea").evaluateAll(elements=>elements.map(e=>{
-  const safe=v=>typeof v==="string"&&/^[A-Za-z_][A-Za-z0-9_.:[\]-]{0,100}$/.test(v)?v:null;
-  return {tag:e.tagName.toLowerCase(),type:safe(e.getAttribute("type")),id:safe(e.id),name:safe(e.getAttribute("name")),visible:!!e.getClientRects().length};
- }));
- console.log(JSON.stringify({mode:"structure_only",fields},null,2));
-} catch {
- console.error("Preview stopped. No automated submission or purchase was attempted.");
+ if(new URL(page.url()).origin!==origin)throw Error("origin");
+ terminal=createInterface({input:process.stdin,output:process.stdout});
+ console.log("Connectez-vous manuellement. Ouvrez Yabancı Sağlık > Yeni Poliçe. Ne remplissez aucun champ.");
+ stage="manual_selection";
+ for(;;){
+  await terminal.question("Lorsque le formulaire est visible, revenez ici et appuyez sur Entrée (Ctrl+C pour arrêter). ");
+  if(!browser.isConnected())throw Error("closed");
+  const pages=context.pages().filter(p=>!p.isClosed());
+  const status=classifyPages(pages.map(p=>p.url()));
+  if(status!=="form_ready"){
+   console.log("Diagnostic : "+status+" — ouvrez un seul onglet Yeni Poliçe sur Skyline, puis réessayez.");
+   continue;
+  }
+  const target=pages.find(p=>isFormUrl(p.url()));
+  stage="form_controls";
+  await target.locator("input:visible,select:visible,textarea:visible").first().waitFor({timeout:15000});
+  if(!isFormUrl(target.url()))throw Error("navigation");
+  const fields=await target.locator("input,select,textarea").evaluateAll(elements=>elements.map(e=>{
+   const safe=v=>typeof v==="string"&&/^[A-Za-z_][A-Za-z0-9_.:\[\]-]{0,100}$/.test(v)?v:null;
+   return {tag:e.tagName.toLowerCase(),type:safe(e.getAttribute("type")),id:safe(e.id),name:safe(e.getAttribute("name")),visible:!!e.getClientRects().length};
+  }));
+  if(!isFormUrl(target.url()))throw Error("navigation");
+  console.log(JSON.stringify({mode:"structure_only",fields},null,2));
+  break;
+ }
+}catch(error){
+ console.error("Inspection arrêtée. Étape : "+stage+" ; diagnostic : "+(error?.name==="TimeoutError"?"timeout":"interrupted_or_unavailable")+". Aucun achat tenté.");
  process.exitCode=1;
-} finally {await browser.close();}
+}finally{
+ terminal?.close();
+ await browser?.close();
+}

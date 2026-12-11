@@ -33,7 +33,7 @@ BEGIN
   SELECT * INTO company FROM public.insurance_companies WHERE business_code='skyline' AND is_active FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Skyline indisponible.' USING ERRCODE='40001'; END IF;
   today:=(stamp AT TIME ZONE 'Europe/Istanbul')::date;
-  IF dossier.has_kimlik AND (dossier.kimlik_expiration_date IS NULL OR dossier.kimlik_expiration_date<today OR (dossier.insurance_start_date IS NOT NULL AND dossier.insurance_start_date IS DISTINCT FROM dossier.kimlik_expiration_date)) THEN
+  IF dossier.has_kimlik AND (dossier.kimlik_expiration_date IS NULL OR (dossier.insurance_start_date IS NOT NULL AND dossier.insurance_start_date IS DISTINCT FROM dossier.kimlik_expiration_date)) THEN
     RAISE EXCEPTION 'Date expiration Kimlik : vérification manuelle nécessaire.' USING ERRCODE='22023'; END IF;
   SELECT * INTO rate FROM public.insurance_cost_rates WHERE insurance_company_id=company.id AND is_active
     AND duration_years=dossier.insurance_duration_years AND dossier.calculated_age BETWEEN min_age AND max_age

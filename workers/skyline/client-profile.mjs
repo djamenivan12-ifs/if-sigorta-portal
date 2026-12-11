@@ -1,3 +1,4 @@
+import { resolveCoverageStart } from "./coverage-start.mjs";
 // Pure rules for an authorized Skyline lookup. No provider traffic or personal-data logging.
 const clean=v=>typeof v==="string"?v.trim():"";
 const canonical=v=>clean(v).normalize("NFC").replace(/\s+/g," ").toLocaleUpperCase("tr");
@@ -10,6 +11,16 @@ export function preferredIdentity(client){
 }
 const identityFields=["birthDate","firstName","lastName","gender","nationality"];
 const addressFields=["province","district","address"];
+// Provider label or country code; both Congo variants require manual review when prefilled.
+export function isPrefilledCongo(value){
+ const key=clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replaceAll("ı","i").trim();
+ return /\b(?:congo|kongo|congolais|congolaise|congolese)\b/.test(key)||["cg","cd","cog","cod","rdc","drc"].includes(key);
+}
+function congoError(){
+ const error=Error("Nationalité congolaise préremplie dans Skyline : vérification manuelle nécessaire.");
+ error.code="SKYLINE_CONGO_PREFILLED";
+ return error;
+}
 const same=(field,a,b)=>field==="birthDate"?clean(a)===clean(b):canonical(a)===canonical(b);
 export function planClientFields(expected,lookup){
  const chosen=preferredIdentity(expected);
@@ -22,23 +33,25 @@ export function planClientFields(expected,lookup){
   return {mode:"new",writes:[...identityFields,...addressFields].map(field=>({field,value:expected[field]}))};
  }
  const profile=lookup.profile;
+ if(isPrefilledCongo(profile?.nationality))throw congoError();
  if(!profile||identityFields.some(k=>!clean(profile[k])||!same(k,profile[k],expected[k])))throw Error("Skyline identity mismatch");
- // Compare address conservatively: only whitespace/case normalization, never fuzzy matching.
- const writes=addressFields.filter(k=>!same(k,profile[k],expected[k])).map(field=>({field,value:expected[field]}));
- // District depends on province: a province change requires setting district again.
- if(writes.some(w=>w.field==="province")&&!writes.some(w=>w.field==="district"))writes.splice(1,0,{field:"district",value:expected.district});
+ // Always apply the current dossier address; province before dependent district.
+ const writes=addressFields.map(field=>({field,value:expected[field]}));
  return {mode:"existing",writes};
 }
 // IO must implement a verified provider lookup completion signal, not a fixed sleep.
 // The selected document and all identity/address fields must be checked after edits.
 export async function prepareClientForQuote(expected,io){
  const chosen=preferredIdentity(expected);
+ const startDate=resolveCoverageStart(expected);
+ if(![1,2].includes(expected.durationYears))throw Error("Invalid coverage duration");
  await io.enterDocument(chosen.field,chosen.value);
  const lookup=await io.waitForLookup(chosen.field,chosen.value);
  const plan=planClientFields(expected,lookup);
- for(const {field,value} of plan.writes)await io.writeField(field,value);
+ const writes=[...plan.writes,{field:"startDate",value:startDate},{field:"durationYears",value:expected.durationYears}];
+ for(const {field,value} of writes)await io.writeField(field,value);
  const final=await io.readProfile();
  if(!final||document(final[chosen.field])!==document(chosen.value)||
-    [...identityFields,...addressFields].some(k=>!same(k,final[k],expected[k])))throw Error("Skyline final profile mismatch");
- return {mode:plan.mode,changedFields:plan.writes.map(w=>w.field)};
+    [...identityFields,...addressFields].some(k=>!same(k,final[k],expected[k]))||clean(final.startDate)!==startDate||final.durationYears!==expected.durationYears)throw Error("Skyline final profile mismatch");
+ return {mode:plan.mode,changedFields:writes.map(w=>w.field)};
 }

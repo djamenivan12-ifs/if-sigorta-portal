@@ -17,7 +17,6 @@ export function resolveCoverageStart(client,today=turkeyToday()){
  const expiry=clean(client.kimlikExpirationDate);
  if(kimlik){
   if(!validDate(expiry))throw Error("Kimlik expiry missing or invalid");
-  if(expiry<today)throw Error("Kimlik expiry in the past: manual review required");
   if(requested&&requested!==expiry)throw Error("Conflicting requested start and Kimlik expiry");
   return expiry;
  }

@@ -30,6 +30,63 @@ export function inspectPolicyText(pages,target){
  const textAvailable=pages.some(s=>s.trim().length>0);
  return {...base,status:!textAvailable?"no_extractable_text":allOnSamePage?"expected_values_present":"manual_review_required",pageCount:pages.length,textAvailable,checks,allOnSamePage};
 }
+// Candidate field labels only; the provider PDF template is not yet verified.
+// No extracted values, arbitrary text, document names or coordinates are logged.
+const fieldLabels={
+ policyNumber:["POLİÇE NO","POLİÇE NUMARASI","POLİÇE NO / YENİLEME NO"],
+ insuredName:["SİGORTALI ADI SOYADI","SİGORTALI ADI / SOYADI","SİGORTALININ ADI SOYADI","SİGORTALI AD SOYAD","SİGORTALI","SİGORTALI ADI"],
+ startDate:["POLİÇE BAŞLANGIÇ TARİHİ","POLİÇE BAŞLANGIÇ","SİGORTA BAŞLANGIÇ TARİHİ","BAŞLANGIÇ TARİHİ","BAŞLANGIÇ"],
+ endDate:["POLİÇE BİTİŞ TARİHİ","POLİÇE BİTİŞ","SİGORTA BİTİŞ TARİHİ","BİTİŞ TARİHİ","BİTİŞ"]
+};
+const rangeLabels=["POLİÇE SÜRESİ","SİGORTA SÜRESİ","SİGORTA DÖNEMİ","POLİÇE DÖNEMİ","BAŞLANGIÇ / BİTİŞ TARİHİ"];
+function labelAtStart(line,label){
+ if(line===label)return "";
+ if(!line.startsWith(label))return null;
+ const suffix=line.slice(label.length);
+ if(!/^[\s:]/u.test(suffix))return null;
+ return suffix.replace(/^\s*:?\s*/u,"");
+}
+export function inspectFieldCandidates(pages,target){
+ const presence=inspectPolicyText(pages,target);
+ if(!presence.checks)return presence;
+ const expected={
+  policyNumber:[target.policyNumber],insuredName:[target.fullName],
+  startDate:dateVariants(target.startDate),endDate:dateVariants(target.endDate)
+ };
+ const byPage=[];
+ for(let i=0;i<pages.length;i++){
+  const lines=pages[i].split(/\r?\n/u).map(norm).filter(Boolean);
+  const fields={};
+  for(const [key,labels] of Object.entries(fieldLabels)){
+   const candidates=[];
+   for(let n=0;n<lines.length;n++){
+    for(const label of labels){
+     const suffix=labelAtStart(lines[n],label);
+     if(suffix===null)continue;
+     const values=expected[key].map(norm);
+     const inline=values.includes(suffix);
+     const next=!suffix&&values.includes(lines[n+1]);
+     // A known label alone, or a line with extra material, is NOT a match.
+     candidates.push({label,match:inline?"same_line":next?"next_line":"unresolved"});
+    }
+   }
+   fields[key]={recognizedLabels:[...new Set(candidates.map(c=>c.label))],sameLine:candidates.filter(c=>c.match==="same_line").length,nextLine:candidates.filter(c=>c.match==="next_line").length,unresolved:candidates.filter(c=>c.match==="unresolved").length};
+  }
+  const ranges=[];
+  const validRanges=new Set(dateVariants(target.startDate).flatMap(a=>dateVariants(target.endDate).flatMap(b=>[" - "," – "," / "," İLE "].map(sep=>norm(a+sep+b)))));
+  for(let n=0;n<lines.length;n++){
+   for(const label of rangeLabels){
+    const suffix=labelAtStart(lines[n],label);
+    if(suffix===null)continue;
+    ranges.push({label,match:validRanges.has(suffix)?"same_line":!suffix&&validRanges.has(lines[n+1])?"next_line":"unresolved"});
+   }
+  }
+  const range={recognizedLabels:[...new Set(ranges.map(c=>c.label))],sameLine:ranges.filter(c=>c.match==="same_line").length,nextLine:ranges.filter(c=>c.match==="next_line").length,unresolved:ranges.filter(c=>c.match==="unresolved").length};
+  if(Object.values(fields).some(f=>f.recognizedLabels.length)||range.recognizedLabels.length)byPage.push({page:i+1,fields,range});
+ }
+ return {...presence,mode:"local_pdf_field_diagnostics",status:"field_diagnostics_only",candidatePages:byPage,documentContentVerified:false};
+}
+
 export async function extractLocalPdf(bytes){
  if(!hasPdfEnvelope(bytes))throw Error("invalid_pdf_envelope");
  const {getDocument}=await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -51,7 +108,7 @@ export async function extractLocalPdf(bytes){
   return pages;
  }finally{await task.destroy();}
 }
-export async function reviewDownloadedPdf(filename,target){
+export async function reviewDownloadedPdf(filename,target,{fields=false}={}){
  const base={mode:"local_pdf_text_preview",documentContentVerified:false,uploadedToIfSigorta:false,purchasePerformed:false};
  if(!validReviewTarget(target))return {...base,status:"invalid_local_target"};
  if(typeof filename!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/iu.test(filename))return {...base,status:"invalid_local_filename"};
@@ -60,6 +117,7 @@ export async function reviewDownloadedPdf(filename,target){
   const info=await stat(url);
   if(!info.isFile()||info.size<16||info.size>MAX)return {...base,status:"invalid_file_size"};
   const bytes=await readFile(url);
-  return inspectPolicyText(await extractLocalPdf(bytes),target);
+  const pages=await extractLocalPdf(bytes);
+  return fields?inspectFieldCandidates(pages,target):inspectPolicyText(pages,target);
  }catch{return {...base,status:"pdf_read_or_parse_failed"};}
 }

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote } from "./supervised-quote.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
+import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
@@ -27,6 +28,15 @@ try{
  await page.goto(origin+"/login");
  if(new URL(page.url()).origin!==origin)throw Error("origin");
  terminal=createInterface({input:process.stdin,output:process.stdout});
+ if(process.argv.includes("--credit")){
+  stage="credit_dashboard";
+  console.log("Connectez-vous manuellement et restez sur Ana Sayfa. Ne remplissez rien et ne cliquez pas sur Gönder.");
+  await terminal.question("Lorsque Kredi Bilgileri est visible et le solde chargé, appuyez sur Entrée. ");
+  const dashboards=context.pages().filter(p=>!p.isClosed()&&isCreditDashboard(p.url()));
+  if(dashboards.length!==1)console.log(JSON.stringify({status:"dashboard_missing_or_ambiguous",balanceCents:null,creditRequestPerformed:false},null,2));
+  else console.log(JSON.stringify(await inspectAvailableCredit(dashboards[0]),null,2));
+  await terminal.question("Lecture seule terminée. Appuyez sur Entrée pour fermer le navigateur. ");
+ }else{
  console.log("Connectez-vous manuellement. Ouvrez Yabancı Sağlık > Yeni Poliçe. Ne remplissez aucun champ.");
  stage="manual_selection";
  for(;;){
@@ -75,6 +85,7 @@ try{
    }finally{monitor?.stop();socketObserver?.stop();}
   }else console.log(JSON.stringify({mode:"structure_only_v2",fields},null,2));
   break;
+ }
  }
 }catch(error){
  console.error("Inspection arrêtée. Étape : "+stage+" ; diagnostic : "+(error?.name==="TimeoutError"?"timeout":"interrupted_or_unavailable")+". Aucun achat tenté.");

@@ -1,4 +1,5 @@
 import { chromium } from "playwright-core";
+import { inspectAvailableCredit } from "./inspect-credit.mjs";
 import { inspectQuoteStructure } from "./supervised-quote.mjs";
 import assert from "node:assert/strict";
 import { beginWidgetObservation,finishWidgetObservation } from "./widget-observation.mjs";
@@ -19,7 +20,7 @@ const login='<input id="username"><input id="password" type="password"><button o
 const quote='<form>'+fields.map(k=>'<input id="'+k+'">').join("")+'</form><button onclick="document.querySelector(\'#quotes\').hidden=false">Fiyatları gör</button><table id="quotes" hidden><tbody><tr><td class="product" data-id="1" data-name="GIG ECO">GIG ECO</td><td class="amount">828,00 ₺</td><td class="available">Available</td></tr><tr><td class="product" data-id="2" data-name="Demir ECO">Demir ECO</td><td class="amount">996 ₺</td><td class="available">Available</td></tr></tbody></table>';
 const annual=[{policyNumber:"TEST-1",fullName:"TEST EXEMPLE",start:"2027-01-01",status:"Onaylandı"},{policyNumber:"TEST-2",fullName:"TEST EXEMPLE",start:"2028-01-01",status:"Onaylandı"}];
 const history='<table id="history"><tbody>'+[...annual].reverse().map((p)=>'<tr><td class="number">'+p.policyNumber+'</td><td class="name">'+p.fullName+'</td><td class="start">'+p.start+'</td><td class="status">'+p.status+'</td><td><a download="test.pdf" href="data:application/pdf;base64,JVBERi0xLjcKc3ludGhldGljIGhlYWRlciBvbmx5">Download</a></td></tr>').join("")+'</tbody></table>';
-const fixture={"/login":login,"/app/test-home":'<div id="logged-in">Test session</div>',"/app/ysSatinAlma":quote,"/app/policeIslemleri":history};
+const fixture={"/":"<main>Dashboard fixture</main>","/login":login,"/app/test-home":'<div id="logged-in">Test session</div>',"/app/ysSatinAlma":quote,"/app/policeIslemleri":history};
 const browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({acceptDownloads:true,serviceWorkers:"block"});
@@ -134,6 +135,17 @@ try{
  assert.equal(paymentModes.rankedOffers[2].recognizedPurchaseControls,0);
  assert.equal(paymentModes.eligibleOfferSelected,false);
  assert(paymentModes.rankedOffers.every(r=>r.eligibility==="unverified"));
+ // Dashboard fixture: never read the credit request input or click submit.
+ await page.goto(origin+"/");
+ await page.setContent('<section><h3>Kredi Bilgileri</h3><div><span>Mevcut krediniz:</span> <span>2.081,72 ₺</span></div><form><label>Kredi miktarı<input value="999999"></label><button>Gönder</button></form></section><div>Other 777 ₺</div>');
+ const credit=await inspectAvailableCredit(page);
+ assert.equal(credit.balanceCents,208172);
+ assert.equal(credit.creditRequestPerformed,false);
+ await page.locator("section").evaluate(e=>e.insertAdjacentHTML("beforeend","<div>Mevcut krediniz: 5,00 ₺</div>"));
+ assert.equal((await inspectAvailableCredit(page)).status,"balance_missing_or_ambiguous");
+ await page.setContent('<section><h3>Kredi Bilgileri</h3><div>Mevcut krediniz: 0,00 ₺</div></section>');
+ assert.equal((await inspectAvailableCredit(page)).balanceCents,0);
+ assert.equal(unexpected.length,0);
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

@@ -27,7 +27,8 @@
     "history:pair-check": "node check-policy-pair-local.mjs",
     "test:bridge": "node --test worker-status.test.mjs && node smoke-worker-bridge.mjs",
     "test:next-bridge": "node smoke-next-bridge.mjs",
-    "test:db-bridge": "node smoke-next-bridge.mjs --database"
+    "test:db-bridge": "node smoke-next-bridge.mjs --database",
+    "test:queue-bridge": "node smoke-next-bridge.mjs --queue"
   },
   "dependencies": {
     "playwright-core": "1.65.2",

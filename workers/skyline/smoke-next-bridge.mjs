@@ -1,4 +1,4 @@
-import {randomBytes} from "node:crypto";
+import {randomBytes,randomUUID} from "node:crypto";
 import {createServer} from "node:net";
 import {createServer as createHttpServer} from "node:http";
 import {readFile} from "node:fs/promises";
@@ -16,7 +16,8 @@ const port=await new Promise((resolve,reject)=>{
  s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(err=>err?reject(err):resolve(p));});
 });
 const secret=randomBytes(32).toString("hex");
-const useDb=process.argv.includes("--database");
+const useQueue=process.argv.includes("--queue");
+const useDb=process.argv.includes("--database")||useQueue;
 let fixture,db,dbUrl="",dbKey="",reads=0,denied=0,fixtureBroken=false;
 if(useDb){
  db=new PGlite();
@@ -24,11 +25,25 @@ if(useDb){
   await db.exec("create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,raw_app_meta_data jsonb);");
   await db.exec(await readFile(new URL("../../supabase/migrations/20261211130000_if_auto_control.sql",import.meta.url),"utf8"));
   // This is the exact readiness column used by the queue migration.
-  await db.exec("alter table public.if_auto_settings add column worker_ready boolean not null default false");
+  if(useQueue){
+   await db.exec("create table public.insurance_requests(id uuid primary key,status text not null,assigned_agent_id uuid,source text not null);create table public.payments(request_id uuid references public.insurance_requests(id),status text not null);");
+   await db.exec(await readFile(new URL("../../supabase/migrations/20261211140000_if_auto_queue.sql",import.meta.url),"utf8"));
+  }else await db.exec("alter table public.if_auto_settings add column worker_ready boolean not null default false");
   dbKey=randomBytes(32).toString("hex");
   fixture=createHttpServer(async(req,res)=>{
    const u=new URL(req.url,"http://127.0.0.1");
    res.setHeader("Content-Type","application/json");
+   if(useQueue&&u.pathname==="/rest/v1/if_auto_jobs"){
+    const q=u.searchParams;
+    const valid=req.method==="GET"&&req.headers.apikey===dbKey&&req.headers.authorization==="Bearer "+dbKey&&q.get("select")==="id,request_id,insurance_requests!inner(status,assigned_agent_id,source,payments!inner(status))"&&q.get("agent_code")==="eq.if_auto"&&q.get("state")==="eq.queued"&&/^eq\.\d+$/u.test(q.get("setting_revision")??"")&&q.get("insurance_requests.status")==="eq.payment_confirmed"&&q.get("insurance_requests.assigned_agent_id")==="is.null"&&q.get("insurance_requests.source")==="in.(direct,partner)"&&q.get("insurance_requests.payments.status")==="eq.confirmed"&&q.get("order")==="created_at.asc,id.asc"&&q.get("limit")==="1";
+    if(!valid){denied++;res.writeHead(403);res.end('{"message":"blocked"}');return;}
+    reads++;
+    try{
+     const rows=(await db.query("select j.id,j.request_id,jsonb_build_object('status',r.status,'assigned_agent_id',r.assigned_agent_id,'source',r.source,'payments',(select jsonb_agg(jsonb_build_object('status',p.status)) from payments p where p.request_id=r.id and p.status='confirmed')) as insurance_requests from if_auto_jobs j join insurance_requests r on r.id=j.request_id where j.agent_code='if_auto' and j.state='queued' and j.setting_revision=$1 and r.status='payment_confirmed' and r.assigned_agent_id is null and r.source in ('direct','partner') and exists(select 1 from payments p where p.request_id=r.id and p.status='confirmed') order by j.created_at,j.id limit 1",[Number(q.get("setting_revision").slice(3))])).rows;
+     res.writeHead(200);res.end(JSON.stringify(rows));
+    }catch{res.writeHead(500);res.end('{"message":"unavailable"}');}
+    return;
+   }
    if(req.method!=="GET"||u.pathname!=="/rest/v1/if_auto_settings"||u.searchParams.get("select")!=="enabled,worker_ready,revision"||u.searchParams.get("agent_code")!=="eq.if_auto"||req.headers.apikey!==dbKey||req.headers.authorization!=="Bearer "+dbKey){
     denied++;res.writeHead(403);res.end('{"message":"blocked"}');return;
    }
@@ -85,6 +100,44 @@ try{
   await db.query("select public.set_if_auto_enabled($1,true,0)",[id]);
   const updated=await probeWorkerStatus({baseUrl,secret,allowLoopback:true});
   assert.equal(updated.enabled,true);assert.equal(updated.revision,1);assert.equal(updated.canClaim,false);
+  if(useQueue){
+   const peek=async(token=secret)=>{
+    const r=await fetch(baseUrl+"/api/if-auto/queue",{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(10000)});
+    return {status:r.status,body:await r.json()};
+   };
+   assert.equal((await peek()).body.reason,"gate_closed");
+   const before=reads;assert.equal((await peek("0".repeat(64))).status,401);assert.equal(reads,before);
+   await db.exec("update if_auto_settings set worker_ready=true where agent_code='if_auto'");
+   const seed=async({paid=true,assigned=false,source="direct"}={})=>{
+    const requestId=randomUUID();
+    await db.query("insert into insurance_requests values($1,'payment_review',$2,$3)",[requestId,assigned?randomUUID():null,source]);
+    await db.query("insert into payments values($1,$2)",[requestId,paid?"confirmed":"pending"]);
+    await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[requestId]);
+    return requestId;
+   };
+   const unpaid=await seed({paid:false});
+   const human=await seed({assigned:true});
+   const stale=await seed();
+   await db.query("update if_auto_jobs set setting_revision=0 where request_id=$1",[stale]);
+   const first=await seed();
+   const second=await seed({source:"partner"});
+   const cancelled=await seed();
+   await db.query("update insurance_requests set status='cancelled' where id=$1",[cancelled]);
+   const peek1=await peek();
+   assert.equal(peek1.status,200);assert.equal(peek1.body.candidate.requestId,first);
+   assert.equal(peek1.body.canClaim,false);
+   assert.equal((await db.query("select count(*)::int n from if_auto_jobs where state='reserved'")).rows[0].n,0);
+   await db.query("update insurance_requests set assigned_agent_id=$2 where id=$1",[first,randomUUID()]);
+   assert.equal((await peek()).body.candidate.requestId,second);
+   await db.query("update insurance_requests set assigned_agent_id=$2 where id=$1",[second,randomUUID()]);
+   assert.equal((await peek()).body.reason,"queue_empty");
+   assert.equal((await db.query("select count(*)::int n from if_auto_jobs where request_id=$1",[human])).rows[0].n,0);
+   assert.equal((await db.query("select state from if_auto_jobs where request_id=$1",[unpaid])).rows[0].state,"queued");
+   await db.exec("update if_auto_settings set worker_ready=false where agent_code='if_auto'");
+   assert.equal((await peek()).body.reason,"gate_closed");
+   assert.equal(denied,0);
+   console.log(JSON.stringify({environment:"local_nextjs_pglite",status:"queue_preview_verified",unpaidExcluded:true,assignedExcluded:true,staleRevisionExcluded:true,cancelledExcluded:true,directAndPartnerEligible:true,humanAssignmentRespected:true,emptyQueueHandled:true,closedGateRespected:true,jobReserved:false,realSupabaseConnected:false,realCustomerDataUsed:false},null,2));
+  }
   fixtureBroken=true;
   assert.equal((await probeWorkerStatus({baseUrl,secret,allowLoopback:true})).reason,"http_503");
   assert.equal(denied,0);

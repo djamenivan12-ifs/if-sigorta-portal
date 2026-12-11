@@ -8,7 +8,7 @@ import {startPreviewMonitor,validateMonitorConfiguration} from "./preview-monito
 import {beginPilotJournal} from "./pilot-journal.mjs";
 import {workerStatusResponse} from "./worker-status-contract.mjs";
 const secret="b".repeat(64);
-async function fixture(t){
+async function fixture(t,onObservation=async()=>{}){
  const root=await mkdtemp(join(tmpdir(),"if-auto-monitor-")),journalDir=join(root,"pilot");
  let enabled=false,requests=0,clock=Date.now();
  const bridge=createServer(async(req,res)=>{
@@ -18,7 +18,7 @@ async function fixture(t){
  });
  await new Promise(resolve=>bridge.listen(0,"127.0.0.1",resolve));
  const baseUrl="http://127.0.0.1:"+bridge.address().port;
- const monitor=await startPreviewMonitor({baseUrl,secret,journalDir,intervalMs:1000,staleMs:3000,now:()=>clock});
+ const monitor=await startPreviewMonitor({baseUrl,secret,journalDir,intervalMs:1000,staleMs:3000,now:()=>clock,onObservation});
  let bridgeClosed=false;
  const closeBridge=async()=>{if(!bridgeClosed){bridgeClosed=true;await new Promise(resolve=>bridge.close(resolve));}};
  t.after(async()=>{await monitor.close();await closeBridge();await rm(root,{recursive:true,force:true});});
@@ -42,4 +42,9 @@ test("unreachable bridge reports failure and remote configuration is rejected",a
  const f=await fixture(t);await f.monitor.poll();await f.closeBridge();await f.monitor.poll();
  assert.equal((await f.health()).body.state,"bridge_unavailable");assert.equal((await f.health()).http,503);
  for(const baseUrl of ["https://ifsigorta.com","http://localhost:1234","http://127.0.0.1:1234/other","http://127.0.0.1:1234/?x=1"])assert.throws(()=>validateMonitorConfiguration({baseUrl,secret}));
+});
+
+test("alert recording failure is unhealthy rather than silent success",async t=>{
+ const f=await fixture(t,async()=>{throw Error("private fixture failure");});await f.monitor.poll();
+ const health=await f.health();assert.equal(health.http,503);assert.equal(health.body.state,"alert_journal_unavailable");assert(!JSON.stringify(health).includes("private fixture failure"));
 });

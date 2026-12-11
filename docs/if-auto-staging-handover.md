@@ -52,3 +52,6 @@ Required external evidence before further provider-specific implementation:
 4. Verified full schema compatibility and accounting mutation coverage (the current isolated baseline is deliberately incomplete), controlled notification delivery and real PDF semantic tests, independent hosting and monitoring, final release approval.
 
 Do not deploy or merge into production. Keep the compile-time and DB operational gates OFF until all conditions pass. No site or production database touched during the hosted tests.
+
+## Preview host and notification tests
+Pilot and monitor CI passed. Docker base-image inspection was corrected and the pinned preview image ran successfully in the isolated rehearsal (48853244074); no permanent host provisioned. Persistent incident and recovery records are local-only, with explicit unhealthy state on storage error. Added tests exercising the actual IF AUTO completion/alert notification dispatcher with a mocked Resend adapter: correct administrator destination, HTML escaping, stable idempotency key, refusal/missing acknowledgement/transport failure handling and no automatic resend on uncertain finish. No real mail or WhatsApp is sent. The monitoring and notification extensions need fresh CI before release. Production remains untouched.

@@ -31,3 +31,32 @@ test('Notification action is shown only to an authorized dossier operator',async
  const html=renderToStaticMarkup(await Component(props));assert.match(html,/Envoyer la notification WhatsApp/);assert.doesNotMatch(html,/wa.me/);assert.match(html,/livraison non confirmée/);
  assert.doesNotMatch(renderToStaticMarkup(await Component({...props,canSend:false})),/Envoyer la notification WhatsApp/);
 });
+
+test('IF AUTO completion and alert mail use administrator, stable idempotency and escaped content; no duplicate WhatsApp',async t=>{
+ const keys=['RESEND_API_KEY','ADMIN_NOTIFICATION_EMAIL','RESEND_FROM_EMAIL'];
+ const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ t.after(()=>{for(const k of keys)if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];});
+ process.env.RESEND_API_KEY='fixture-not-a-real-key';process.env.ADMIN_NOTIFICATION_EMAIL='admin@example.invalid';process.env.RESEND_FROM_EMAIL='test@example.invalid';
+ const sent=[],finished=[];let mode='success',finishOk=true;
+ const db={rpc:async(name,args)=>{assert.equal(name,'finish_notification_result');finished.push(args);return {data:finishOk};}};
+ class FakeResend{constructor(key){assert.equal(key,'fixture-not-a-real-key');this.emails={send:async(message,options)=>{sent.push({message,options});if(mode==='throw')throw Error('PRIVATE_TRANSPORT_ERROR');if(mode==='refuse')return {error:{name:'rate_limit_exceeded'}};if(mode==='missing')return {data:{}};return {data:{id:'TEST-EMAIL-'+sent.length}};}};}}
+ const {processClaimedNotification}=loadTs('lib/notifications/processOutbox.ts',{
+  resend:{Resend:FakeResend},
+  '@/lib/supabase/service':{createServiceClient:()=>db},
+  '@/lib/whatsapp/sendWhatsAppMessage':{sendWhatsAppMessage:async()=>{throw Error('unexpected client notification');},sendPartnerWhatsAppMessage:async()=>{throw Error('unexpected partner notification');}}
+ });
+ const completed={id:'test-completion',lease_token:'lease-a',template:'if_auto_completed',payload:{requestCode:'TEST<script>',product:'GULF <ECO>',duration:'2',amount:'1200',cost:'828',margin:'372'}};
+ const alert={id:'test-alert',lease_token:'lease-b',template:'if_auto_alert',payload:{requestCode:'TEST',code:'uncertain_purchase',phoneNumber:'DO_NOT_SEND'}};
+ assert.equal((await processClaimedNotification(completed)).sent,1);
+ assert.equal((await processClaimedNotification(alert)).sent,1);
+ assert.equal(sent[0].message.to,'admin@example.invalid');assert.equal(sent[0].options.idempotencyKey,completed.id);
+ assert.match(sent[0].message.html,/GULF &lt;ECO&gt;/);assert.doesNotMatch(sent[0].message.html,/<script>/);
+ assert.match(sent[1].message.html,/ne pas relancer/);assert(!sent[1].message.html.includes('DO_NOT_SEND'));
+ assert.deepEqual(finished.map(x=>x.p_provider_id),['TEST-EMAIL-1','TEST-EMAIL-2']);
+ for(const fault of ['missing','throw','refuse']){
+  mode=fault;
+  const result=await processClaimedNotification(alert);assert.equal(result.failed,1);assert.equal(finished.at(-1).p_provider_id,null);assert(!result.error.includes('PRIVATE_TRANSPORT_ERROR'));
+ }
+ mode='success';finishOk=false;
+ const count=sent.length;await assert.rejects(()=>processClaimedNotification(completed),/Vérifier avant relance/);assert.equal(sent.length,count+1);
+});

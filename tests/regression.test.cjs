@@ -159,6 +159,10 @@ test('Skyline confirmation and two-year reconciliation fail closed',async()=>{
  const b={...a,policyNumber:'TEST-2',start:'22-10-2028'};
  assert.deepEqual(m.matchPolicies([b,a],[a,b]).map(x=>[x.policyNumber,x.year]),[['TEST-1',1],['TEST-2',2]]);
  assert.throws(()=>m.matchPolicies([a],[a,b]));assert.throws(()=>m.matchPolicies([a,a,b],[a,b]));
+ const shared={...b,policyNumber:a.policyNumber};
+ assert.deepEqual(m.matchPolicies([shared,a],[a,shared]).map(x=>[x.start,x.year]),[[a.start,1],[shared.start,2]]);
+ assert.throws(()=>m.matchPolicies([a,{...a,fullName:'OTHER NAME'},shared],[a,shared]));
+ assert.throws(()=>m.matchPolicies([a,shared],[a,a]));
 });
 
 require("./if-auto-adapter.test.cjs");

@@ -217,7 +217,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[zz.id]);
  const zzr=await reserve(zz.id);assert(zzr);
  await prep(zz,zzr.leaseToken,828,1500,1000); // Kimlik expiry is the coverage start; the generic start column is NULL.
- const annual=yr=>({policyYear:yr,pendingPath:'pending/if-auto/'+zz.id+'/'+yr+'.pdf',finalPath:zz.id+'/insurance_policy/year_'+yr+'/'+yr+'.pdf',originalFileName:yr+'.pdf',mimeType:'application/pdf',fileSize:100});
+ const annual=yr=>({policyYear:yr,pendingPath:'pending/if-auto/'+zz.id+'/'+yr+'.pdf',finalPath:zz.id+'/insurance_policy/year_'+yr+'/'+yr+'.pdf',originalFileName:'shared-policy-reference.pdf',mimeType:'application/pdf',fileSize:100});
  const annualDocs=[annual(1),annual(2)];
  const finalizeTwo=(docs=annualDocs,token=zzr.leaseToken,end='2029-01-01')=>db.query("select complete_if_auto_job($1,$2,$3,'2027-01-01',$4,$5) as result",[zz.id,token,technical,end,JSON.stringify(docs)]);
  await assert.rejects(()=>finalizeTwo(),e=>e.code==='40001');
@@ -239,6 +239,11 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await setAuto(admin,false,11);
  const completeTwo=(await finalizeTwo()).rows[0].result;
  assert.deepEqual(completeTwo.existingYears,[1,2]);assert.equal(completeTwo.status,'policy_available');
+ const annualRows=(await db.query("select policy_year,storage_path from insurance_policies where request_id=$1 order by policy_year",[zz.id])).rows;
+ assert.equal(annualRows.length,2);assert.equal(annualRows[0].storage_path,annualDocs[0].finalPath);assert.equal(annualRows[1].storage_path,annualDocs[1].finalPath);
+ const names=(await db.query("select original_file_name from uploaded_documents where request_id=$1 and document_type in ('insurance_policy_year_1','insurance_policy_year_2')",[zz.id])).rows;
+ assert.equal(names.length,2);assert(names.every(x=>x.original_file_name==='shared-policy-reference.pdf'));
+ for(const template of ['policy_available','if_auto_completed'])assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template=$2",[zz.id,template])).rows[0].n,1);
  assert.deepEqual((await finalizeTwo()).rows[0].result,completeTwo);
  await assert.rejects(()=>finalizeTwo(annualDocs,crypto.randomUUID()),e=>e.code==='40001');
  await assert.rejects(()=>finalizeTwo([...annualDocs].reverse()),e=>e.code==='40001');

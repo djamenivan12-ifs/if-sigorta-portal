@@ -59,12 +59,13 @@ export function validateConfirmation(message, expected) {
   return true;
 }
 export function matchPolicies(rows, expected) {
-  if (!Array.isArray(expected) || ![1,2].includes(expected.length)) throw Error("Invalid expected policy count");
-  const ids = new Set(expected.map(x=>x.policyNumber));
-  if (ids.size!==expected.length || expected.some(x=>!x.policyNumber||!x.start||!x.fullName)) throw Error("Incomplete policy identity");
+  if (!Array.isArray(rows) || !Array.isArray(expected) || ![1,2].includes(expected.length)) throw Error("Invalid expected policy count");
+  if (expected.some(x=>!x?.policyNumber||!x.start||!x.fullName)) throw Error("Incomplete policy identity");
+  const periods = new Set(expected.map(x=>JSON.stringify([x.policyNumber,x.start])));
+  if (periods.size!==expected.length || new Set(expected.map(x=>x.start)).size!==expected.length || new Set(expected.map(x=>normalized(x.fullName))).size!==1) throw Error("Incomplete policy identity");
   return expected.map((e,i)=>{
-    const matches=rows.filter(r=>r.policyNumber===e.policyNumber&&r.start===e.start&&normalized(r.fullName)===normalized(e.fullName)&&normalized(r.status)==="onaylandi");
-    if(matches.length!==1) throw Error("Missing or ambiguous policy");
+    const matches=rows.filter(r=>r.policyNumber===e.policyNumber&&r.start===e.start);
+    if(matches.length!==1 || normalized(matches[0].fullName)!==normalized(e.fullName) || normalized(matches[0].status)!=="onaylandi") throw Error("Missing or ambiguous policy");
     return {...matches[0],year:i+1};
   });
 }

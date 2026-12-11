@@ -32,7 +32,9 @@ async function locate(page,field){
    valid:e.type==="text"&&/^(?:dd|gg)[./-](?:mm|aa)[./-]yyyy$/i.test((e.getAttribute("placeholder")??"").trim()),
    type:e.getAttribute("type"),disabled:e.matches(":disabled,[aria-disabled=true]")
   }));
-  if(!shape.valid)throw Error("Unverified coverage start");
+  if(!shape.valid){
+   if(field!=="endDate"||!await candidate.evaluate(e=>e.type==="text"&&(e.readOnly||e.disabled)&&/^(?:\d{2}[./-]\d{2}[./-]\d{4}|\d{4}-\d{2}-\d{2})$/.test(e.value.trim())))throw Error("Unverified coverage date");
+  }
   check(page);
   return {control:candidate,meta:{tag:"input",type:shape.type,disabled:shape.disabled}};
  }
@@ -119,6 +121,13 @@ export async function writeKnownField(page,field,value){
  check(page);
  if(field==="durationYears"?await read(page,field)!==value:text(await read(page,field))!==text(value))throw Error("Write verification failed: "+field);
 }
+export function coverageAnniversary(start,years){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||![1,2].includes(years))return null;
+ const [y,m,d]=start.split("-").map(Number);
+ const original=new Date(Date.UTC(y,m-1,d)),end=new Date(Date.UTC(y+years,m-1,d));
+ if(original.toISOString().slice(0,10)!==start||end.getUTCMonth()!==m-1||end.getUTCDate()!==d)return null;
+ return end.toISOString().slice(0,10);
+}
 export async function supervisedPrepare(page,client,ask,progress=()=>{},widgetReport=()=>{}){
  const chosen=preferredIdentity(client),start=resolveCoverageStart(client);
  if(![1,2].includes(client.durationYears)||[...identity,...address].some(k=>typeof client[k]!=="string"||!client[k].trim()))throw Error("Incomplete test dossier");
@@ -191,10 +200,12 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{},widgetRe
  try{endActual=await read(page,"endDate");}catch{}
  // End convention has not been verified live; report detection only, never certify it.
  const endDateDetected=Boolean(endActual);
+ const anniversary=coverageAnniversary(start,client.durationYears);
+ const endDateVerified=Boolean(anniversary&&endActual===anniversary);
 
  await verifyDocument();
  for(const k of [...identity,...address])if(text(await read(page,k))!==text(client[k]))throw Error("Final profile mismatch: "+k);
  if(await read(page,"durationYears")!==client.durationYears)throw Error("Final duration mismatch");
  // Start date remains a manual gate until the actual live widget is identified.
- return {mode:plan.mode,automatic,manual,startDateVerified:startVerified,endDateDetected,quotePerformed:false,purchasePerformed:false};
+ return {mode:plan.mode,automatic,manual,startDateVerified:startVerified,endDateDetected,endDateVerified,quotePerformed:false,purchasePerformed:false};
 }

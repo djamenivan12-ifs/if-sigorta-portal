@@ -1,0 +1,32 @@
+name: IF AUTO isolated browser smoke
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - 'workers/skyline/**'
+      - '.github/workflows/if-auto-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: workers/skyline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve pinned test dependency
+        run: |
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts --no-audit --no-fund; fi
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Record test lockfile for review
+        run: cat package-lock.json
+      - name: Install Chromium for isolated tests
+        run: npx --no-install playwright-core install --with-deps chromium
+      - name: Run isolated browser test
+        run: npm run test:browser

@@ -1,0 +1,45 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import { loginForAuthorizedTest,previewQuote,recoverExistingPolicies } from "./adapter.mjs";
+
+const origin="https://skylinegroupsigorta.com";
+const fields=["passport","birthDate","firstName","lastName","gender","nationality","startDate","duration","province","district","address"];
+const selectors={
+ username:"#username",password:"#password",authenticatedMarker:"#logged-in",
+ fields:Object.fromEntries(fields.map(k=>[k,{selector:"#"+k,kind:"fill"}])),
+ quoteTable:"#quotes",quoteRows:"#quotes tbody tr",quoteCells:{product:".product",productIdAttribute:"data-id",productNameAttribute:"data-name",tahsilat:".amount",available:".available"},
+ historyTable:"#history",historyRows:"#history tbody tr",historyCells:{policyNumber:".number",fullName:".name",start:".start",status:".status"},downloadButton:"a"
+};
+const login='<input id="username"><input id="password" type="password"><button onclick="location.href=\'/app/test-home\'">Giriş Yap</button>';
+const quote='<form>'+fields.map(k=>'<input id="'+k+'">').join("")+'</form><button onclick="document.querySelector(\'#quotes\').hidden=false">Fiyatları gör</button><table id="quotes" hidden><tbody><tr><td class="product" data-id="1" data-name="GIG ECO">GIG ECO</td><td class="amount">828,00 ₺</td><td class="available">Available</td></tr><tr><td class="product" data-id="2" data-name="Demir ECO">Demir ECO</td><td class="amount">996 ₺</td><td class="available">Available</td></tr></tbody></table>';
+const annual=[{policyNumber:"TEST-1",fullName:"TEST EXEMPLE",start:"2027-01-01",status:"Onaylandı"},{policyNumber:"TEST-2",fullName:"TEST EXEMPLE",start:"2028-01-01",status:"Onaylandı"}];
+const history='<table id="history"><tbody>'+[...annual].reverse().map((p)=>'<tr><td class="number">'+p.policyNumber+'</td><td class="name">'+p.fullName+'</td><td class="start">'+p.start+'</td><td class="status">'+p.status+'</td><td><a download href="/test-pdf/'+p.policyNumber+'">Download</a></td></tr>').join("")+'</tbody></table>';
+const fixture={"/login":login,"/app/test-home":'<div id="logged-in">Test session</div>',"/app/ysSatinAlma":quote,"/app/policeIslemleri":history};
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({acceptDownloads:true,serviceWorkers:"block"});
+ const unexpected=[];
+ // ALL network requests are intercepted. No real Skyline traffic, credentials, or purchasing.
+ await context.route("**/*",async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin===origin&&route.request().method()==="GET"&&Object.hasOwn(fixture,url.pathname)){
+   return route.fulfill({status:200,contentType:"text/html; charset=utf-8",body:"<!doctype html><meta charset=utf-8>"+fixture[url.pathname]});
+  }
+  if(url.origin===origin&&route.request().method()==="GET"&&/^\/test-pdf\/TEST-[12]$/.test(url.pathname)){
+   return route.fulfill({status:200,headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=test.pdf"},body:"%PDF-1.7\nsynthetic header only"});
+  }
+  if(url.origin===origin&&url.pathname==="/favicon.ico")return route.fulfill({status:204});
+  unexpected.push("blocked");return route.abort();
+ });
+ const page=await context.newPage();
+ await loginForAuthorizedTest(page,selectors,{username:"TEST",password:"TEST"});
+ const result=await previewQuote(page,selectors,{passport:"SYNTHETIC",birthDate:"2000-01-01",firstName:"TEST",lastName:"EXEMPLE",gender:"Male",nationality:"CM",startDate:"2027-01-01",durationYears:2,province:"TEST",district:"TEST",address:"TEST"},{nationalityOptions:{cm:"Kamerun"},approvedProducts:["GIG ECO","Demir ECO"],maxCents:100000,balanceCents:150000});
+ assert.equal(result.purchasePerformed,false);assert.equal(result.offer.cents,82800);
+ assert.equal(await page.locator("#duration").inputValue(),"2 yıl");
+ assert.equal(await page.evaluate(()=>confirm("Synthetic purchase dialog")),false);
+ const files=await recoverExistingPolicies(page,selectors,annual);
+ assert.deepEqual(files.map(f=>[f.year,f.policyNumber]),[[1,"TEST-1"],[2,"TEST-2"]]);
+ assert.equal(unexpected.length,0);
+ await context.close();
+ console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
+}finally{await browser.close();}

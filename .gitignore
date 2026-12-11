@@ -48,3 +48,9 @@ next-env.d.ts
 
 # Generated from the pinned pdfjs-dist package before development and production builds.
 /public/vendor/pdfjs/
+
+# Independent browser test runtime and private local configuration
+/workers/skyline/node_modules/
+/workers/skyline/*.local.json
+/workers/skyline/playwright-report/
+/workers/skyline/test-results/

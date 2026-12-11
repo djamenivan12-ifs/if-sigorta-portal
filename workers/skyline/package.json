@@ -1,0 +1,16 @@
+{
+  "name": "if-auto-skyline-preview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test:browser": "node smoke-browser.mjs",
+    "inspect:skyline": "node inspect-skyline.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

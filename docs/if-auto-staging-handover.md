@@ -21,3 +21,6 @@
 Unknown provider outcome: freeze and reconcile, never retry purchase. Missing or mismatched PDF: retain reservation, alert, do not finalize. Missing evidence or unverified staging: no live mode.
 
 The preflight is a read-only aid, not an implementation of the production worker or an executed staging check. No project provisioned or credentials requested.
+
+## Framework upgrade result
+The candidate run 48844619138 passed all application checks, Next build and compiled bridge lock with Next 16.5.1 and matching eslint-config-next. Audit reduced application runtime from 13 to 8 findings: 6 moderate, 2 high, 0 critical; all dependency findings from 23 to 8; worker remained 0. Remaining findings are in the ExcelJS dependency tree (including unzipper), not resolved by the safe non-forced update. The verified candidate dependency changes are now adopted on feature/if-auto; rerun CI before considering staging. No deployment. Do not force a downgrade to ExcelJS 1.7.0 merely to satisfy audit. Replace or safely update the workbook dependency after testing existing import/export contracts.

@@ -15,13 +15,17 @@ function checkOrigin(page) {
 }
 async function fillField(page, config, value) {
   if (!config?.selector || !["fill","select","autocomplete"].includes(config.kind)) throw Error("Unverified field locator");
+  checkOrigin(page);
   const input = await unique(page.locator(config.selector));
+  checkOrigin(page);
   if (config.kind==="select") await input.selectOption({label:value});
   else {
     await input.fill(value);
     if (config.kind==="autocomplete") {
       if (!config.optionSelector) throw Error("Unverified autocomplete locator");
-      await unique(page.locator(config.optionSelector).getByText(value,{exact:true})).then(option=>option.click());
+      const option=await unique(page.locator(config.optionSelector).getByText(value,{exact:true}));
+      checkOrigin(page);
+      await option.click();
     }
   }
 }
@@ -36,7 +40,9 @@ export async function loginForAuthorizedTest(page, selectors, credentials) {
   checkOrigin(page);
   await fillField(page,{selector:selectors.username,kind:"fill"},credentials.username);
   await fillField(page,{selector:selectors.password,kind:"fill"},credentials.password);
-  await (await unique(page.getByRole("button",{name:"Giriş Yap",exact:true}))).click();
+  const loginButton=await unique(page.getByRole("button",{name:"Giriş Yap",exact:true}));
+  checkOrigin(page);
+  await loginButton.click();
   await unique(page.locator(selectors.authenticatedMarker));
   checkOrigin(page);
 }
@@ -50,9 +56,16 @@ export async function previewQuote(page, selectors, client, rules) {
   const data={...client,nationality:mapped.selection,duration:client.durationYears+" yıl",passport:client.passport||"",kimlik:client.kimlik||""};
   await page.goto(ORIGIN+"/app/ysSatinAlma");
   checkOrigin(page);
-  for(const field of fields) await fillField(page,selectors.fields[field],data[field]);
-  await (await unique(page.getByRole("button",{name:"Fiyatları gör",exact:true}))).click();
+  for(const field of fields) {
+    // Only one identity input is active; do not touch an inactive/hidden alternative.
+    if ((field==="passport"||field==="kimlik")&&!data[field]) continue;
+    await fillField(page,selectors.fields[field],data[field]);
+  }
+  const quoteButton=await unique(page.getByRole("button",{name:"Fiyatları gör",exact:true}));
+  checkOrigin(page);
+  await quoteButton.click();
   await unique(page.locator(selectors.quoteTable));
+  checkOrigin(page);
   const rows = await page.locator(selectors.quoteRows).evaluateAll((elements,s)=>elements.map(el=>{
     const cell=k=>el.querySelector(s[k]);
     return {id:cell("product")?.getAttribute(s.productIdAttribute)||"",
@@ -66,6 +79,7 @@ export async function recoverExistingPolicies(page, selectors, expected) {
   await page.goto(ORIGIN+"/app/policeIslemleri");
   checkOrigin(page);
   await unique(page.locator(selectors.historyTable));
+  checkOrigin(page);
   const rows=await page.locator(selectors.historyRows).evaluateAll((elements,s)=>elements.map((el,index)=>{
     const cell=k=>el.querySelector(s[k])?.innerText?.trim()||"";
     return {index,policyNumber:cell("policyNumber"),fullName:cell("fullName"),start:cell("start"),status:cell("status")};
@@ -79,6 +93,7 @@ export async function recoverExistingPolicies(page, selectors, expected) {
       if ((await row.locator(selectors.historyCells[key]).innerText()).trim()!==item[key]) throw Error("History changed");
     }
     const button=await unique(row.locator(selectors.downloadButton));
+    checkOrigin(page);
     const [download]=await Promise.all([page.waitForEvent("download",{timeout:15000}),button.click()]);
     const path=await download.path();
     if(!path) throw Error("Download failed");

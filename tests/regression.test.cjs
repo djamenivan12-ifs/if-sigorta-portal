@@ -160,3 +160,5 @@ test('Skyline confirmation and two-year reconciliation fail closed',async()=>{
  assert.deepEqual(m.matchPolicies([b,a],[a,b]).map(x=>[x.policyNumber,x.year]),[['TEST-1',1],['TEST-2',2]]);
  assert.throws(()=>m.matchPolicies([a],[a,b]));assert.throws(()=>m.matchPolicies([a,a,b],[a,b]));
 });
+
+require("./if-auto-adapter.test.cjs");

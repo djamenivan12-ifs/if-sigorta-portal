@@ -206,4 +206,47 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal((await db.query("select posted_at is not null as posted from if_auto_purchase_intents where request_id=$1",[z.id])).rows[0].posted,true);
  await ready(false);
 
+
+ // End-to-end two-year DB workflow, rollback on second PDF and recovery while OFF.
+ await db.query("insert into insurance_cost_rates(insurance_company_id,min_age,max_age,duration_years,real_cost,effective_from,is_active) values($1,0,100,2,828,current_date-1,true)",[insurer]);
+ await db.query("insert into insurance_company_deposits values($1,3000,current_date-1)",[insurer]);
+ await ready(true);await setAuto(admin,true,10);
+ const zz=await seed('waiting_payment',2);
+ await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01',calculated_price=1200 where id=$1",[zz.id]);
+ await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',1200,'confirmed',now())",[zz.id]);
+ await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[zz.id]);
+ const zzr=await reserve(zz.id);assert(zzr);
+ await prep(zz,zzr.leaseToken,828,1500,1000);
+ const annual=yr=>({policyYear:yr,pendingPath:'pending/if-auto/'+zz.id+'/'+yr+'.pdf',finalPath:zz.id+'/insurance_policy/year_'+yr+'/'+yr+'.pdf',originalFileName:yr+'.pdf',mimeType:'application/pdf',fileSize:100});
+ const annualDocs=[annual(1),annual(2)];
+ const finalizeTwo=(docs=annualDocs,token=zzr.leaseToken,end='2029-01-01')=>db.query("select complete_if_auto_job($1,$2,$3,'2027-01-01',$4,$5) as result",[zz.id,token,technical,end,JSON.stringify(docs)]);
+ await assert.rejects(()=>finalizeTwo(),e=>e.code==='40001');
+ assert.equal((await db.query("select verify_if_auto_purchase($1,$2,828,'TEST-DEBIT-3') as ok",[zz.id,zzr.leaseToken])).rows[0].ok,true);
+ await assert.rejects(()=>finalizeTwo([annualDocs[0]]),e=>e.code==='22023');
+ await assert.rejects(()=>finalizeTwo([annualDocs[0],annualDocs[0]]),e=>e.code==='22023');
+ await assert.rejects(()=>finalizeTwo(annualDocs,crypto.randomUUID()),e=>e.code==='40001');
+ await assert.rejects(()=>finalizeTwo(annualDocs,zzr.leaseToken,'2028-01-01'),e=>e.code==='22023');
+ for(const doc of annualDocs)await db.query("select prepare_document_copy($1,$2,$3)",[doc.pendingPath,doc.finalPath,zz.id]);
+ await db.exec("create function fail_second_auto_pdf() returns trigger language plpgsql as $$begin if new.policy_year=2 then raise exception 'simulated second PDF failure';end if;return new;end$$;create trigger fail_second_auto_pdf before insert on insurance_policies for each row execute function fail_second_auto_pdf();");
+ await assert.rejects(()=>finalizeTwo());
+ await db.exec("drop trigger fail_second_auto_pdf on insurance_policies;drop function fail_second_auto_pdf();");
+ const rollbackAuto=(await db.query("select status,actual_insurance_cost,assigned_agent_id from insurance_requests where id=$1",[zz.id])).rows[0];
+ assert.equal(rollbackAuto.status,'payment_confirmed');assert.equal(rollbackAuto.actual_insurance_cost,null);assert.equal(rollbackAuto.assigned_agent_id,null);
+ assert.equal((await db.query("select state from if_auto_jobs where request_id=$1",[zz.id])).rows[0].state,'reserved');
+ assert.equal((await db.query("select count(*)::int n from insurance_policies where request_id=$1",[zz.id])).rows[0].n,0);
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1",[zz.id])).rows[0].n,0);
+ assert.equal((await db.query("select posted_at from if_auto_purchase_intents where request_id=$1",[zz.id])).rows[0].posted_at,null);
+ await setAuto(admin,false,11);
+ const completeTwo=(await finalizeTwo()).rows[0].result;
+ assert.deepEqual(completeTwo.existingYears,[1,2]);assert.equal(completeTwo.status,'policy_available');
+ assert.deepEqual((await finalizeTwo()).rows[0].result,completeTwo);
+ await assert.rejects(()=>finalizeTwo(annualDocs,crypto.randomUUID()),e=>e.code==='40001');
+ await assert.rejects(()=>finalizeTwo([...annualDocs].reverse()),e=>e.code==='40001');
+ assert.equal((await db.query("select actual_insurance_cost::int cost from insurance_requests where id=$1",[zz.id])).rows[0].cost,828);
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template in ('policy_available','if_auto_completed')",[zz.id])).rows[0].n,2);
+ assert.equal((await db.query("select count(*)::int n from insurance_renewals where request_id=$1",[zz.id])).rows[0].n,1);
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>finalizeTwo(),e=>e.code==='42501');await db.exec('reset role');}
+ await ready(false);
+ console.log('IF AUTO two-year rollback, recovery while disabled, idempotency and unique notifications verified.');
+
 }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

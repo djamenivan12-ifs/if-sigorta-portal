@@ -87,6 +87,16 @@ try{
  assert(observed.events.some(e=>e.event==="pointerdown"));
  assert(!JSON.stringify(observed).includes("SECRET"));
  assert(!JSON.stringify(observed).includes("2000"));
+ // Observed DMY and local button-list structure.
+ await page.setContent('<div><label>Doğum Tarihi<input class="form-control" placeholder="dd.MM.yyyy"></label></div><div><div><input class="form-control" placeholder="dd.MM.yyyy"></div><div><span>Poliçe Süresi</span><select><option>1 Yıl</option></select></div></div>');
+ await writeKnownField(page,"birthDate","2000-01-01");
+ await writeKnownField(page,"startDate","2027-01-01");
+ assert.equal(await page.locator("input").nth(0).inputValue(),"01.01.2000");
+ assert.equal(await page.locator("input").nth(1).inputValue(),"01.01.2027");
+ await page.setContent('<div><span>Uyruğu</span><div><input class="form-control" type="text"><div><button class="list-group-item">Kamerun</button></div></div></div><div><button class="list-group-item">Kamerun</button></div>');
+ await page.locator("button").first().evaluate(e=>e.addEventListener("click",()=>{e.parentElement.parentElement.querySelector("input").value=e.textContent;e.parentElement.hidden=true;}));
+ await writeKnownField(page,"nationality","Kamerun");
+ assert.equal(await page.locator("input").inputValue(),"Kamerun");
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

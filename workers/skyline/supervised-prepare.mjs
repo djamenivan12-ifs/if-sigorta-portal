@@ -20,6 +20,21 @@ async function locate(page,field){
  check(page);
  const all=page.locator("input,select,textarea,[role=combobox]");
  const rows=(await all.evaluateAll(describeControls)).filter(m=>m.visible&&[...m.labels,...m.nearbyLabels,m.placeholder].some(l=>labels[field]?.includes(l)));
+ if(rows.length===0&&field==="startDate"){
+  // Observed start is immediately before the labelled duration block.
+  const duration=await locate(page,"durationYears");
+  if(duration.meta.tag!=="select")throw Error("Unverified duration anchor");
+  const previous=duration.control.locator("xpath=..").locator("xpath=preceding-sibling::*[1]");
+  const candidate=previous.locator("input.form-control:visible");
+  if(await candidate.count()!==1)throw Error("Unverified coverage start");
+  const shape=await candidate.evaluate(e=>({
+   valid:e.type==="text"&&/^(?:dd|gg)[./-](?:mm|aa)[./-]yyyy$/i.test((e.getAttribute("placeholder")??"").trim()),
+   type:e.getAttribute("type"),disabled:e.matches(":disabled,[aria-disabled=true]")
+  }));
+  if(!shape.valid)throw Error("Unverified coverage start");
+  check(page);
+  return {control:candidate,meta:{tag:"input",type:shape.type,disabled:shape.disabled}};
+ }
  if(rows.length!==1)throw Error("Missing or ambiguous control: "+field);
  check(page);
  return {control:all.nth(rows[0].index),meta:rows[0]};
@@ -29,7 +44,7 @@ async function read(page,field){
  let value=meta.tag==="select"?await control.evaluate(e=>e.selectedOptions[0]?.textContent?.trim()??""):await control.inputValue();
  check(page);
  if(["birthDate","startDate","endDate"].includes(field)){
-  const m=/^(\d{2})[./](\d{2})[./](\d{4})$/.exec(value);
+  const m=/^(\d{2})[./-](\d{2})[./-](\d{4})$/.exec(value);
   if(m)value=m[3]+"-"+m[2]+"-"+m[1];
  }
  if(field==="durationYears")return text(value)==="1 YIL"?1:text(value)==="2 YIL"?2:null;
@@ -48,27 +63,45 @@ export async function writeKnownField(page,field,value){
   check(page);
   await control.selectOption({index:matching[0].index},{timeout:5000});
  }else if(["birthDate","startDate"].includes(field)){
-  // Only the browser's native date widget has a verified ISO fill contract.
-  if(meta.tag!=="input"||meta.type!=="date")throw Error("Unverified date widget");
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error("Invalid ISO date");
-  await control.fill(value,{timeout:5000});
+  if(meta.tag!=="input"||!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error("Unverified date widget");
+  if(meta.type==="date"){
+   await control.fill(value,{timeout:5000});
+  }else{
+   const shape=await control.evaluate(e=>({text:e.type==="text",formControl:e.classList.contains("form-control"),placeholder:(e.getAttribute("placeholder")??"").trim()}));
+   const mask=/^(?:dd|gg)([./-])(?:mm|aa)\1yyyy$/i.exec(shape.placeholder);
+   if(!shape.text||!shape.formControl||!mask)throw Error("Unverified date text format");
+   const [year,month,day]=value.split("-");
+   await control.fill([day,month,year].join(mask[1]),{timeout:5000});
+  }
   await control.blur({timeout:5000});
  }else if(["nationality","province","district"].includes(field)){
-  // Never guess a dropdown item or type free text as if it were a selected option.
   if(meta.tag!=="input")throw Error("Unverified autocomplete");
   const targetId=await control.getAttribute("aria-controls")??await control.getAttribute("aria-owns");
-  if(!targetId||!/^[A-Za-z0-9_:\[\].-]{1,120}$/.test(targetId))throw Error("Unverified autocomplete list");
-  const list=page.getByRole("listbox").and(page.locator("[id]").filter({visible:true}));
-  const bound=page.locator("[id="+JSON.stringify(targetId)+"]").and(list);
-  check(page);
-  await control.fill(value,{timeout:5000});
-  await bound.waitFor({state:"visible",timeout:5000});
-  if(await bound.count()!==1)throw Error("Ambiguous autocomplete list");
-  const option=bound.getByRole("option",{name:value,exact:true});
-  await option.waitFor({state:"visible",timeout:5000});
-  if(await option.count()!==1||!await option.isEnabled())throw Error("Missing or ambiguous autocomplete option");
-  check(page);
-  await option.click({timeout:5000});
+  if(targetId&&/^[A-Za-z0-9_:\[\].-]{1,120}$/.test(targetId)){
+   const bound=page.locator("[id="+JSON.stringify(targetId)+"]").and(page.getByRole("listbox"));
+   await control.fill(value,{timeout:5000});
+   await bound.waitFor({state:"visible",timeout:5000});
+   if(await bound.count()!==1)throw Error("Ambiguous autocomplete list");
+   const option=bound.getByRole("option",{name:value,exact:true});
+   await option.waitFor({state:"visible",timeout:5000});
+   if(await option.count()!==1||!await option.isEnabled())throw Error("Missing or ambiguous autocomplete option");
+   check(page);
+   await option.click({timeout:5000});
+  }else{
+   // Observed input and sibling div containing button.list-group-item.
+   const shape=await control.evaluate(e=>e.type==="text"&&e.classList.contains("form-control")&&e.parentElement?.localName==="div"&&e.parentElement.querySelectorAll(":scope > input").length===1);
+   if(!shape)throw Error("Unverified autocomplete list");
+   const parent=control.locator("xpath=..");
+   const options=parent.locator(":scope > div > button.list-group-item:visible");
+   await control.click({timeout:5000});
+   await control.fill(value,{timeout:5000});
+   const option=options.and(parent.getByRole("button",{name:value,exact:true}));
+   await option.waitFor({state:"visible",timeout:5000});
+   if(await option.count()!==1||!await option.isEnabled())throw Error("Missing or ambiguous autocomplete option");
+   check(page);
+   await option.click({timeout:5000});
+   await options.first().waitFor({state:"hidden",timeout:5000});
+  }
  }else if(["firstName","lastName","address"].includes(field)){
   if(!["input","textarea"].includes(meta.tag))throw Error("Unexpected text control");
   await control.fill(value,{timeout:5000});

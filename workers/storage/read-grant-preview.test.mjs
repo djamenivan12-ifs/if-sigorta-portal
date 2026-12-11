@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {webcrypto} from "node:crypto";
+import {issueReadGrant,verifyReadGrant,readAuthorizedFixture} from "./read-grant-preview.mjs";
+const key="if-storage-auth-smoke/"+"a".repeat(32)+".bin",other="if-storage-auth-smoke/"+"b".repeat(32)+".bin";
+const secret=new Uint8Array(32).fill(7),now=1000,cryptoProvider=webcrypto;
+const config={secret,now,cryptoProvider};
+test("valid grant only authorizes one exact object and method",async()=>{const grant=await issueReadGrant({...config,authorizedObjectKey:key});const args={...config,grant,requestedKey:key};assert.equal(await verifyReadGrant(args),true);assert.equal(await verifyReadGrant({...args,requestedKey:other}),false);assert.equal(await verifyReadGrant({...args,method:"DELETE"}),false);assert.equal(await verifyReadGrant({...args,method:"POST"}),false)});
+test("expired, future, tampered and wrong secret rejected",async()=>{const grant=await issueReadGrant({...config,authorizedObjectKey:key});const args={...config,grant,requestedKey:key};for(const change of [{now:1060},{now:999},{grant:grant.slice(0,-1)+(grant.endsWith("0")?"1":"0")},{secret:new Uint8Array(32).fill(8)},{grant:""},{grant:"a".repeat(1501)}])assert.equal(await verifyReadGrant({...args,...change}),false)});
+test("production path and excessive TTL cannot be issued",async()=>{await assert.rejects(issueReadGrant({...config,authorizedObjectKey:"customer/file.pdf"}));await assert.rejects(issueReadGrant({...config,authorizedObjectKey:key,ttl:61}))});
+test("authorization precedes bucket read",async()=>{let reads=0;const bytes=new Uint8Array([1,2,3]);const bucket={get:async()=>{reads++;return {size:3,arrayBuffer:async()=>bytes.buffer}}};const grant=await issueReadGrant({...config,authorizedObjectKey:key});for(const change of [{requestedKey:other},{method:"DELETE"},{now:1060},{grant:""}])assert.equal((await readAuthorizedFixture({...config,bucket,grant,requestedKey:key,method:"GET",...change})).status,404);assert.equal(reads,0);const r=await readAuthorizedFixture({...config,bucket,grant,requestedKey:key,method:"GET"});assert.equal(r.status,200);assert.deepEqual(r.bytes,bytes);assert.equal(reads,1)});

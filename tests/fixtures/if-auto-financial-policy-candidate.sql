@@ -4,7 +4,7 @@ BEGIN;
 CREATE TABLE public.if_auto_financial_policy (
   agent_code text PRIMARY KEY CHECK(agent_code='if_auto'),
   max_cost numeric(12,2) NOT NULL CHECK(max_cost>0),
-  approved_products text[] NOT NULL CHECK(cardinality(approved_products)>0)
+  approved_products text[] NOT NULL CHECK(cardinality(approved_products)>0 AND array_position(approved_products,NULL) IS NULL)
 );
 ALTER TABLE public.if_auto_financial_policy ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.if_auto_financial_policy FROM PUBLIC,anon,authenticated,service_role;
@@ -16,7 +16,7 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
 DECLARE cfg public.if_auto_financial_policy%ROWTYPE;
 BEGIN
  SELECT * INTO cfg FROM public.if_auto_financial_policy WHERE agent_code='if_auto';
- IF NOT FOUND OR NEW.purchase_cap>cfg.max_cost OR NEW.quoted_cost>cfg.max_cost OR NOT (NEW.product=ANY(cfg.approved_products)) THEN
+ IF NOT FOUND OR NEW.purchase_cap>cfg.max_cost OR NEW.quoted_cost>cfg.max_cost OR (NEW.product=ANY(cfg.approved_products)) IS DISTINCT FROM TRUE THEN
   RAISE EXCEPTION 'IF AUTO financial policy denied' USING ERRCODE='42501';
  END IF;
  RETURN NEW;

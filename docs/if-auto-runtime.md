@@ -1,12 +1,11 @@
 # IF AUTO — independent browser environment
 
-The browser runtime is separate from Vercel and Supabase. Playwright Core is pinned to 1.65.2; the isolated GitHub workflow resolves its lockfile if not present and runs Chromium against intercepted synthetic HTML, with no provider traffic. The generated lockfile must be reviewed and committed before live deployment. No cloud server or paid service is created.
+The browser runtime is separate from Vercel and Supabase. Playwright Core is pinned to 1.65.2; the isolated GitHub workflow uses the committed lockfile and runs Chromium against intercepted synthetic HTML, with no provider traffic. The lockfile was obtained from the successful dependency installation in GitHub Actions. No cloud server or paid service is created.
 
 ## Local authorized inspection (Windows PowerShell, Node.js 22 or newer)
 From the repository on feature/if-auto:
 ```powershell
 cd workers/skyline
-npm install --package-lock-only --ignore-scripts
 npm ci --ignore-scripts
 npx playwright-core install chromium
 npm run test:browser

@@ -20,12 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Resolve pinned test dependency
-        run: |
-          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts --no-audit --no-fund; fi
-          npm ci --ignore-scripts --no-audit --no-fund
-      - name: Record test lockfile for review
-        run: cat package-lock.json
+      - name: Install locked test dependency
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install Chromium for isolated tests
         run: npx --no-install playwright-core install --with-deps chromium
       - name: Run isolated browser test

@@ -13,7 +13,7 @@ const selectors={
 const login='<input id="username"><input id="password" type="password"><button onclick="location.href=\'/app/test-home\'">Giriş Yap</button>';
 const quote='<form>'+fields.map(k=>'<input id="'+k+'">').join("")+'</form><button onclick="document.querySelector(\'#quotes\').hidden=false">Fiyatları gör</button><table id="quotes" hidden><tbody><tr><td class="product" data-id="1" data-name="GIG ECO">GIG ECO</td><td class="amount">828,00 ₺</td><td class="available">Available</td></tr><tr><td class="product" data-id="2" data-name="Demir ECO">Demir ECO</td><td class="amount">996 ₺</td><td class="available">Available</td></tr></tbody></table>';
 const annual=[{policyNumber:"TEST-1",fullName:"TEST EXEMPLE",start:"2027-01-01",status:"Onaylandı"},{policyNumber:"TEST-2",fullName:"TEST EXEMPLE",start:"2028-01-01",status:"Onaylandı"}];
-const history='<table id="history"><tbody>'+[...annual].reverse().map((p)=>'<tr><td class="number">'+p.policyNumber+'</td><td class="name">'+p.fullName+'</td><td class="start">'+p.start+'</td><td class="status">'+p.status+'</td><td><a download href="/test-pdf/'+p.policyNumber+'">Download</a></td></tr>').join("")+'</tbody></table>';
+const history='<table id="history"><tbody>'+[...annual].reverse().map((p)=>'<tr><td class="number">'+p.policyNumber+'</td><td class="name">'+p.fullName+'</td><td class="start">'+p.start+'</td><td class="status">'+p.status+'</td><td><a download="test.pdf" href="data:application/pdf;base64,JVBERi0xLjcKc3ludGhldGljIGhlYWRlciBvbmx5">Download</a></td></tr>').join("")+'</tbody></table>';
 const fixture={"/login":login,"/app/test-home":'<div id="logged-in">Test session</div>',"/app/ysSatinAlma":quote,"/app/policeIslemleri":history};
 const browser=await chromium.launch({headless:true});
 try{
@@ -24,9 +24,6 @@ try{
   const url=new URL(route.request().url());
   if(url.origin===origin&&route.request().method()==="GET"&&Object.hasOwn(fixture,url.pathname)){
    return route.fulfill({status:200,contentType:"text/html; charset=utf-8",body:"<!doctype html><meta charset=utf-8>"+fixture[url.pathname]});
-  }
-  if(url.origin===origin&&route.request().method()==="GET"&&/^\/test-pdf\/TEST-[12]$/.test(url.pathname)){
-   return route.fulfill({status:200,headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=test.pdf"},body:"%PDF-1.7\nsynthetic header only"});
   }
   if(url.origin===origin&&url.pathname==="/favicon.ico")return route.fulfill({status:204});
   unexpected.push("blocked");return route.abort();

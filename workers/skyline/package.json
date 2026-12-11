@@ -23,7 +23,8 @@
     "history:match-preview": "node inspect-skyline.mjs --history --match",
     "history:download-preview": "node inspect-skyline.mjs --history --match --download",
     "policy:review": "node review-policy-local.mjs",
-    "history:pair-preview": "node inspect-skyline.mjs --history --pair --download"
+    "history:pair-preview": "node inspect-skyline.mjs --history --pair --download",
+    "history:pair-check": "node check-policy-pair-local.mjs"
   },
   "dependencies": {
     "playwright-core": "1.65.2",

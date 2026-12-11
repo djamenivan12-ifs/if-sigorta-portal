@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validatePolicyPair,previewPolicyPair} from "./policy-pair.mjs";
+import {validatePolicyPair,previewPolicyPair,diagnosePolicyPair} from "./policy-pair.mjs";
 const a={policyNumber:"123456789",fullName:"TEST EXEMPLE",startDate:"2027-01-01",endDate:"2028-01-01"};
 const b={...a,policyNumber:"987654321",startDate:"2028-01-01",endDate:"2029-01-01"};
 const config={durationYears:2,policies:[a,b]};
@@ -40,4 +40,20 @@ test("partial failure, identical files and missing expected values block",async(
  assert.equal(out.status,"blocked");assert.equal(out.downloadedCount,1);assert.equal(f.count(),2);
  const g=fixture({samePdf:true});assert.equal((await previewPolicyPair(null,config,async()=>"DEUXPDF",g.deps)).reason,"identical_pdf_files");
  const h=fixture({failReview:true});assert.equal((await previewPolicyPair(null,config,async()=>"DEUXPDF",h.deps)).reason,"year_1_text_review_failed");assert.equal(h.count(),1);
+});
+
+test("offline diagnostics identify failed condition without disclosing values",()=>{
+ const result=diagnosePolicyPair({...config,policies:[a,{...b,startDate:"2028-01-02"}]});
+ assert.equal(result.checks.continuousCoverage,false);
+ assert.equal(result.years[1].annualAnniversary,false);
+ assert.equal(result.valid,false);
+ assert.equal(result.purchasePerformed,false);
+ assert(!JSON.stringify(result).includes(a.fullName));
+ assert(!JSON.stringify(result).includes(a.policyNumber));
+ const missing=diagnosePolicyPair({...config,policies:[a,null]});
+ assert.equal(missing.years[1].validNumber,false);
+ assert.equal(missing.years[1].validName,false);
+ assert.equal(missing.years[1].validStart,false);
+ assert.equal(missing.checks.continuousCoverage,null);
+ assert.equal(diagnosePolicyPair(config).valid,true);
 });

@@ -1,0 +1,32 @@
+name: IF AUTO isolated bridge integration
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - 'app/api/if-auto/**'
+      - 'lib/automation/**'
+      - 'workers/skyline/**'
+      - 'supabase/migrations/**'
+      - '.github/workflows/if-auto-bridge.yml'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked root dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run queue bridge against isolated PostgreSQL fixture
+        working-directory: workers/skyline
+        run: npm run test:queue-bridge

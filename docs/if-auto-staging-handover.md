@@ -24,3 +24,6 @@ The preflight is a read-only aid, not an implementation of the production worker
 
 ## Framework upgrade result
 The candidate run 48844619138 passed all application checks, Next build and compiled bridge lock with Next 16.5.1 and matching eslint-config-next. Audit reduced application runtime from 13 to 8 findings: 6 moderate, 2 high, 0 critical; all dependency findings from 23 to 8; worker remained 0. Remaining findings are in the ExcelJS dependency tree (including unzipper), not resolved by the safe non-forced update. The verified candidate dependency changes are now adopted on feature/if-auto; rerun CI before considering staging. No deployment. Do not force a downgrade to ExcelJS 1.7.0 merely to satisfy audit. Replace or safely update the workbook dependency after testing existing import/export contracts.
+
+## Excel dependency removal
+CI 48846230338 passed independent ExcelJS readback of the generated XLSX, application checks, build, release lock and dependency audit after removing ExcelJS. The tested lockfile delta is adopted, preserving the existing export route and permissions. PostgreSQL independent-connection financial test 48846034191 also passed. No deployment. Recheck final branch CI.

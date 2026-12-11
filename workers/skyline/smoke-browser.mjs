@@ -67,6 +67,16 @@ try{
  await assert.rejects(()=>writeKnownField(page,"province","TEST"));
  await page.setContent('<label>Poliçe Süresi<select><option>1 Yıl</option></select></label>');
  await assert.rejects(()=>writeKnownField(page,"durationYears",2),/Missing or ambiguous/);
+ // Native date controls and explicitly linked accessible autocomplete only.
+ await page.setContent('<label>Doğum Tarihi<input type="date"></label><label>Başlama Tarihi<input type="date"></label>');
+ await writeKnownField(page,"birthDate","2000-01-01");
+ await writeKnownField(page,"startDate","2027-01-01");
+ assert.equal(await page.locator("input").nth(1).inputValue(),"2027-01-01");
+ await page.setContent('<label>Uyruğu<input aria-controls="country-list"></label><div id="country-list" role="listbox"><div role="option">Kamerun</div></div>');
+ await page.getByRole("option").evaluate(e=>e.addEventListener("click",()=>{document.querySelector("input").value=e.textContent;e.parentElement.hidden=true;}));
+ await writeKnownField(page,"nationality","Kamerun");
+ await page.setContent('<label>Uyruğu<input></label>');
+ await assert.rejects(()=>writeKnownField(page,"nationality","Kamerun"),/Unverified autocomplete list/);
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

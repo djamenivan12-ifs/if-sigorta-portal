@@ -9,7 +9,7 @@ const labels={
  passport:["Passport No","Pasaport No","Pasaport Numarası"],kimlik:["Kimlik No","Kimlik Numarası"],
  birthDate:["Doğum Tarihi"],firstName:["Adı","Ad","İsim"],lastName:["Soyadı","Soyad"],gender:["Cinsiyet"],
  nationality:["Uyruğu","Uyruk","Ülke"],province:["İl"],district:["İlçe"],address:["Adres","Açık Adres"],
- durationYears:["Poliçe Süresi","Sigorta Süresi"],startDate:["Başlangıç Tarihi","Poliçe Başlangıç Tarihi","Sigorta Başlangıç Tarihi"]
+ durationYears:["Poliçe Süresi","Sigorta Süresi"],startDate:["Başlangıç Tarihi","Poliçe Başlangıç Tarihi","Sigorta Başlangıç Tarihi","Başlama Tarihi","Poliçe Başlama Tarihi","Sigorta Başlama Tarihi","Başlangıç","Poliçe Başlangıcı"],endDate:["Bitiş Tarihi","Poliçe Bitiş Tarihi","Sigorta Bitiş Tarihi","Bitiş","Poliçe Bitişi","Bitiş Tarih"]
 };
 const identity=["birthDate","firstName","lastName","gender","nationality"];
 const address=["province","district","address"];
@@ -27,7 +27,7 @@ async function read(page,field){
  const {control,meta}=await locate(page,field);
  let value=meta.tag==="select"?await control.evaluate(e=>e.selectedOptions[0]?.textContent?.trim()??""):await control.inputValue();
  check(page);
- if(field==="birthDate"||field==="startDate"){
+ if(["birthDate","startDate","endDate"].includes(field)){
   const m=/^(\d{2})[./](\d{2})[./](\d{4})$/.exec(value);
   if(m)value=m[3]+"-"+m[2]+"-"+m[1];
  }
@@ -38,7 +38,7 @@ export async function writeKnownField(page,field,value){
  const {control,meta}=await locate(page,field);
  if(meta.disabled||(meta.tag==="select"?!await control.isEnabled():!await control.isEditable()))throw Error("Control unavailable: "+field);
  check(page);
- if(field==="gender"||field==="durationYears"){
+ if(field==="gender"||field==="durationYears"||(["nationality","province","district"].includes(field)&&meta.tag==="select")){
   if(meta.tag!=="select")throw Error("Unverified select: "+field);
   const wanted=field==="durationYears"?value+" Yıl":value;
   const options=await control.evaluate(e=>Array.from(e.options).map((o,index)=>({index,label:o.textContent?.trim()??"",disabled:o.disabled||o.parentElement?.matches("optgroup:disabled")})));
@@ -46,6 +46,28 @@ export async function writeKnownField(page,field,value){
   if(matching.length!==1)throw Error("Missing or ambiguous select option");
   check(page);
   await control.selectOption({index:matching[0].index},{timeout:5000});
+ }else if(["birthDate","startDate"].includes(field)){
+  // Only the browser's native date widget has a verified ISO fill contract.
+  if(meta.tag!=="input"||meta.type!=="date")throw Error("Unverified date widget");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error("Invalid ISO date");
+  await control.fill(value,{timeout:5000});
+  await control.blur({timeout:5000});
+ }else if(["nationality","province","district"].includes(field)){
+  // Never guess a dropdown item or type free text as if it were a selected option.
+  if(meta.tag!=="input")throw Error("Unverified autocomplete");
+  const targetId=await control.getAttribute("aria-controls")??await control.getAttribute("aria-owns");
+  if(!targetId||!/^[A-Za-z0-9_:\[\].-]{1,120}$/.test(targetId))throw Error("Unverified autocomplete list");
+  const list=page.getByRole("listbox").and(page.locator("[id]").filter({visible:true}));
+  const bound=page.locator("[id="+JSON.stringify(targetId)+"]").and(list);
+  check(page);
+  await control.fill(value,{timeout:5000});
+  await bound.waitFor({state:"visible",timeout:5000});
+  if(await bound.count()!==1)throw Error("Ambiguous autocomplete list");
+  const option=bound.getByRole("option",{name:value,exact:true});
+  await option.waitFor({state:"visible",timeout:5000});
+  if(await option.count()!==1||!await option.isEnabled())throw Error("Missing or ambiguous autocomplete option");
+  check(page);
+  await option.click({timeout:5000});
  }else if(["firstName","lastName","address"].includes(field)){
   if(!["input","textarea"].includes(meta.tag))throw Error("Unexpected text control");
   await control.fill(value,{timeout:5000});
@@ -83,7 +105,7 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{}){
  const apply=async(field,value)=>{
   progress(field,"checking");
   await verifyDocument();
-  if(["firstName","lastName","gender","address","durationYears"].includes(field)){
+  if(["firstName","lastName","gender","address","durationYears","birthDate","nationality","province","district"].includes(field)){
    progress(field,"automatic");
    try{
     await writeKnownField(page,field,value);
@@ -99,20 +121,37 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{}){
   progress(field,"verified");
  };
  for(const {field,value} of plan.writes)await apply(field,value);
- progress("startDate","manual");
- if(await ask("Renseignez la date de début exacte du dossier dans Skyline (expiration Kimlik si applicable), puis tapez OK. Ne demandez aucun devis. ")!=="OK")throw Error("Cancelled");
+ progress("startDate","checking");
+ await verifyDocument();
  let startVerified=false;
- try{startVerified=(await read(page,"startDate"))===start;}catch{}
+ try{
+  await writeKnownField(page,"startDate",start);
+  automatic.push("startDate");startVerified=true;
+ }catch{
+  progress("startDate","manual_required");
+  if(await ask("Renseignez la date de début exacte du dossier dans Skyline (expiration Kimlik si applicable), puis tapez OK. Ne demandez aucun devis. ")!=="OK")throw Error("Cancelled");
+  manual.push("startDate");
+  try{startVerified=(await read(page,"startDate"))===start;}catch{}
+ }
  progress("startDate",startVerified?"verified":"not_machine_verified");
  await apply("durationYears",client.durationYears);
  progress("endDate","manual");
  if(await ask("Vérifiez la date de début et la date de fin après la sélection de la durée. Tapez OK sans demander de devis. ")!=="OK")throw Error("Cancelled");
+ manual.push("endDate");
  progress("final_check","checking");
- // Recheck start after duration changes. An unknown date locator remains explicitly unverified.
- if(startVerified&&await read(page,"startDate")!==start)throw Error("Start date changed");
+ // Distinguish a missing locator from a detected but incorrect value.
+ let startActual=null,endActual=null;
+ try{startActual=await read(page,"startDate");}catch{}
+ if(startActual!==null&&startActual!==start)throw Error("Start date mismatch");
+ if(startVerified&&startActual===null)throw Error("Start date locator lost");
+ startVerified=startActual===start;
+ try{endActual=await read(page,"endDate");}catch{}
+ // End convention has not been verified live; report detection only, never certify it.
+ const endDateDetected=Boolean(endActual);
+
  await verifyDocument();
  for(const k of [...identity,...address])if(text(await read(page,k))!==text(client[k]))throw Error("Final profile mismatch: "+k);
  if(await read(page,"durationYears")!==client.durationYears)throw Error("Final duration mismatch");
  // Start date remains a manual gate until the actual live widget is identified.
- return {mode:plan.mode,automatic,manual,startDateVerified:startVerified,quotePerformed:false,purchasePerformed:false};
+ return {mode:plan.mode,automatic,manual,startDateVerified:startVerified,endDateDetected,quotePerformed:false,purchasePerformed:false};
 }

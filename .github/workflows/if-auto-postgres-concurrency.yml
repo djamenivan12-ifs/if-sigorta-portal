@@ -7,6 +7,7 @@ on:
       - 'scripts/test-if-auto-postgres-concurrency.mjs'
       - 'tests/fixtures/if-auto-postgres-concurrency.sql'
       - 'tests/fixtures/if-auto-financial-policy-candidate.sql'
+      - 'tests/fixtures/if-auto-accounting-freeze-candidate.sql'
       - 'supabase/migrations/**'
 permissions:
   contents: read

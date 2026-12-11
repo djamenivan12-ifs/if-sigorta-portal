@@ -1,7 +1,9 @@
 import {workerStatusResponse} from "../../../../workers/skyline/worker-status-contract.mjs";
 
+import {readLocalWorkerSettings} from "../../../../lib/automation/read-local-worker-settings.mjs";
+
 // The real Next.js route is deliberately restricted to local development.
-// No database, service-role key, customer data or mutations in this binding.
+// Optional isolated loopback database reader; no customer data or mutations.
 export const runtime="nodejs";
 export async function GET(request){
  if(process.env.NODE_ENV!=="development"||process.env.IF_AUTO_LOCAL_BRIDGE!=="1"){
@@ -13,6 +15,6 @@ export async function GET(request){
  }
  return workerStatusResponse(request,{
   secret:process.env.IF_AUTO_WORKER_SECRET,
-  readStatus:async()=>({enabled:false,workerReady:false,revision:0})
+  readStatus:process.env.IF_AUTO_LOCAL_BRIDGE_DB==="1"?readLocalWorkerSettings:async()=>({enabled:false,workerReady:false,revision:0})
  });
 }

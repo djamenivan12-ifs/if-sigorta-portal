@@ -11,7 +11,7 @@
     "lint": "eslint",
     "test": "node tests/regression.test.cjs",
     "typecheck": "next typegen && tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm test && npm run test:accounting-db && npm run test:price-grid-db && npm run test:payment-decision-db && npm run test:document-workflow-db && npm run test:refunds-db && npm run test:direct-request-db && npm run test:rpc-conflicts-db && npm run test:payment-reminders && npm run test:template-setup && npm run test:partner-bulk-prices && npm run test:request-period-db && npm run test:cancelled-archives",
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:accounting-db && npm run test:price-grid-db && npm run test:payment-decision-db && npm run test:document-workflow-db && npm run test:refunds-db && npm run test:direct-request-db && npm run test:rpc-conflicts-db && npm run test:payment-reminders && npm run test:template-setup && npm run test:partner-bulk-prices && npm run test:request-period-db && npm run test:cancelled-archives && npm run test:dossier-export",
     "test:accounting-db": "node tests/accounting-sql.test.cjs",
     "test:price-grid-db": "node tests/price-grid-sql.test.cjs",
     "test:payment-decision-db": "node tests/payment-decision-sql.test.cjs",
@@ -23,13 +23,15 @@
     "test:template-setup": "node --test tests/whatsapp-template-setup.test.cjs",
     "test:partner-bulk-prices": "node tests/partner-bulk-prices-sql.test.cjs && node --test tests/partner-bulk-prices-api.test.cjs",
     "test:request-period-db": "node tests/request-period-dedup-sql.test.cjs",
-    "test:cancelled-archives": "node tests/cancelled-archives-sql.test.cjs && node --test tests/cancelled-archives.test.cjs"
+    "test:cancelled-archives": "node tests/cancelled-archives-sql.test.cjs && node --test tests/cancelled-archives.test.cjs",
+    "test:dossier-export": "node --test tests/dossiers-xlsx.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.1",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
+    "jszip": "3.10.1",
     "lucide-react": "^1.29.0",
     "next": "16.5.1",
     "pdf-lib": "^1.17.1",

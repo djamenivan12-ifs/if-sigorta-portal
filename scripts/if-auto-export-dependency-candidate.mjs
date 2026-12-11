@@ -1,0 +1,15 @@
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
+const read=path=>JSON.parse(readFileSync(path,"utf8"));
+const original=read("package-lock.json");
+const r=spawnSync("npm",["uninstall","exceljs","--package-lock-only","--ignore-scripts","--no-audit","--no-fund"],{stdio:"inherit",timeout:180000});
+if(r.status!==0)throw Error("dependency removal failed");
+const pkg=read("package.json"),updated=read("package-lock.json");
+if(pkg.dependencies.exceljs||pkg.dependencies.jszip!=="3.10.1")throw Error("unexpected dependency removal");
+const diff={packageJson:pkg,metadata:Object.fromEntries(Object.entries(updated).filter(([k])=>k!=="packages")),packages:{}};
+for(const k of new Set([...Object.keys(original.packages),...Object.keys(updated.packages)]))if(JSON.stringify(original.packages[k])!==JSON.stringify(updated.packages[k]))diff.packages[k]=updated.packages[k]??null;
+const json=JSON.stringify(diff),encoded=Buffer.from(json).toString("base64");
+console.log("IF_AUTO_CANDIDATE_DIGEST "+createHash("sha256").update(json).digest("hex"));
+for(let i=0;i<encoded.length;i+=3000)console.log("IF_AUTO_CANDIDATE_CHUNK "+String(i/3000).padStart(5,"0")+" "+encoded.slice(i,i+3000));
+console.log("IF_AUTO_CANDIDATE_END "+Math.ceil(encoded.length/3000));

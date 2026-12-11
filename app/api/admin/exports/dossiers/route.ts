@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import { createDossierWorkbook } from "@/lib/export/dossiers-xlsx.mjs";
 import { readAll } from "@/lib/supabase/readAll";
 import { applyRequestScope } from "@/lib/admin/requestScope";
 
@@ -405,15 +405,7 @@ export async function GET(request: Request) {
     /*
      * Création Excel.
      */
-    const workbook = new ExcelJS.Workbook();
-
-    workbook.creator = "IF Sigorta";
-    workbook.created = new Date();
-
-    const worksheet =
-      workbook.addWorksheet("Dossiers");
-
-    worksheet.columns = [
+    const columns = [
       {
         header: "Matricule",
         key: "requestCode",
@@ -496,6 +488,7 @@ export async function GET(request: Request) {
       },
     ];
 
+    const rows: Record<string, string | number>[] = [];
     for (const insuranceRequest of requests) {
       const client =
         normalizeRelation(insuranceRequest.client);
@@ -510,7 +503,7 @@ export async function GET(request: Request) {
       const isPartner =
         insuranceRequest.source === "partner";
 
-      worksheet.addRow({
+      rows.push({
         requestCode: safeExcelText(
           insuranceRequest.request_code,
         ),
@@ -576,69 +569,7 @@ export async function GET(request: Request) {
       });
     }
 
-    /*
-     * Style Excel.
-     */
-    const headerRow = worksheet.getRow(1);
-
-    headerRow.font = {
-      bold: true,
-      color: {
-        argb: "FFFFFFFF",
-      },
-    };
-
-    headerRow.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: {
-        argb: "FF2F2963",
-      },
-    };
-
-    headerRow.alignment = {
-      vertical: "middle",
-      horizontal: "center",
-    };
-
-    headerRow.height = 24;
-
-    worksheet.views = [
-      {
-        state: "frozen",
-        ySplit: 1,
-      },
-    ];
-
-    /*
-     * 16 colonnes : A → P.
-     */
-    worksheet.autoFilter = {
-      from: "A1",
-      to: "P1",
-    };
-
-    worksheet.getColumn("price").numFmt =
-      '#,##0.00 "TL"';
-
-    worksheet.eachRow((row, rowNumber) => {
-      row.alignment = {
-        vertical: "middle",
-      };
-
-      if (rowNumber > 1) {
-        row.height = 20;
-      }
-    });
-
-    /*
-     * Génération du fichier.
-     */
-    const excelBuffer =
-      await workbook.xlsx.writeBuffer();
-
-    const fileBytes =
-      new Uint8Array(excelBuffer);
+    const fileBytes = await createDossierWorkbook(columns, rows);
 
     const today =
       new Intl.DateTimeFormat("en-CA", {

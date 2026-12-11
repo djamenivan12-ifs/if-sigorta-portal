@@ -1,0 +1,54 @@
+name: IF AUTO export dependency candidate
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - '.github/workflows/if-auto-export-candidate.yml'
+      - 'lib/export/dossiers-xlsx.mjs'
+      - 'tests/dossiers-xlsx.test.mjs'
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: build-placeholder
+      SUPABASE_SERVICE_ROLE_KEY: build-placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Independent compatibility check using former ExcelJS reader
+        run: |
+          node --input-type=module <<'JS'
+          import ExcelJS from 'exceljs';
+          import assert from 'node:assert/strict';
+          import {createDossierWorkbook} from './lib/export/dossiers-xlsx.mjs';
+          const columns=Array.from({length:16},(_,i)=>({header:'Column '+i,key:i===12?'price':'k'+i,width:20}));
+          const bytes=await createDossierWorkbook(columns,[{k0:'=1+1',k1:'000123',price:414.25}]);
+          const workbook=new ExcelJS.Workbook();
+          await workbook.xlsx.load(Buffer.from(bytes));
+          const sheet=workbook.getWorksheet('Dossiers');
+          assert.equal(sheet.getCell('A2').value,'=1+1');
+          assert.equal(sheet.getCell('B2').value,'000123');
+          assert.equal(sheet.getCell('M2').value,414.25);
+          assert.equal(sheet.getCell('M2').numFmt,'#,##0.00 "TL"');
+          assert.equal(sheet.views[0].state,'frozen');
+          console.log('Independent workbook compatibility verified.');
+          JS
+      - name: Verify no remaining application imports of ExcelJS
+        run: |
+          if git grep -n -i exceljs -- '*.ts' '*.tsx' 'app/**/*.js' 'lib/**/*.mjs'; then exit 1; fi
+      - name: Resolve removal candidate and emit exact dependency delta
+        run: node scripts/if-auto-export-dependency-candidate.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build
+      - run: node scripts/test-if-auto-release-lock.mjs
+      - run: node scripts/if-auto-audit-dependencies.mjs

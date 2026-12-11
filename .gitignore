@@ -57,3 +57,5 @@ next-env.d.ts
 
 # Private pilot journal; never commit even though it contains only status markers.
 /workers/skyline/pilot-state.local/
+
+/workers/skyline/preview-alerts.local/

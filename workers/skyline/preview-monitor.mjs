@@ -4,7 +4,7 @@ import {validWorkerSecret} from "./worker-status-contract.mjs";
 import {probeWorkerStatus} from "./worker-status-client.mjs";
 import {readPilotJournal} from "./pilot-journal.mjs";
 
-const allowedStates=new Set(["starting","preview_idle","preview_stopped","manual_review_required","bridge_unavailable","unexpected_gate_open","heartbeat_stale"]);
+const allowedStates=new Set(["starting","preview_idle","preview_stopped","manual_review_required","bridge_unavailable","unexpected_gate_open","heartbeat_stale","alert_journal_unavailable"]);
 const snapshot=(state)=>({protocol:"if-auto-monitor-v1",mode:"local_preview_only",state,monitorResponsive:true,operationalWorkerReady:false,canClaim:false,canPurchase:false,canUpload:false,automaticRetryAllowed:false});
 export function validateMonitorConfiguration({baseUrl,secret,port=0,intervalMs=15000,staleMs=45000}={}){
  let u;
@@ -17,7 +17,7 @@ export async function inspectPilotState(dir){
  const journal=await readPilotJournal(dir);
  return journal.status==="preview_stopped"?"preview_stopped":"manual_review_required";
 }
-export async function startPreviewMonitor({baseUrl,secret,journalDir,port=0,intervalMs=15000,staleMs=45000,now=Date.now,onTransition=()=>{}}={}){
+export async function startPreviewMonitor({baseUrl,secret,journalDir,port=0,intervalMs=15000,staleMs=45000,now=Date.now,onTransition=()=>{},onObservation=async()=>{}}={}){
  const cfg=validateMonitorConfiguration({baseUrl,secret,port,intervalMs,staleMs});
  if(typeof journalDir!=="string"||!journalDir)throw Error("invalid_monitor_configuration");
  let last="starting",observedAt=null,polling=null,closed=false,timer;
@@ -25,8 +25,9 @@ export async function startPreviewMonitor({baseUrl,secret,journalDir,port=0,inte
   const age=observedAt===null?null:now()-observedAt;
   return snapshot(age!==null&&(!Number.isFinite(age)||age<0||age>cfg.staleMs)?"heartbeat_stale":last);
  };
- const setState=state=>{
+ const setState=async state=>{
   if(!allowedStates.has(state))state="bridge_unavailable";
+  try{await onObservation(state);}catch{state="alert_journal_unavailable";}
   const changed=state!==last;
   last=state;observedAt=now();
   if(changed){try{onTransition(snapshot(state));}catch{/* Do not interrupt monitoring. */}}
@@ -38,13 +39,14 @@ export async function startPreviewMonitor({baseUrl,secret,journalDir,port=0,inte
    try{
     const pilot=await inspectPilotState(journalDir);
     // Never hide an interrupted pilot behind a healthy network status.
-    if(pilot==="manual_review_required"){setState(pilot);return current();}
+    if(pilot==="manual_review_required"){await setState(pilot);return current();}
     const bridge=await probeWorkerStatus({baseUrl:cfg.baseUrl,secret,allowLoopback:true});
-    if(bridge.status!=="connected_status_only"){setState("bridge_unavailable");return current();}
-    if(bridge.enabled!==false){setState("unexpected_gate_open");return current();}
-    setState(pilot==="preview_stopped"?"preview_stopped":"preview_idle");
+    if(bridge.status!=="connected_status_only"){await setState("bridge_unavailable");return current();}
+    if(bridge.enabled!==false){await setState("unexpected_gate_open");return current();}
+    if(current().state==="heartbeat_stale")await setState("heartbeat_stale");
+    await setState(pilot==="preview_stopped"?"preview_stopped":"preview_idle");
     return current();
-   }catch{setState("bridge_unavailable");return current();}
+   }catch{await setState("bridge_unavailable");return current();}
    finally{polling=null;}
   })();
   return polling;

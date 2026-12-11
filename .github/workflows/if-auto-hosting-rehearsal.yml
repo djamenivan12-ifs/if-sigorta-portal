@@ -35,7 +35,9 @@ jobs:
           cleanup(){ docker rm -f if-auto-preview-ci >/dev/null 2>&1 || true; sudo rm -rf "$d"; }
           trap cleanup EXIT
           chmod 755 "$d"
-          mkdir "$d/state"
+          mkdir "$d/state" "$d/alerts"
+          sudo chown 1000:1000 "$d/alerts"
+          sudo chmod 700 "$d/alerts"
           chmod 755 "$d/state"
           # Synthetic disposable bridge token only, no actual credentials.
           openssl rand -hex 32 > "$d/bridge.key"
@@ -44,6 +46,7 @@ jobs:
           docker run -d --name if-auto-preview-ci --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 128m --cpus 1 \
             --mount "type=bind,src=$d/bridge.key,dst=/run/if-auto/bridge.key,readonly" \
             --mount "type=bind,src=$d/state,dst=/app/state,readonly" \
+            --mount "type=bind,src=$d/alerts,dst=/app/alerts" \
             --mount "type=bind,src=$PWD/workers/skyline/hosting-bridge-fixture.mjs,dst=/fixture.mjs,readonly" \
             -e IF_AUTO_HOST_PREVIEW=1 -e IF_AUTO_MONITOR_BRIDGE_URL=http://127.0.0.1:8790 if-auto-preview-monitor:ci
           test "$(docker exec if-auto-preview-ci id -u)" = "1000"
@@ -65,9 +68,13 @@ jobs:
           printf '%s\n' '{"version":1,"sequence":0,"stage":"started","purchaseAuthorized":false}' > "$d/state/pilot-state.local/00.json"
           expect_state manual_review_required 503
           if docker exec if-auto-preview-ci node /app/preview-healthcheck.mjs; then exit 1; fi
+          before=$(sudo find "$d/alerts" -name "*.json" | wc -l)
+          test "$before" -ge 1
           docker stop -t 15 if-auto-preview-ci >/dev/null
           test "$(docker inspect -f '{{.State.ExitCode}}' if-auto-preview-ci)" = "0"
           docker start if-auto-preview-ci >/dev/null
           expect_state manual_review_required 503
           test -f "$d/state/pilot-state.local/00.json"
+          after=$(sudo find "$d/alerts" -name "*.json" | wc -l)
+          test "$before" = "$after"
           echo "Hosted preview rehearsal passed: non-root, network disabled, read-only filesystem, health, clean stop and persistent interrupted-pilot lock. No real provider calls."

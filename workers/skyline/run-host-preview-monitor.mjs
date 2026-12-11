@@ -1,5 +1,6 @@
 import {lstat,readFile} from "node:fs/promises";
 import {validWorkerSecret} from "./worker-status-contract.mjs";
+import {createAlertJournal} from "./preview-alert-journal.mjs";
 import {startPreviewMonitor} from "./preview-monitor.mjs";
 
 // Hosting rehearsal only. The image deliberately contains no Playwright,
@@ -13,9 +14,11 @@ try{
  if(!keyInfo.isFile()||keyInfo.isSymbolicLink()||keyInfo.size<64||keyInfo.size>65||(keyInfo.mode&0o077)!==0||!stateInfo.isDirectory()||stateInfo.isSymbolicLink())throw Error("invalid_private_mounts");
  const key=(await readFile(keyPath,"utf8")).replace(/\n$/u,"");
  if(!validWorkerSecret(key))throw Error("invalid_key");
+ const alerts=await createAlertJournal("/app/alerts");
  monitor=await startPreviewMonitor({
   baseUrl:process.env.IF_AUTO_MONITOR_BRIDGE_URL,
   secret:key,journalDir:stateParent+"/pilot-state.local",port:8787,
+  onObservation:async state=>{const result=await alerts.observe(state);if(result.recorded)console.log(JSON.stringify({type:"preview_alert",...result.event}));},
   onTransition:state=>console.log(JSON.stringify(state))
  });
  console.log(JSON.stringify({status:"host_preview_monitor_started",operationalWorkerReady:false}));

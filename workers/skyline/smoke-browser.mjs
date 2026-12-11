@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import { reviewConfirmation } from "./confirmation-review.mjs";
 import { expected as confirmationExpected,message as confirmationMessage } from "./confirmation-fixture.mjs";
+import { previewHistoryMatch } from "./history-match.mjs";
 import { inspectPolicyHistory } from "./inspect-history.mjs";
 import { inspectAvailableCredit } from "./inspect-credit.mjs";
 import { inspectQuoteStructure } from "./supervised-quote.mjs";
@@ -173,6 +174,21 @@ try{
  assert(!JSON.stringify(historyReport).includes("PRIVATE"));
  assert(!JSON.stringify(historyReport).includes("123456"));
  assert.equal(historyReport.downloadPerformed,false);
+ // Match only independently supplied full values. CSS clipping is not data loss.
+ const targetPolicy={policyNumber:"1234567890123",fullName:"TEST EXEMPLE",startDate:"2027-01-01"};
+ await page.locator("tbody tr").first().evaluate(r=>{r.children[2].textContent="1234567890123";r.children[4].textContent="TEST EXEMPLE";});
+ const match=await previewHistoryMatch(page,targetPolicy);
+ assert.equal(match.status,"exact_visible_match");
+ assert.equal(match.downloadPerformed,false);
+ assert.equal(match.documentContentVerified,false);
+ assert(!JSON.stringify(match).includes(targetPolicy.policyNumber));
+ assert(!JSON.stringify(match).includes(targetPolicy.fullName));
+ assert.equal((await previewHistoryMatch(page,{...targetPolicy,fullName:"OTHER NAME"})).status,"policy_mismatch");
+ assert.equal((await previewHistoryMatch(page,{...targetPolicy,startDate:"2028-01-01"})).status,"policy_mismatch");
+ assert.equal((await previewHistoryMatch(page,{...targetPolicy,policyNumber:"999999999"})).status,"policy_not_visible");
+ await page.locator("tbody").evaluate(e=>e.append(e.firstElementChild.cloneNode(true)));
+ assert.equal((await previewHistoryMatch(page,targetPolicy)).status,"ambiguous_policy_number");
+ await page.locator("tbody tr").last().evaluate(e=>e.remove());
  await page.locator("thead tr").last().evaluate(e=>e.children[4].textContent="Unknown");
  assert.equal((await inspectPolicyHistory(page)).tables[0].layout,"unrecognized_header");
  assert.equal(unexpected.length,0);

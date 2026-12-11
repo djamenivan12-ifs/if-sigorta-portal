@@ -4,6 +4,7 @@ import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
+import { previewHistoryMatch } from "./history-match.mjs";
 import { inspectPolicyHistory,isHistoryUrl } from "./inspect-history.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import { createInterface } from "node:readline/promises";
@@ -36,7 +37,11 @@ try{
   await terminal.question("Lorsque le tableau des polices est visible, appuyez sur Entrée. ");
   const histories=context.pages().filter(p=>!p.isClosed()&&isHistoryUrl(p.url()));
   if(histories.length!==1)console.log(JSON.stringify({status:"history_missing_or_ambiguous",downloadPerformed:false,purchasePerformed:false},null,2));
-  else console.log(JSON.stringify(await inspectPolicyHistory(histories[0]),null,2));
+  else if(process.argv.includes("--match")){
+   stage="policy_history_match";
+   const target=JSON.parse(await readFile(new URL("./policy.local.json",import.meta.url),"utf8"));
+   console.log(JSON.stringify(await previewHistoryMatch(histories[0],target),null,2));
+  }else console.log(JSON.stringify(await inspectPolicyHistory(histories[0]),null,2));
   await terminal.question("Inspection terminée. Appuyez sur Entrée pour fermer le navigateur. ");
  }else if(process.argv.includes("--credit")){
   stage="credit_dashboard";

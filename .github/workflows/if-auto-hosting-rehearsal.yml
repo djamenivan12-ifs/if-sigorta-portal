@@ -1,0 +1,73 @@
+name: IF AUTO isolated hosting rehearsal
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - 'workers/skyline/**'
+      - '.github/workflows/if-auto-hosting-rehearsal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build minimal preview-monitor image
+        run: |
+          docker build --pull -f workers/skyline/Dockerfile.preview-monitor -t if-auto-preview-monitor:ci workers/skyline
+          docker image inspect node:22-bookworm-slim --format '{{json .RepoDigests}}'
+      - name: Check missing opt-in fails closed
+        run: |
+          set +e
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges if-auto-preview-monitor:ci
+          code=$?
+          set -e
+          test "$code" -eq 1
+      - name: Rehearse restricted host startup, health, crash lock and restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          cleanup(){ docker rm -f if-auto-preview-ci >/dev/null 2>&1 || true; sudo rm -rf "$d"; }
+          trap cleanup EXIT
+          chmod 755 "$d"
+          mkdir "$d/state"
+          chmod 755 "$d/state"
+          # Synthetic disposable bridge token only, no actual credentials.
+          openssl rand -hex 32 > "$d/bridge.key"
+          sudo chown 1000:1000 "$d/bridge.key"
+          sudo chmod 400 "$d/bridge.key"
+          docker run -d --name if-auto-preview-ci --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 128m --cpus 1 \
+            --mount "type=bind,src=$d/bridge.key,dst=/run/if-auto/bridge.key,readonly" \
+            --mount "type=bind,src=$d/state,dst=/app/state,readonly" \
+            --mount "type=bind,src=$PWD/workers/skyline/hosting-bridge-fixture.mjs,dst=/fixture.mjs,readonly" \
+            -e IF_AUTO_HOST_PREVIEW=1 -e IF_AUTO_MONITOR_BRIDGE_URL=http://127.0.0.1:8790 if-auto-preview-monitor:ci
+          test "$(docker exec if-auto-preview-ci id -u)" = "1000"
+          test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' if-auto-preview-ci)" = "none"
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' if-auto-preview-ci)" = "true"
+          docker exec if-auto-preview-ci node -e 'const fs=require("fs"); for(const p of ["/app/inspect-skyline.mjs","/app/client.local.json","/app/node_modules","/app/.env"])if(fs.existsSync(p))process.exit(1)'
+          docker exec -d if-auto-preview-ci node /fixture.mjs
+          expect_state() {
+            local state="$1" code="$2"
+            for i in $(seq 1 35); do
+              if docker exec if-auto-preview-ci node -e 'fetch("http://127.0.0.1:8787/healthz",{signal:AbortSignal.timeout(2000)}).then(async r=>{const b=await r.json();if(r.status!==Number(process.argv[2])||b.state!==process.argv[1]||["operationalWorkerReady","canClaim","canPurchase","canUpload","automaticRetryAllowed"].some(k=>b[k]!==false))process.exitCode=1}).catch(()=>{process.exitCode=1})' "$state" "$code"; then return 0; fi
+              sleep 2
+            done
+            echo "Expected preview health state not reached: $state"; return 1
+          }
+          expect_state preview_idle 200
+          docker exec if-auto-preview-ci node /app/preview-healthcheck.mjs
+          mkdir "$d/state/pilot-state.local"
+          printf '%s\n' '{"version":1,"sequence":0,"stage":"started","purchaseAuthorized":false}' > "$d/state/pilot-state.local/00.json"
+          expect_state manual_review_required 503
+          if docker exec if-auto-preview-ci node /app/preview-healthcheck.mjs; then exit 1; fi
+          docker stop -t 15 if-auto-preview-ci >/dev/null
+          test "$(docker inspect -f '{{.State.ExitCode}}' if-auto-preview-ci)" = "0"
+          docker start if-auto-preview-ci >/dev/null
+          expect_state manual_review_required 503
+          test -f "$d/state/pilot-state.local/00.json"
+          echo "Hosted preview rehearsal passed: non-root, network disabled, read-only filesystem, health, clean stop and persistent interrupted-pilot lock. No real provider calls."

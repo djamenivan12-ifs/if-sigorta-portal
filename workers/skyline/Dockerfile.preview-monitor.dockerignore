@@ -1,0 +1,10 @@
+**
+!Dockerfile.preview-monitor
+!run-host-preview-monitor.mjs
+!preview-healthcheck.mjs
+!preview-monitor.mjs
+!worker-status-client.mjs
+!worker-status-contract.mjs
+!dossier-payload.mjs
+!coverage-start.mjs
+!pilot-journal.mjs

@@ -11,9 +11,10 @@ export function preferredIdentity(client){
 }
 const identityFields=["birthDate","firstName","lastName","gender","nationality"];
 const addressFields=["province","district","address"];
-// Provider label or country code; both Congo variants require manual review when prefilled.
+// Other Congo labels require review. The expected provider representation Demokratik Kongo is accepted by the normal identity comparison.
 export function isPrefilledCongo(value){
  const key=clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replaceAll("ı","i").trim();
+ if(canonical(value)===canonical("Demokratik Kongo"))return false;
  return /\b(?:congo|kongo|congolais|congolaise|congolese)\b/.test(key)||["cg","cd","cog","cod","rdc","drc"].includes(key);
 }
 function congoError(){

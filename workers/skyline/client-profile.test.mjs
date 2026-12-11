@@ -13,12 +13,15 @@ test("existing matching customer preserves identity and always writes address",(
  assert.deepEqual(planClientFields(client,found()).writes.map(x=>x.field),fields);
  assert.deepEqual(planClientFields(client,found({...client,address:"OLD"})).writes.map(x=>x.field),fields);
 });
-test("Congo prefilled stops existing lookup regardless of matching identity",()=>{
- for(const nationality of ["Congo","Demokratik Kongo","Kongo Cumhuriyeti","CG","CD","Congo-Brazzaville","Congo démocratique"]){
+test("other Congo labels stop existing lookup regardless of matching identity",()=>{
+ for(const nationality of ["Congo","Kongo Cumhuriyeti","CG","CD","Congo-Brazzaville","Congo démocratique"]){
   assert.equal(isPrefilledCongo(nationality),true);
   assert.throws(()=>planClientFields({...client,nationality},found({...client,nationality})),{code:"SKYLINE_CONGO_PREFILLED"});
  }
  assert.equal(isPrefilledCongo("Kamerun"),false);
+ assert.equal(isPrefilledCongo("Demokratik Kongo"),false);
+ assert.deepEqual(planClientFields({...client,nationality:"Demokratik Kongo"},found({...client,nationality:"Demokratik Kongo"})).writes.map(x=>x.field),["province","district","address"]);
+ assert.throws(()=>planClientFields(client,found({...client,nationality:"Demokratik Kongo"})),/identity mismatch/);
  assert.equal(planClientFields({...client,nationality:"Demokratik Kongo"},{state:"not_found",field:"passport",document:"TEST-P"}).mode,"new");
 });
 test("unknown result or identity discrepancy blocks writes",()=>{
@@ -34,6 +37,14 @@ test("lookup workflow always writes address and period and verifies final profil
 });
 test("prefilled Congo aborts before any address or coverage writes",async()=>{
  const events=[];
- await assert.rejects(()=>prepareClientForQuote({...client,nationality:"Demokratik Kongo"},{enterDocument:async()=>{},waitForLookup:async()=>found({...client,nationality:"Demokratik Kongo"}),writeField:async()=>events.push("write")}),{code:"SKYLINE_CONGO_PREFILLED"});
+ await assert.rejects(()=>prepareClientForQuote({...client,nationality:"Demokratik Kongo"},{enterDocument:async()=>{},waitForLookup:async()=>found({...client,nationality:"Kongo Cumhuriyeti"}),writeField:async()=>events.push("write")}),{code:"SKYLINE_CONGO_PREFILLED"});
  assert.deepEqual(events,[]);
+});
+test("expected Demokratik Kongo passes through address and coverage preparation",async()=>{
+ const current={...client,nationality:"Demokratik Kongo"};
+ const expected={...current};
+ const result=await prepareClientForQuote(expected,{enterDocument:async()=>{},waitForLookup:async()=>found(current),writeField:async(f,v)=>{current[f]=v;},readProfile:async()=>current});
+ assert.equal(result.mode,"existing");
+ assert.deepEqual(result.changedFields,["province","district","address","startDate","durationYears"]);
+ assert.equal(current.nationality,"Demokratik Kongo");
 });

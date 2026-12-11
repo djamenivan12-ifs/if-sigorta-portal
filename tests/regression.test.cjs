@@ -96,3 +96,17 @@ require("./saved-views.test.cjs");
 
 require("./notification-delivery.test.cjs");
 require("./manual-policy-notification.test.cjs");
+
+// Smart Mail links are scoped to an immutable receipt operation, never a generic redirect.
+const smartMail=loadTs('lib/insurance/smartMail.ts');
+const smartMailId='12345678-1234-4234-8234-123456789abc';
+test('Smart Mail return is restricted to the exact admin payment review path',()=>{
+ const path=smartMail.paymentReviewPath(smartMailId);
+ assert.equal(smartMail.safePaymentReturn(path),path);
+ for(const bad of [null,'https://evil.test','//evil.test','/admin/dashboard',path+'/extra',path+'?next=//evil.test',path+'%2F']) assert.equal(smartMail.safePaymentReturn(bad),null);
+});
+test('Smart Mail resolves the receipt operation only for the matching request',()=>{
+ assert.equal(smartMail.receiptOperationKey(smartMailId,smartMailId+':receipt:pending/direct/payment/test'), 'receipt:pending/direct/payment/test');
+ assert.equal(smartMail.receiptOperationKey(smartMailId,'other:receipt:pending'),null);
+ assert.equal(smartMail.receiptOperationKey(smartMailId,smartMailId+':policy_available'),null);
+});

@@ -1,6 +1,7 @@
 import "server-only";
 import {ProviderError,notificationFailure} from "@/lib/notifications/providerError";
 import {Resend} from "resend";
+import {paymentReviewPath} from "@/lib/insurance/smartMail";
 import {createServiceClient} from "@/lib/supabase/service";
 import {sendWhatsAppMessage,sendPartnerWhatsAppMessage} from "@/lib/whatsapp/sendWhatsAppMessage";
 export type NotificationEvent={id:string;lease_token:string;event_key:string;template:string;payload:Record<string,string>};
@@ -20,7 +21,8 @@ export async function processClaimedNotification(event:NotificationEvent,db=crea
   try{
    if(event.template==="payment_admin"){
     if(!process.env.RESEND_API_KEY||!process.env.ADMIN_NOTIFICATION_EMAIL)throw Error("Configuration e-mail absente.");
-    const {data:sendData,error:sendError}=await new Resend(process.env.RESEND_API_KEY).emails.send({from:process.env.RESEND_FROM_EMAIL??"IF Sigorta <notifications@ifsigorta.com>",to:process.env.ADMIN_NOTIFICATION_EMAIL,subject:"Justificatif de paiement reçu — "+p.requestCode,html:"<p>Un justificatif de paiement est disponible pour le dossier <strong>"+escape(p.requestCode)+"</strong>.</p><p>Source : "+escape(p.source)+". Montant attendu : "+escape(p.amount)+" TL.</p><p>Connectez-vous à l’espace administrateur pour le vérifier.</p>"},{idempotencyKey:event.id});
+    const reviewUrl=new URL(paymentReviewPath(event.id),process.env.NEXT_PUBLIC_SITE_URL || "https://ifsigorta.com").toString();
+    const {data:sendData,error:sendError}=await new Resend(process.env.RESEND_API_KEY).emails.send({from:process.env.RESEND_FROM_EMAIL??"IF Sigorta <notifications@ifsigorta.com>",to:process.env.ADMIN_NOTIFICATION_EMAIL,subject:"Justificatif de paiement reçu — "+p.requestCode,html:"<p>Un justificatif de paiement est disponible pour le dossier <strong>"+escape(p.requestCode)+"</strong>.</p><p>Source : "+escape(p.source)+". Montant attendu : "+escape(p.amount)+" TL.</p><p><a style=\"display:inline-block;padding:12px 20px;background:#AEED02;color:#011A2E;font-weight:bold;border-radius:8px;text-decoration:none\" href=\""+escape(reviewUrl)+"\">Confirmer le paiement</a></p><p>Vérifiez la réception effective du paiement. Connexion administrateur requise ; aucune validation à la simple ouverture du lien.</p>"},{idempotencyKey:event.id});
     if(sendError)throw new ProviderError("Resend",sendError.name);
     providerId=sendData?.id??null;
    }else if(event.template==="assignment_email"){

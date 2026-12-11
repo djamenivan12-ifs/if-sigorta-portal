@@ -8,6 +8,7 @@ import {
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { safePaymentReturn } from "@/lib/insurance/smartMail";
 
 import {
   Eye,
@@ -79,7 +80,7 @@ export default function ConnexionAgentPage() {
       }
 
       router.push(
-        "/admin/dashboard",
+        safePaymentReturn(new URLSearchParams(window.location.search).get("next")) ?? "/admin/dashboard",
       );
 
       router.refresh();

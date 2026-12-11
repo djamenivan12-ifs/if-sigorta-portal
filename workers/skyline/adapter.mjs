@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { preferredIdentity } from "./client-profile.mjs";
 import { selectQuote, matchPolicies, skylineNationality } from "./rules.mjs";
 
 // Playwright Page is supplied by a separately hosted, authorized test harness.
@@ -49,11 +50,11 @@ export async function loginForAuthorizedTest(page, selectors, credentials) {
 export async function previewQuote(page, selectors, client, rules) {
   if (!client || ![1,2].includes(client.durationYears) || !client.birthDate || !client.firstName || !client.lastName ||
       !(client.passport || client.kimlik) || !client.startDate || !client.province || !client.district || !client.address || !client.gender) throw Error("Incomplete client dossier");
-  if (client.passport && client.kimlik) throw Error("Explicit identity document selection required");
+  const chosen=preferredIdentity(client);
   const mapped = skylineNationality(client.nationality,rules.nationalityOptions,rules.congoMappingAuthorized);
   // A Congo-Brazzaville mapping may only be used in a quote preview with documented approval;
   // issuance will require contract identity verification and a separate implementation.
-  const data={...client,nationality:mapped.selection,duration:client.durationYears+" yıl",passport:client.passport||"",kimlik:client.kimlik||""};
+  const data={...client,nationality:mapped.selection,duration:client.durationYears+" yıl",passport:chosen.field==="passport"?chosen.value:"",kimlik:chosen.field==="kimlik"?chosen.value:""};
   await page.goto(ORIGIN+"/app/ysSatinAlma");
   checkOrigin(page);
   for(const field of fields) {

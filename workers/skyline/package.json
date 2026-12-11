@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test:browser": "node --test inspection-target.test.mjs && node smoke-browser.mjs",
+    "test:browser": "node --test inspection-target.test.mjs client-profile.test.mjs && node smoke-browser.mjs",
     "inspect:skyline": "node inspect-skyline.mjs"
   },
   "dependencies": {

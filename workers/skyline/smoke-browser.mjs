@@ -110,6 +110,12 @@ try{
  assert(quotes.offerStructure[0].rows[0].columns.some(c=>c.companies.includes("GULF SİGORTA")));
  assert(quotes.offerStructure[0].rows[0].columns.some(c=>c.controls.some(b=>b.action==="Satın Al"&&!b.disabled)));
  assert(!JSON.stringify(quotes).includes("PRIVATE_UNKNOWN"));
+ // Read logo metadata without exposing raw URLs, unknown text or arbitrary attributes.
+ await page.setContent('<table><thead><tr><th>Şirket</th><th>Tahsilat</th><th>Satın Al</th></tr></thead><tbody><tr><td><img alt="GIG ECO" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><span title="PRIVATE_UNKNOWN"></span></td><td>414 ₺</td><td><button><svg width="10" height="10"></svg></button></td></tr></tbody></table>');
+ const logoQuotes=await inspectQuoteStructure(page);
+ assert(logoQuotes.offerStructure[0].rows[0].columns.some(c=>c.companies.includes("GIG")&&c.products.includes("ECO")&&c.sources.includes("image_alt")));
+ assert(!JSON.stringify(logoQuotes).includes("PRIVATE_UNKNOWN"));
+ assert(!JSON.stringify(logoQuotes).includes("base64"));
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

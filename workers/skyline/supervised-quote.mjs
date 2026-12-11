@@ -38,15 +38,43 @@ export function describeOfferTable(table){
  const rows=visibleRows.slice(0,60).map(r=>{
   const cells=[...r.querySelectorAll(":scope > td")];
   const descriptors=cells.map((c,index)=>{
-   // Restrict commercial matching to exact known lines or complete known pairs.
-   const lines=(c.innerText??"").split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+   // Match public commercial vocabulary only inside company/product columns.
+   // Logos and tooltips can carry names even when innerText is empty.
    const candidateCompanies=new Set(),candidateProducts=new Set();
-   for(const line of lines){
-    const company=known(line,companies),product=known(line,products);
-    if(company)candidateCompanies.add(company);
-    if(product)candidateProducts.add(product);
-    for(const co of companies)for(const pr of products){
-     if(norm(line)===norm(co+" "+pr)){candidateCompanies.add(co);candidateProducts.add(pr);}
+   const sources=new Set();
+   const isCommercial=["Şirket","Sigorta Şirketi","Firma","Ürün","Ürün Adı","Paket","Sigorta","Plan","Şirket / Ürün"].includes(headers[index]);
+   const images=[...c.querySelectorAll("img")].slice(0,12);
+   const fold=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replaceAll("ı","i");
+   const words=v=>fold(v).replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).filter(Boolean);
+   const aliases={GIG:["gig"],GULF:["gulf"],DEMİR:["demir"],ANKARA:["ankara"],SOMPO:["sompo"]};
+   const identify=(v,source)=>{
+    if(!v||String(v).length>500)return;
+    const tokens=words(v);
+    let found=false;
+    for(const [co,names] of Object.entries(aliases))if(names.some(n=>tokens.includes(n))){candidateCompanies.add(co);found=true;}
+    for(const pr of products){
+     const p=words(pr).join(" ");
+     if((" "+tokens.join(" ")+" ").includes(" "+p+" ")){candidateProducts.add(pr);found=true;}
+    }
+    // Preserve exact labelled company names for existing consumers.
+    const exact=known(v,companies);
+    if(exact){candidateCompanies.delete(Object.keys(aliases).find(co=>fold(exact).startsWith(fold(co))));candidateCompanies.add(exact);found=true;}
+    if(found)sources.add(source);
+   };
+   if(isCommercial){
+    for(const line of (c.innerText??"").split(/\r?\n/))identify(line,"text");
+    for(const el of [c,...c.querySelectorAll("[title],[aria-label],img")].slice(0,40)){
+     identify(el.getAttribute("title"),"title");
+     identify(el.getAttribute("aria-label"),"aria_label");
+     if(el.localName==="img"){
+      identify(el.getAttribute("alt"),"image_alt");
+      // Only inspect basename tokens; never export the path, host or URL.
+      const src=el.getAttribute("src")??"";
+      if(src&&!src.startsWith("data:"))try{
+       const basename=decodeURIComponent(new URL(src,document.baseURI).pathname.split("/").at(-1)??"");
+       identify(basename.replace(/\.[a-z0-9]+$/i,""),"image_filename");
+      }catch{}
+     }
     }
    }
    const controls=[...c.querySelectorAll("button,a,[role=button]")].filter(e=>e.getClientRects().length).slice(0,8).map(e=>{
@@ -54,10 +82,10 @@ export function describeOfferTable(table){
     const action=attrs.some(v=>norm(v)===norm("Satın Al"))?"Satın Al":null;
     const iconClasses=["fa-check","fa-check-circle","bi-check","bi-check-circle","text-success","btn-success","fa-times","bi-x","text-danger","btn-danger"];
     const icons=[...new Set([e,...e.querySelectorAll("i,span,svg")].flatMap(el=>[...el.classList].filter(x=>iconClasses.includes(x))))];
-    return {tag:e.localName==="a"?"a":e.localName==="button"?"button":"role_button",action,disabled:e.matches(":disabled,[aria-disabled=true],.disabled"),icons};
+    return {tag:e.localName==="a"?"a":e.localName==="button"?"button":"role_button",action,disabled:e.matches(":disabled,[aria-disabled=true],.disabled"),icons,hasSvg:!!e.querySelector("svg"),hasImage:!!e.querySelector("img"),hasTitle:e.hasAttribute("title"),hasAriaLabel:e.hasAttribute("aria-label")};
    });
-   return {column:index+1,companies:[...candidateCompanies],products:[...candidateProducts],controls};
-  }).filter(c=>c.companies.length||c.products.length||c.controls.length);
+   return {column:index+1,companies:[...candidateCompanies],products:[...candidateProducts],sources:[...sources],imageCount:isCommercial?images.length:0,controls};
+  }).filter(c=>c.companies.length||c.products.length||c.controls.length||c.imageCount);
   return {cells:cells.map((c,i)=>i===col?c.innerText:""),descriptors};
  });
  return {headers,rows:rows.map(r=>r.cells),descriptors:rows.map(r=>r.descriptors),truncated:visibleRows.length>60};

@@ -1,6 +1,6 @@
 import {isHistoryUrl,describeHistoryTable} from "./inspect-history.mjs";
 export function validPolicyTarget(target){
- if(!target||typeof target.policyNumber!=="string"||!/^[0-9A-Za-z\/-]{5,100}$/u.test(target.policyNumber)||typeof target.fullName!=="string"||!/^[\p{L}\p{M} .'’-]{2,200}$/u.test(target.fullName.trim())||typeof target.startDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/u.test(target.startDate))return false;
+ if(!target||typeof target.policyNumber!=="string"||!/^[0-9A-Za-z\/-]{5,100}$/u.test(target.policyNumber)||typeof target.fullName!=="string"||/(?:…|\.{2,})/u.test(target.fullName)||!/\p{L}/u.test(target.fullName)||!/^[\p{L}\p{M} .'’-]{2,200}$/u.test(target.fullName.trim())||typeof target.startDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/u.test(target.startDate))return false;
  const d=new Date(target.startDate+"T00:00:00Z");
  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===target.startDate;
 }

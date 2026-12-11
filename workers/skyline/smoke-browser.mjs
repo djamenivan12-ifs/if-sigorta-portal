@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { beginWidgetObservation,finishWidgetObservation } from "./widget-observation.mjs";
 import { describeControls } from "./inspect-controls.mjs";
 import { writeKnownField } from "./supervised-prepare.mjs";
 import { enterDocumentOnBlur,observeLookupShape } from "./lookup-trigger.mjs";
@@ -77,6 +78,15 @@ try{
  await writeKnownField(page,"nationality","Kamerun");
  await page.setContent('<label>Uyruğu<input></label>');
  await assert.rejects(()=>writeKnownField(page,"nationality","Kamerun"),/Unverified autocomplete list/);
+ await page.setContent('<label>Doğum Tarihi<input class="form-control SECRET_CLASS" value="01.01.2000"></label><div>SECRET_NAME</div>');
+ await page.evaluate(beginWidgetObservation);
+ await page.locator("input").click();
+ const observed=await page.evaluate(finishWidgetObservation,{expected:"2000-01-01",kind:"date"});
+ assert.equal(observed.matches.length,1);
+ assert.equal(observed.matches[0].format,"DMY");
+ assert(observed.events.some(e=>e.event==="pointerdown"));
+ assert(!JSON.stringify(observed).includes("SECRET"));
+ assert(!JSON.stringify(observed).includes("2000"));
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

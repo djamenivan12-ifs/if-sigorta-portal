@@ -4,6 +4,7 @@ import { enterDocumentOnBlur,observeLookupShape } from "./lookup-trigger.mjs";
 import { classifyLookupTransition } from "./lookup-state.mjs";
 import { preferredIdentity,planClientFields } from "./client-profile.mjs";
 import { resolveCoverageStart } from "./coverage-start.mjs";
+import { observeManualWidget } from "./widget-observation.mjs";
 
 const labels={
  passport:["Passport No","Pasaport No","Pasaport Numarası"],kimlik:["Kimlik No","Kimlik Numarası"],
@@ -76,7 +77,7 @@ export async function writeKnownField(page,field,value){
  check(page);
  if(field==="durationYears"?await read(page,field)!==value:text(await read(page,field))!==text(value))throw Error("Write verification failed: "+field);
 }
-export async function supervisedPrepare(page,client,ask,progress=()=>{}){
+export async function supervisedPrepare(page,client,ask,progress=()=>{},widgetReport=()=>{}){
  const chosen=preferredIdentity(client),start=resolveCoverageStart(client);
  if(![1,2].includes(client.durationYears)||[...identity,...address].some(k=>typeof client[k]!=="string"||!client[k].trim()))throw Error("Incomplete test dossier");
  const before=await observeLookupShape(page);
@@ -94,7 +95,7 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{}){
  const automatic=[],manual=[];
  const fieldNames={birthDate:"Doğum Tarihi",firstName:"Adı",lastName:"Soyadı",gender:"Cinsiyet",nationality:"Uyruğu",province:"İl",district:"İlçe",address:"Adres",durationYears:"Poliçe Süresi",startDate:"Date de début"};
  const manualWrite=async(field,value)=>{
-  if(await ask("Dans Skyline, renseignez "+fieldNames[field]+" conformément au dossier local, puis tapez OK (ou STOP). ")!=="OK")throw Error("Cancelled");
+  if(await (["birthDate","nationality","province","district"].includes(field)?observeManualWidget(page,field,value,ask,"Dans Skyline, renseignez "+fieldNames[field]+" conformément au dossier local, puis tapez OK (ou STOP). ",widgetReport):ask("Dans Skyline, renseignez "+fieldNames[field]+" conformément au dossier local, puis tapez OK (ou STOP). "))!=="OK")throw Error("Cancelled");
   await verifyDocument();
   const actual=await read(page,field);
   if(field==="durationYears"?actual!==value:text(actual)!==text(value))throw Error("Manual field verification failed");
@@ -129,7 +130,7 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{}){
   automatic.push("startDate");startVerified=true;
  }catch{
   progress("startDate","manual_required");
-  if(await ask("Renseignez la date de début exacte du dossier dans Skyline (expiration Kimlik si applicable), puis tapez OK. Ne demandez aucun devis. ")!=="OK")throw Error("Cancelled");
+  if(await observeManualWidget(page,"startDate",start,ask,"Renseignez la date de début exacte du dossier dans Skyline (expiration Kimlik si applicable), puis tapez OK. Ne demandez aucun devis. ",widgetReport)!=="OK")throw Error("Cancelled");
   manual.push("startDate");
   try{startVerified=(await read(page,"startDate"))===start;}catch{}
  }

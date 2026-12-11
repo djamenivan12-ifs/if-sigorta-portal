@@ -20,12 +20,13 @@ async function locate(page,field){
  check(page);
  const all=page.locator("input,select,textarea,[role=combobox]");
  const rows=(await all.evaluateAll(describeControls)).filter(m=>m.visible&&[...m.labels,...m.nearbyLabels,m.placeholder].some(l=>labels[field]?.includes(l)));
- if(rows.length===0&&field==="startDate"){
-  // Observed start is immediately before the labelled duration block.
+ if(rows.length===0&&["startDate","endDate"].includes(field)){
+  // Start was confirmed before the labelled duration block. The corresponding
+  // following date block is a candidate for read-only end-date verification.
   const duration=await locate(page,"durationYears");
   if(duration.meta.tag!=="select")throw Error("Unverified duration anchor");
-  const previous=duration.control.locator("xpath=..").locator("xpath=preceding-sibling::*[1]");
-  const candidate=previous.locator("input.form-control:visible");
+  const adjacent=duration.control.locator("xpath=..").locator(field==="startDate"?"xpath=preceding-sibling::*[1]":"xpath=following-sibling::*[1]");
+  const candidate=adjacent.locator("input.form-control:visible");
   if(await candidate.count()!==1)throw Error("Unverified coverage start");
   const shape=await candidate.evaluate(e=>({
    valid:e.type==="text"&&/^(?:dd|gg)[./-](?:mm|aa)[./-]yyyy$/i.test((e.getAttribute("placeholder")??"").trim()),
@@ -94,10 +95,25 @@ export async function writeKnownField(page,field,value){
    const parent=control.locator("xpath=..");
    const options=parent.locator(":scope > div > button.list-group-item:visible");
    await control.click({timeout:5000});
+   // City/district lists may already contain the right option without filtering.
+   // Match exact normalized Turkish labels (including uppercase), never substrings.
+   const pattern=new RegExp("^\\s*"+text(value).split("").map(c=>{
+    if(c==="İ"||c==="I")return c==="İ"?"[İi]":"[Iı]";
+    return c.replace(/[.*+?^${}()|[\]\\]/g,"\\   await control.click({timeout:5000});
    await control.fill(value,{timeout:5000});
    const option=options.and(parent.getByRole("button",{name:value,exact:true}));
    await option.waitFor({state:"visible",timeout:5000});
    if(await option.count()!==1||!await option.isEnabled())throw Error("Missing or ambiguous autocomplete option");
+   check(page);
+   await option.click({timeout:5000});
+   await options.first().waitFor({state:"hidden",timeout:5000});");
+   }).join("").replace(/ /g,"\\s+")+"\\s*$","iu");
+   const option=options.filter({hasText:pattern});
+   if(!await option.count()){
+    await control.fill(value,{timeout:5000});
+   }
+   await option.first().waitFor({state:"visible",timeout:12000});
+   if(await option.count()!==1||!await option.isEnabled()||text(await option.innerText())!==text(value))throw Error("Missing or ambiguous autocomplete option");
    check(page);
    await option.click({timeout:5000});
    await options.first().waitFor({state:"hidden",timeout:5000});

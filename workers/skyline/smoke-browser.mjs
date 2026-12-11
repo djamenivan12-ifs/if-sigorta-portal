@@ -97,6 +97,11 @@ try{
  await page.locator("button").first().evaluate(e=>e.addEventListener("click",()=>{e.parentElement.parentElement.querySelector("input").value=e.textContent;e.parentElement.hidden=true;}));
  await writeKnownField(page,"nationality","Kamerun");
  assert.equal(await page.locator("input").inputValue(),"Kamerun");
+ // Province options may be uppercase and already visible without typing.
+ await page.setContent('<div><span>İl</span><div><input class="form-control" type="text"><div><button class="list-group-item">KARABÜK</button></div></div></div>');
+ await page.locator("button").evaluate(e=>e.addEventListener("click",()=>{e.parentElement.parentElement.querySelector("input").value=e.textContent;e.parentElement.hidden=true;}));
+ await writeKnownField(page,"province","Karabük");
+ assert.equal(await page.locator("input").inputValue(),"KARABÜK");
  await context.close();
  console.log("IF AUTO Chromium smoke: simulated login, two-year quote, dialog dismissal and annual downloads passed. No provider requests.");
 }finally{await browser.close();}

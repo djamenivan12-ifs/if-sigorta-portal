@@ -19,7 +19,18 @@ export default function IfAutoSettingsForm() {
     } catch (e) { setError(e instanceof Error ? e.message : "Réglages indisponibles."); }
     finally { setBusy(false); }
   }, []);
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/admin/settings/if-auto", { cache: "no-store" })
+      .then(async res => {
+        const body = await res.json();
+        if (!res.ok || !body.success) throw Error(body.error || "Réglages indisponibles.");
+        if (!cancelled) setSettings(body);
+      })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "Réglages indisponibles."); })
+      .finally(() => { if (!cancelled) setBusy(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   async function change(enabled: boolean) {
     if (!settings?.canManage || locked.current || busy || settings.enabled === enabled) return;

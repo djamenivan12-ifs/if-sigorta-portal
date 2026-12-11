@@ -113,4 +113,35 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  console.log('Admin SQL search scope, pagination and storage retention/adoption exclusion verified.');
  console.log('Partner creation and drafts, snapshot isolation, bank concurrency, renewal assignment, SQL pagination, future grids, ledger and outbox leases verified.');
  console.log('Document workflows: adoption, retry, stale version, assignment, full rollback, annual completeness, renewal preservation, outbox uniqueness and privileges verified.');
- }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});
+ 
+ // Queue tests use only this disposable database. The actual operational gate remains OFF.
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211140000_if_auto_queue.sql'),'utf8'));
+ const ready=async(value)=>db.query('update if_auto_settings set worker_ready=$1',[value]);
+ const reserve=async(id)=>(await db.query('select reserve_if_auto_job($1) as result',[id])).rows[0].result;
+ const paid=async(assigned=false)=>{
+   const r=await seed();
+   if(!assigned)await db.query('update insurance_requests set assigned_agent_id=null where id=$1',[r.id]);
+   await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',650,'confirmed',now())",[r.id]);
+   await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[r.id]);
+   return r;
+ };
+ await setAuto(admin,true,2);
+ const dormant=await paid();assert.equal(await reserve(dormant.id),null);
+ assert.equal((await db.query('select count(*)::int as n from if_auto_jobs')).rows[0].n,0);
+ await ready(true);
+ const human=await paid(true);assert.equal(await reserve(human.id),null);
+ const a=await paid();const b=await paid();const stale=await paid();
+ const reservation=await reserve(a.id);assert.equal(reservation.agentCode,'if_auto');
+ assert.equal(await reserve(a.id),null);
+ await assert.rejects(()=>db.query('update insurance_requests set assigned_agent_id=$2 where id=$1',[a.id,agent]),e=>e.code==='40001');
+ await assert.rejects(()=>db.query('delete from insurance_requests where id=$1',[a.id]),e=>e.code==='40001');
+ await db.query('update insurance_requests set assigned_agent_id=$2 where id=$1',[b.id,agent]);assert.equal(await reserve(b.id),null);
+ await setAuto(admin,false,3);assert.equal(await reserve(stale.id),null);
+ await setAuto(admin,true,4);assert.equal(await reserve(stale.id),null);
+ assert.equal((await db.query('select release_if_auto_reservation($1,$2,$3) as result',[a.id,crypto.randomUUID(),'wrong token'])).rows[0].result,false);
+ assert.equal((await db.query('select release_if_auto_reservation($1,$2,$3) as result',[a.id,reservation.leaseToken,'test release'])).rows[0].result,true);
+ await db.query('update insurance_requests set assigned_agent_id=$2 where id=$1',[a.id,agent]);
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_jobs'),e=>e.code==='42501');await assert.rejects(()=>reserve(stale.id),e=>e.code==='42501');await db.exec('reset role');}
+ await ready(false);await setAuto(admin,false,5);
+
+}finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

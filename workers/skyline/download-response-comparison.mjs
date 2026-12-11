@@ -23,13 +23,22 @@ export async function compareObservedPdf({responses,downloads,overflow=false,met
   if(await response.finished()!==null)return blocked("response_incomplete");
   const {responseBodySize}=await req.sizes();
   if(!Number.isSafeInteger(responseBodySize)||responseBodySize<16||responseBodySize>MAX)return blocked("invalid_network_size");
-  if(rawLength!==null&&Number(rawLength)!==responseBodySize)return blocked("network_size_mismatch");
+  // Playwright's encoded network-size metric is not the PDF payload length.
+  // Keep it bounded but report discrepancies separately from exact byte equality.
+  const declaredLength=rawLength===null?null:Number(rawLength);
+  if(await response.headerValue("content-range")!==null)return blocked("partial_response");
   const file=await readFileBytes(download,MAX);
-  if(!envelope(file)||file.length!==responseBodySize)return blocked("invalid_local_pdf");
+  if(!envelope(file))return blocked("invalid_local_pdf");
+  const sizeDiagnostics={declaredLengthPresent:declaredLength!==null,declaredMatchesFile:declaredLength===null?null:declaredLength===file.length,networkMatchesFile:responseBodySize===file.length,networkMatchesDeclared:declaredLength===null?null:responseBodySize===declaredLength};
+  const failed=reason=>({...blocked(reason),sizeDiagnostics});
+  // For identity encoding, a supplied Content-Length still must match the file.
+  if(declaredLength!==null&&declaredLength!==file.length)return failed("declared_file_size_mismatch");
+  // Without Content-Length, require the network size to match before reading.
+  if(declaredLength===null&&responseBodySize!==file.length)return failed("unconfirmed_payload_size");
   const bytes=await response.body();
-  if(!envelope(bytes)||bytes.length!==file.length)return blocked("invalid_response_pdf");
-  if(!bytes.every((b,i)=>b===file[i]))return blocked("response_file_mismatch");
-  return {...base,status:"passed",byteMatch:true,pdfEnvelopeVerified:true,oneResponse:true,oneDownload:true};
+  if(!envelope(bytes)||bytes.length!==file.length)return failed("invalid_response_pdf");
+  if(!bytes.every((b,i)=>b===file[i]))return failed("response_file_mismatch");
+  return {...base,status:"passed",byteMatch:true,pdfEnvelopeVerified:true,oneResponse:true,oneDownload:true,sizeDiagnostics};
  }catch{return blocked("comparison_failed");}
 }
 export function observePdfTransfer(page){

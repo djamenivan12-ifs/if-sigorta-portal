@@ -33,3 +33,19 @@ test("invalid money is distinguishable from unequal money without leaking amount
  assert.equal(r.checks.collectionAmountValid,true);
  assert.equal(r.automaticRetryAllowed,false);
 });
+
+test("Kimlik holder is still submitted by passport; require that exact passport and reject conflicting known secondary ID",()=>{
+ const ctx={...context,client:{...context.client,hasKimlik:true,kimlik:"11111111111"}};
+ assert.equal(compareVisibleReports(c(),p(),ctx).status,"visible_correlation_pending_independent_review");
+ let x=p();x.rows[0][9]="OTHER";x.rows[0][10]="11111111111";
+ let r=compareVisibleReports(c(),x,ctx);
+ assert.equal(r.checks.identityDocument,false);assert.equal(r.identityDiagnostics.submittedField,"passport");assert.equal(r.identityDiagnostics.kimlikExactMatch,true);
+ x=p();x.rows[0][10]="22222222222";r=compareVisibleReports(c(),x,ctx);assert.equal(r.checks.identityDocument,false);assert.equal(r.identityDiagnostics.secondaryConsistent,false);
+ x=p();x.rows[0][9]="***";r=compareVisibleReports(c(),x,ctx);assert.equal(r.identityDiagnostics.passportColumnState,"masked");assert.equal(r.checks.identityDocument,false);
+ assert(!/11111111111|22222222222|TEST123/.test(JSON.stringify(r)));
+});
+test("passport ASCII case normalization, no masked, punctuation or blank matches",()=>{
+ const ctx={...context,client:{...context.client,passport:"ai123"}};
+ let x=p();x.rows[0][9]="AI123";assert.equal(compareVisibleReports(c(),x,ctx).status,"visible_correlation_pending_independent_review");
+ for(const value of ["AI-123","A***3","-",""]) {x=p();x.rows[0][9]=value;assert.equal(compareVisibleReports(c(),x,ctx).checks.identityDocument,false);}
+});

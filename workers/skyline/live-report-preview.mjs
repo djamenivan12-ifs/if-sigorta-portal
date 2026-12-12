@@ -1,3 +1,4 @@
+import {preferredIdentity} from "./client-profile.mjs";
 // Read-only local observation, not financial authorization. Raw table data
 // lives only in local process memory. Never log, persist or upload it.
 const CREDIT=["Tarih","İşlem","Tutar","Bakiye","İşlemi yapan","Açıklama"];
@@ -41,7 +42,18 @@ export function compareVisibleReports(credit,policy,{client,target,limits}={}){
  if(matching.length!==1)return blocked("policy_missing_or_ambiguous");
  const p=matching[0],minute=p.timestamp.slice(0,16);
  const nameMatches=norm(p.name)===norm(target.fullName);
- const documentMatches=client.hasKimlik?norm(p.kimlik)===norm(client.kimlik):norm(p.passport)===norm(client.passport);
+ // The form actually submits preferredIdentity (passport first), even
+ // for a Kimlik holder. Compare that exact document in its proper column.
+ let chosen;try{chosen=preferredIdentity(client);}catch{return blocked("local_identity_missing");}
+ const canonicalId=v=>typeof v==="string"&&/^[A-Za-z0-9]+$/u.test(v.trim())?v.trim().toUpperCase():null;
+ const matchesId=(a,b)=>canonicalId(a)!==null&&canonicalId(a)===canonicalId(b);
+ const state=v=>!v||v==="-"?"empty":/[*•…]/u.test(v)?"masked":canonicalId(v)!==null?"alphanumeric":"other_format";
+ const secondary=chosen.field==="passport"?"kimlik":"passport";
+ const secondaryProvided=canonicalId(client[secondary])!==null;
+ const secondaryAbsent=state(p[secondary])==="empty";
+ const secondaryConsistent=!secondaryProvided||secondaryAbsent||matchesId(p[secondary],client[secondary]);
+ const documentMatches=matchesId(p[chosen.field],chosen.value)&&secondaryConsistent;
+ const identityDiagnostics={submittedField:chosen.field,passportColumnState:state(p.passport),kimlikColumnState:state(p.kimlik),passportExactMatch:matchesId(p.passport,client.passport),kimlikExactMatch:matchesId(p.kimlik,client.kimlik),secondaryConsistent};
  const allowed=Array.isArray(limits.approvedProducts)&&limits.approvedProducts.some(x=>{
   // Explicit mapping only for observed GULF ECO label. Other companies
   // need their own verified label mapping, no substring matching.
@@ -62,7 +74,7 @@ export function compareVisibleReports(credit,policy,{client,target,limits}={}){
   receivableAmountValid:Number.isSafeInteger(p.receivable),
   receivableMatchesCollection:Number.isSafeInteger(p.receivable)&&Number.isSafeInteger(p.collected)&&p.receivable===p.collected
  };
- if(!Object.values(checks).every(Boolean))return {...blocked("policy_fields_mismatch"),checks,failedChecks:Object.keys(checks).filter(k=>!checks[k])};
+ if(!Object.values(checks).every(Boolean))return {...blocked("policy_fields_mismatch"),checks,failedChecks:Object.keys(checks).filter(k=>!checks[k]),...(!documentMatches?{identityDiagnostics}:{})};
  const sameMinute=debits.map((r,i)=>({r,i})).filter(x=>x.r.minute===minute);
  if(sameMinute.length!==1||policies.filter(r=>r.timestamp.slice(0,16)===minute).length!==1)return blocked("same_minute_ambiguity");
  const {r:d,i}=sameMinute[0];

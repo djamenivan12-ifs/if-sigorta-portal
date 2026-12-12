@@ -1,6 +1,7 @@
 import {lstat,readFile} from "node:fs/promises";
 import {loadPilotInputs} from "./pilot-preflight.mjs";
 import {resolveCoverageStart} from "./coverage-start.mjs";
+import {preferredIdentity} from "./client-profile.mjs";
 import {coverageAnniversary} from "./supervised-prepare.mjs";
 import {validReviewTarget} from "./policy-text-review.mjs";
 import {validatePolicyPair} from "./policy-pair.mjs";
@@ -20,8 +21,8 @@ export function checkPolicyBinding(client,config,{pair=false}={}){
  const names=[norm(client.firstName+" "+client.lastName),norm(client.lastName+" "+client.firstName)];
  if(targets.some(p=>!names.includes(norm(p.fullName))))issues.push("insured_name_mismatch");
  if(targets[0].startDate!==start||targets.at(-1).endDate!==coverageAnniversary(start,client.durationYears)||(pair&&targets[0].endDate!==coverageAnniversary(start,1)))issues.push("coverage_period_mismatch");
- const expectedId=client.hasKimlik?client.kimlik:client.passport;
- if(targets.some(p=>p.documentId!==undefined&&norm(p.documentId)!==norm(expectedId)))issues.push("document_id_mismatch");
+ let expectedId;try{expectedId=preferredIdentity(client).value;}catch{return report(["client_document"]);}
+ if(targets.some(p=>p.documentId!==undefined&&p.documentId.toUpperCase()!==expectedId.toUpperCase()))issues.push("document_id_mismatch");
  return report(issues);
 }
 export async function loadBoundPolicy({pair=false,root=new URL("./",import.meta.url)}={}){

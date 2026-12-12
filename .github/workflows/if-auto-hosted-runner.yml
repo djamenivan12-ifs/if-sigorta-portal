@@ -1,0 +1,33 @@
+name: IF AUTO hosted runner contract
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - 'workers/skyline/hosted-synthetic-runner*'
+      - 'workers/skyline/run-hosted-synthetic.mjs'
+      - '.github/workflows/if-auto-hosted-runner.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run mocked contracts without secrets
+        run: node --test workers/skyline/hosted-synthetic-runner.test.mjs
+      - name: Verify CLI default deny
+        shell: bash
+        run: |
+          set +e
+          output=$(env -u IF_AUTO_HOSTED_SYNTHETIC -u IF_AUTO_TEST_TOKEN node workers/skyline/run-hosted-synthetic.mjs)
+          code=$?
+          set -e
+          test "$code" -eq 1
+          test "$output" = '{"status":"blocked","reason":"explicit_test_opt_in_required"}'

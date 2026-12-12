@@ -229,3 +229,23 @@ export async function supervisedPrepare(page,client,ask,progress=()=>{},widgetRe
  // Start date remains a manual gate until the actual live widget is identified.
  return {mode:plan.mode,automatic,manual,startDateVerified:startVerified,endDateDetected,endDateVerified,quotePerformed:false,purchasePerformed:false};
 }
+
+ // Read-only revalidation. Never refill or infer a missing form after a quote.
+ // Return fixed checks, not the observed values or raw exceptions.
+export async function recheckPreparedDossier(page,client,{reader=read}={}){
+ const base={mode:"prepared_dossier_recheck",purchasePerformed:false,purchaseAuthorized:false};
+ const checks={};
+ let chosen,start,end;
+ try{check(page);chosen=preferredIdentity(client);start=resolveCoverageStart(client);end=coverageAnniversary(start,client.durationYears);}catch{return {...base,status:"blocked",reason:"invalid_context"};}
+ if(!end)return {...base,status:"blocked",reason:"invalid_period"};
+ const expected={identityDocument:chosen.value,...Object.fromEntries([...identity,...address].map(k=>[k,client[k]])),startDate:start,endDate:end,durationYears:client.durationYears};
+ for(const [field,value] of Object.entries(expected)){
+  try{
+   check(page);
+   const actual=await reader(page,field==="identityDocument"?chosen.field:field);
+   checks[field]=field==="identityDocument"?typeof actual==="string"&&/^[A-Za-z0-9]+$/u.test(actual.trim())&&actual.trim().toUpperCase()===value.toUpperCase():field==="durationYears"?actual===value:typeof value==="string"&&value.trim().length>0&&text(actual)===text(value);
+  }catch{checks[field]=false;}
+ }
+ try{check(page);}catch{return {...base,status:"blocked",reason:"form_changed"};}
+ return {...base,status:Object.values(checks).every(Boolean)?"dossier_rechecked":"blocked",checks,failedChecks:Object.keys(checks).filter(k=>!checks[k])};
+}

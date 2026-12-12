@@ -34,7 +34,9 @@ export function describeOfferTable(table){
  const headerCells=header?[...header.querySelectorAll(":scope > th,:scope > td")]:[];
  const headers=headerCells.map(c=>known(c.innerText,headerWords)??"other");
  const col=headers.indexOf("Tahsilat");
- const visibleRows=[...table.querySelectorAll("tbody tr")].filter(r=>r.getClientRects().length&&r.querySelector("td"));
+ const visible=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility==="visible";
+ const visibleRows=[...table.querySelectorAll("tbody tr")].filter(r=>r.closest("table")===table&&visible(r)&&r.querySelector("td"));
+ let controlsTruncated=false;
  const rows=visibleRows.slice(0,60).map(r=>{
   const cells=[...r.querySelectorAll(":scope > td")];
   const descriptors=cells.map((c,index)=>{
@@ -77,7 +79,9 @@ export function describeOfferTable(table){
      }
     }
    }
-   const controls=[...c.querySelectorAll("button,a,[role=button]")].filter(e=>e.getClientRects().length).slice(0,8).map(e=>{
+   const visibleControls=[...c.querySelectorAll("button,a,[role=button]")].filter(visible);
+   if(visibleControls.length>8)controlsTruncated=true;
+   const controls=visibleControls.slice(0,8).map(e=>{
     const attrs=[e.textContent,e.getAttribute("title"),e.getAttribute("aria-label")];
     const actionLabels=["Kredi ile anında kes","Kart ile öde","Satın Al","Poliçe Satın Al","Poliçe Kes","Poliçe Kesimi","Poliçe Oluştur","Poliçeleştir","Onayla","Onay","Satın Alma","Teklif Al","Teklif Oluştur","Teklif","Detay","Detaylar","Detay Gör","Detayları Gör","Bilgi","Görüntüle","İndir","PDF","Teminat","Teminatlar","Teminat Detayları","Yazdır","Hesapla","Fiyat Al","Sorgula","Yenile","İptal","Satın Alınamaz","Satın Alınabilir","Poliçe Kesilemez","Başarılı","Hata","Uyarı"];
     const title=known(e.getAttribute("title"),actionLabels);
@@ -98,7 +102,7 @@ export function describeOfferTable(table){
   }).filter(c=>c.companies.length||c.products.length||c.controls.length||c.imageCount);
   return {cells:cells.map((c,i)=>i===col?c.innerText:""),descriptors};
  });
- return {headers,rows:rows.map(r=>r.cells),descriptors:rows.map(r=>r.descriptors),truncated:visibleRows.length>60};
+ return {headers,rows:rows.map(r=>r.cells),descriptors:rows.map(r=>r.descriptors),truncated:visibleRows.length>60||controlsTruncated};
 }
 
 // Diagnostic ranking only; observed price is not a purchase authorization.

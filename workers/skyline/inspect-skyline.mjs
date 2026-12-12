@@ -5,7 +5,8 @@ import {beginPilotJournal,stopPilotAtPreview} from "./pilot-journal.mjs";
 import {loadPilotInputs} from "./pilot-preflight.mjs";
 import {loadBoundPolicy} from "./pilot-policy-binding.mjs";
 import {buildBoundPairReviewTargets,recoverIssuedPolicy} from "./bound-document-review.mjs";
-import { supervisedPrepare } from "./supervised-prepare.mjs";
+import {supervisedPrepare,recheckPreparedDossier} from "./supervised-prepare.mjs";
+import {recheckIssuanceCandidate} from "./pre-issuance-recheck.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
 import { simulateSelection } from "./simulate-selection.mjs";
@@ -145,6 +146,11 @@ try{
    if(pilotJournal){if(report.startDateVerified!==true||report.endDateVerified!==true)throw Error("pilot_form_unverified");await pilotJournal.advance("form_verified");}
    if(process.argv.includes("--quote")){
     stage="supervised_prepare/quote_preview";
+    if(pilotJournal){
+     const checkBeforeQuote=await recheckPreparedDossier(target,client);
+     console.log(JSON.stringify({checkBeforeQuote},null,2));
+     if(checkBeforeQuote.status!=="dossier_rechecked")throw Error("pilot_dossier_changed");
+    }
     const quotes=await requestSupervisedQuote(target,report,async prompt=>(await terminal.question(prompt)).trim());
     console.log(JSON.stringify(quotes,null,2));
     if(pilotJournal){if(quotes.quotePerformed!==true||quotes.purchasePerformed!==false)throw Error("pilot_quote_unverified");await pilotJournal.advance("quote_verified");}
@@ -162,7 +168,12 @@ try{
      const unchanged=JSON.stringify(current.tables)===JSON.stringify(quotes.tables)&&JSON.stringify(current.rankedOffers)===JSON.stringify(quotes.rankedOffers)&&JSON.stringify(current.offerStructure)===JSON.stringify(quotes.offerStructure);
      const preview=unchanged?previewWithObservedCredit(report,quotes,limits,credit):{mode:"observed_credit_preview",status:"blocked",reason:"quote_changed",purchasePerformed:false,financialInputsVerified:false,eligibilityVerified:false};
      console.log(JSON.stringify({observedCreditPreview:preview},null,2));
-     if(pilotJournal)console.log(JSON.stringify(await stopPilotAtPreview(pilotJournal,report,quotes,preview),null,2));
+     if(pilotJournal){
+      const finalRecheck=await recheckIssuanceCandidate(target,{client,preparation:report,quote:quotes,limits,credit});
+      console.log(JSON.stringify({finalRecheck},null,2));
+      const safePreview=finalRecheck.status==="candidate_rechecked_not_authorized"?preview:{...preview,status:"blocked",reason:finalRecheck.reason};
+      console.log(JSON.stringify(await stopPilotAtPreview(pilotJournal,report,quotes,safePreview),null,2));
+     }
     }else if(process.argv.includes("--simulate")&&quotes.quotePerformed){
      stage="supervised_prepare/selection_simulation";
      const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));

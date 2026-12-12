@@ -13,6 +13,7 @@ import { downloadPolicyPreview } from "./history-download.mjs";
 import { previewPolicyPair } from "./policy-pair.mjs";
 import { inspectPolicyHistory,isHistoryUrl } from "./inspect-history.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
+import {inspectDebitHistory,isDebitInspectionRoute} from "./inspect-debit-history.mjs";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
@@ -72,6 +73,13 @@ try{
    }else console.log(JSON.stringify(await previewHistoryMatch(histories[0],target),null,2));
   }else console.log(JSON.stringify(await inspectPolicyHistory(histories[0]),null,2));
   await terminal.question("Inspection terminée. Appuyez sur Entrée pour fermer le navigateur. ");
+ }else if(process.argv.includes("--debit-history")){
+  stage="debit_history_structure";
+  console.log("Connectez-vous manuellement. Si Skyline propose un historique des mouvements de crédit ou du compte, ouvrez-le en lecture seule. Sinon restez sur Ana Sayfa. Aucun achat, paiement ou demande de crédit.");
+  await terminal.question("Fermez les autres onglets Skyline. Lorsque la page à inspecter est visible, appuyez sur Entrée. ");
+  const views=context.pages().filter(p=>!p.isClosed()&&isDebitInspectionRoute(p.url()));
+  console.log(JSON.stringify(views.length===1?await inspectDebitHistory(views[0]):{status:"page_missing_or_ambiguous",debitVerified:false,purchasePerformed:false},null,2));
+  await terminal.question("Lecture seule terminée. Appuyez sur Entrée pour fermer le navigateur. ");
  }else if(process.argv.includes("--credit")){
   stage="credit_dashboard";
   console.log("Connectez-vous manuellement et restez sur Ana Sayfa. Ne remplissez rien et ne cliquez pas sur Gönder.");

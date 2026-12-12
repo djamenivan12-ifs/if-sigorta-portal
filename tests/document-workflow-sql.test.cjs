@@ -385,6 +385,27 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await recipientCase(false,'partner','partner_policy_available',null);
  await recipientCase(true,'partner','policy_available',null);
  console.log('IF AUTO recipient fixture: partner route, inactive partner suppression, mismatched template suppression, accepted vs delivered status, late failure ignored. No external messages.');
+ // Archive queue model reproduces the production table's relevant FK.
+ // No storage archive, scheduled dispatch, or production URL is invoked.
+ await db.exec("create table public.cancelled_archive_queue(request_id uuid primary key references public.insurance_requests(id) on delete cascade); create table public.cancelled_request_archives(id uuid primary key);");
+ const archiveGuard=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261207133033_prevent_archived_request_id_reuse.sql'),'utf8');
+ await db.exec(archiveGuard);
+ await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-archive-guard-candidate.sql'),'utf8'));
+ const ordinary=await seed('cancelled');
+ await db.query("update insurance_requests set status='cancelled' where id=$1",[zz.id]);
+ await db.query("insert into cancelled_archive_queue(request_id) values($1),($2)",[ordinary.id,zz.id]);
+ assert.equal((await db.query("select count(*)::int n from cancelled_archive_queue where request_id=$1",[ordinary.id])).rows[0].n,1);
+ assert.equal((await db.query("select count(*)::int n from cancelled_archive_queue where request_id=$1",[zz.id])).rows[0].n,0);
+ assert.equal((await db.query("select job_state,intent_state,posted from if_auto_archive_review where request_id=$1",[zz.id])).rows[0].posted,true);
+ await assert.rejects(()=>db.query("delete from insurance_requests where id=$1",[zz.id]),e=>e.code==='23503');
+ assert.equal((await db.query("select count(*)::int n from if_auto_purchase_intents where request_id=$1",[zz.id])).rows[0].n,1);
+ // The original production archived-ID guard stays in place.
+ const archived=crypto.randomUUID();
+ await db.query("insert into cancelled_request_archives values($1)",[archived]);
+ await assert.rejects(()=>db.query("update insurance_requests set id=$2 where id=$1",[ordinary.id,archived]),e=>e.code==='PDU02');
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_archive_review'),e=>e.code==='42501');await db.exec('reset role');}
+ console.log('IF AUTO archive candidate: ordinary queue preserved; completed intent retained; archived ID reuse rejected; review private.');
+
 
 
 }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

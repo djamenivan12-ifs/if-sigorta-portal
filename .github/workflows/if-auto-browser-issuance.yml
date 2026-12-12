@@ -6,6 +6,7 @@ on:
       - 'workers/skyline/**'
       - 'tests/fixtures/if-auto-*.mjs'
       - 'tests/fixtures/if-auto-policy-recipient-candidate.sql'
+      - 'tests/fixtures/if-auto-archive-guard-candidate.sql'
       - 'tests/document-workflow-sql.test.cjs'
       - 'supabase/migrations/**'
       - '.github/workflows/if-auto-browser-issuance.yml'

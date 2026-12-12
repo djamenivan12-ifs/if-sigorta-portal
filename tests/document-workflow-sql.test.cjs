@@ -397,7 +397,8 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal((await db.query("select count(*)::int n from cancelled_archive_queue where request_id=$1",[ordinary.id])).rows[0].n,1);
  assert.equal((await db.query("select count(*)::int n from cancelled_archive_queue where request_id=$1",[zz.id])).rows[0].n,0);
  assert.equal((await db.query("select job_state,intent_state,posted from if_auto_archive_review where request_id=$1",[zz.id])).rows[0].posted,true);
- await assert.rejects(()=>db.query("delete from insurance_requests where id=$1",[zz.id]),e=>e.code==='23503');
+ // PostgreSQL RESTRICT may use 23001; NO ACTION uses 23503. Require the exact intent FK.
+ await assert.rejects(()=>db.query("delete from insurance_requests where id=$1",[zz.id]),e=>["23001","23503"].includes(e.code)&&e.constraint==="if_auto_purchase_intents_request_id_fkey");
  assert.equal((await db.query("select count(*)::int n from if_auto_purchase_intents where request_id=$1",[zz.id])).rows[0].n,1);
  // The original production archived-ID guard stays in place.
  const archived=crypto.randomUUID();

@@ -356,5 +356,35 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  console.log('IF AUTO recipient candidate: immutable direct snapshot, invalid destination suppressed, policy completion and admin event preserved. No actual messages sent.');
  assert.equal((await db.query("select count(*)::int n from payment_decision_operations where request_id=$1",[zz.id])).rows[0].n,1);
  console.log('IF AUTO full synthetic two-year flow: real payment decision SQL, quote, debit, actual fixture PDF bytes, private memory storage, atomic completion, rollback and unique outbox events verified.');
+ // No provider call: fake response identifier solely in this disposable database.
+ const notificationLease=crypto.randomUUID();
+ await db.query("update notification_outbox set status='processing',lease_token=$2,leased_at=now() where id=$1",[safeEvent.id,notificationLease]);
+ assert.equal((await db.query("select finish_notification_result($1,$2,null,'wamid-if-auto-fixture') as ok",[safeEvent.id,notificationLease])).rows[0].ok,true);
+ assert.equal((await db.query("select delivery_status from notification_outbox where id=$1",[safeEvent.id])).rows[0].delivery_status,'accepted');
+ assert.equal((await db.query("select record_notification_delivery('wamid-if-auto-fixture','delivered',now(),null,null) as ok")).rows[0].ok,true);
+ await db.query("select record_notification_delivery('wamid-if-auto-fixture','failed',now(),'late fixture failure',null)");
+ assert.equal((await db.query("select delivery_status from notification_outbox where id=$1",[safeEvent.id])).rows[0].delivery_status,'delivered');
+ // Additional synthetic completed-job insert cases target the recipient guard,
+ // not a new provider purchase or a repeat of the entire issuance pipeline.
+ async function recipientCase(active,source,template,expected){
+  const x=await seed('policy_available');
+  await db.query("update partners set is_active=$2,whatsapp_country_code='+1',whatsapp_number='2025550147' where id=$1",[partnerId,active]);
+  await db.query("update insurance_requests set source=$2,partner_id=$3,client_snapshot=$4 where id=$1",[x.id,source,source==='partner'?partnerId:null,JSON.stringify({first_name:'Synthetic Insured',whatsapp_country_code:'+1',whatsapp_number:'2025550199'})]);
+  // Reuse a completed fixture's actual verified intent values; transaction
+  // rolls back these deliberately modeled state rows after each assertion.
+  await db.exec('begin');
+  try {
+   const j=(await db.query("insert into if_auto_jobs(request_id,setting_revision,state) values($1,12,'completed') returning id",[x.id])).rows[0].id;
+   await db.query("insert into if_auto_purchase_intents(job_id,request_id,company_id,rate_id,product,quoted_cost,observed_credit,purchase_cap,quote_observed_at,state,confirmed_cost,provider_reference,verified_at) select $1,$2,company_id,rate_id,product,quoted_cost,observed_credit,purchase_cap,quote_observed_at,'verified',confirmed_cost,$3,now() from if_auto_purchase_intents where request_id=$4",[j,x.id,'TEST-RECIPIENT-'+j,z.id]);
+   const row=(await db.query("insert into notification_outbox(event_key,request_id,template,payload) values($1,$2,$3,$4) returning status,payload,delivery_error",[x.id+':policy_available',x.id,template,JSON.stringify({phoneNumber:'12025550199',firstName:'Wrong fixture recipient'})])).rows[0];
+   if(expected){assert.equal(row.status,'pending');assert.equal(row.payload.phoneNumber,expected);assert.equal(row.payload.clientName,'Synthetic Insured');}
+   else{assert.equal(row.status,'failed');assert.equal(row.payload.phoneNumber,undefined);}
+  } finally {await db.exec('rollback');}
+ }
+ await recipientCase(true,'partner','partner_policy_available','12025550147');
+ await recipientCase(false,'partner','partner_policy_available',null);
+ await recipientCase(true,'partner','policy_available',null);
+ console.log('IF AUTO recipient fixture: partner route, inactive partner suppression, mismatched template suppression, accepted vs delivered status, late failure ignored. No external messages.');
+
 
 }finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -29,7 +29,7 @@ try{
   assert.equal(body.status,"staging_storage_verified");
   for(const field of ["authenticatedGitHubWorkflow","hostedDatabaseRead","automationDisabled","uploadVerified","copyVerified","byteIntegrityVerified","anonymousDownloadBlocked","temporaryFilesRemoved","temporaryActorsRemoved","hostedTransactionalCompletionVerified","accountingFreezeVerified","twoDistinctAnnualFiles","missingPreparationRejected","uniqueOutboxVerified","transactionRolledBack"])assert.equal(body[field],true);
   for(const field of ["realCustomerDataUsed","providerContacted","purchasePerformed"])assert.equal(body[field],false);
-  console.log(JSON.stringify({regression:"post_staging_accounting_parity",...body},null,2));
+  console.log(JSON.stringify({regression:"post_staging_nationality_archive_foundation",...body},null,2));
   phase="replay_check";
   const replay=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+value},redirect:"error",signal:AbortSignal.timeout(15000)});
   assert.equal(replay.status,409);await replay.body?.cancel();console.log("Replay blocked.");

@@ -66,15 +66,16 @@ try{
    },
    reloadAndObserve:async()=>{
     if(!isCreditDashboard(first.page.url()))throw Error("unexpected_dashboard");
-    await first.page.reload({waitUntil:"domcontentloaded",timeout:30000});
+    console.log("Dans le navigateur, actualisez Ana Sayfa avec F5. Si la page de connexion réapparaît, ne vous reconnectez pas.");
+    if((await terminal.question("Quand la page est stabilisée, tapez OK : ")).trim()!=="OK")throw Error("cancelled");
     return observe(first);
    },
    newTabAndObserve:async()=>{
-    const page=await first.context.newPage();
-    try{
-     await page.goto(origin+"/",{waitUntil:"domcontentloaded",timeout:30000});
-     return await observe({page,context:first.context},2);
-    }finally{await page.close();}
+    console.log("Gardez le premier onglet ouvert. Ouvrez un nouvel onglet vide avec Ctrl+T et saisissez https://skylinegroupsigorta.com/ . Ne dupliquez pas le premier onglet. Si une connexion est demandée, ne vous reconnectez pas.");
+    if((await terminal.question("Quand le nouvel onglet est stabilisé, tapez OK : ")).trim()!=="OK")throw Error("cancelled");
+    const pages=first.context.pages().filter(p=>!p.isClosed()&&p!==first.page);
+    if(pages.length!==1)throw Error("unexpected_tab_count");
+    return observe({page:pages[0],context:first.context},2);
    }
   });
  }else{

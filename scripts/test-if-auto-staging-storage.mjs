@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 const audience="if-auto-staging-storage-smoke",endpoint="https://zgqbjbrsagsbliemytqo.supabase.co/functions/v1/if-auto-staging-storage-smoke";
 let phase="anonymous_check";
 try{
+ // Regression after staged PT409 changes: the original hosted probe must still
+ // reject unsupported methods and unauthenticated calls before any fixture writes.
+ const unsupported=await fetch(endpoint,{method:"GET",redirect:"error",signal:AbortSignal.timeout(15000)});
+ assert.equal(unsupported.status,405);
+ await unsupported.body?.cancel();
  const anonymous=await fetch(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(15000)});
  assert.equal(anonymous.status,401);
+ await anonymous.body?.cancel();
  phase="oidc_url";
  const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
  if(url.protocol!=="https:"||url.username||url.password||url.port||!(/^[a-z0-9-]+\.actions\.githubusercontent\.com$/.test(url.hostname)))throw Error("invalid_oidc_endpoint");
@@ -24,6 +30,6 @@ try{
   console.log(JSON.stringify(body,null,2));
   phase="replay_check";
   const replay=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+value},redirect:"error",signal:AbortSignal.timeout(15000)});
-  assert.equal(replay.status,409);console.log("Replay blocked.");
+  assert.equal(replay.status,409);await replay.body?.cancel();console.log("Replay blocked.");
  }
 }catch{console.error(JSON.stringify({status:"staging_probe_failed",phase}));process.exitCode=1;}

@@ -5,7 +5,7 @@ const STAGES=["response_capture","browser_bytes","initialization","network_guard
 const REASONS=["history_route_changed","response_read_failed","unexpected_request_count","fixture_mismatch","unexpected_page","Form navigation changed","Missing or ambiguous control","Control unavailable","Unverified select","Missing or ambiguous select option","Unverified date widget","Write verification failed","ambiguous_form_not_blocked","annual_match_failed","download_button_missing","wrong_file","stream_unavailable","pdf_byte_mismatch","pdf_truncated","duplicate_not_blocked","unexpected_network_attempt","unsupported_method","missing_method","timeout","download_denied","other_exception"];
 const CHECKS=["formRules","ambiguousFormBlocked","annualPairMatched","responseTransfersVerified","duplicatePeriodBlocked","syntheticOnly"];
 const EXPECTED_PDFS=["%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 58 >>\nstream\nBT /F1 12 Tf 40 700 Td (SYNTHETIC ONLY - TEST-2027) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n418\n%%EOF\n","%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 58 >>\nstream\nBT /F1 12 Tf 40 700 Td (SYNTHETIC ONLY - TEST-2028) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n418\n%%EOF\n"];
-const VERSION="staging-v1";
+const VERSION="staging-cron-v2";
 function transferVerified(data){return Array.isArray(data?.transfers)&&data.transfers.length===2&&data.transfers.every((bytes,i)=>Array.isArray(bytes)&&bytes.length===EXPECTED_PDFS[i].length&&bytes.every((byte,j)=>byte===EXPECTED_PDFS[i].charCodeAt(j)))&&data.historyRequests===1&&Array.isArray(data.pdfRequests)&&data.pdfRequests.length===2&&data.pdfRequests.every(n=>n===1)&&Array.isArray(data.responseBodyVerified)&&data.responseBodyVerified.length===2&&data.responseBodyVerified.every(v=>typeof v==="boolean")&&Array.isArray(data.xhrCaptureVerified)&&data.xhrCaptureVerified.length===2&&data.xhrCaptureVerified.every(v=>typeof v==="boolean")&&data.responseBodyVerified.every((v,i)=>v||data.xhrCaptureVerified[i])&&Array.isArray(data.jsonRequests)&&data.jsonRequests.length===2&&data.jsonRequests.every(n=>n===1);}
 const reply=(data,status=200)=>Response.json({...data,version:VERSION},{status,headers:{"Cache-Control":"no-store"}});
 // Exact staging target; never accepts a configurable URL or service key.
@@ -63,10 +63,20 @@ export async function runSyntheticCycle(env,{fetcher=fetch,runBrowser}={}){
   return report(outcome,{browserAttempted,closedGateBefore:true,closedGateAfter:true,syntheticJobRecorded:true,manualReviewRequired:!passed,...(passed?{pdfBytes:b.pdfBytes,browserMs:Number.isSafeInteger(b.browserMs)&&b.browserMs>=0?b.browserMs:null}:{})});
  }catch{return report("blocked",{reason:phase+"_unavailable",manualReviewRequired:phase!=="preflight",browserAttempted});}
 }
+// The dashboard's predefined quarter-hour schedule may use an equivalent
+// spelling. Accept only these explicit equivalents, not arbitrary schedules.
+const quarterHourCron=cron=>typeof cron==="string"&&[SCHEDULER_CRON,"0,15,30,45 * * * *","0/15 * * * *"].includes(cron.trim().replace(/\s+/g," "));
 export async function scheduled(controller,env){
- if(controller.cron!==SCHEDULER_CRON||env.IF_AUTO_SYNTHETIC_JOB_MODE!=="synthetic-only")return;
+ controller.noRetry?.();
+ const cronMatched=quarterHourCron(controller.cron);
+ const syntheticMode=env.IF_AUTO_SYNTHETIC_JOB_MODE==="synthetic-only";
+ console.log(JSON.stringify({event:"if_auto_cron_received",cronMatched,syntheticMode,syntheticOnly:true}));
+ if(!cronMatched||!syntheticMode){
+  console.warn(JSON.stringify({event:"if_auto_cron_blocked",reason:!cronMatched?"unexpected_schedule":"synthetic_mode_disabled",syntheticOnly:true}));
+  return;
+ }
  const result=await runSyntheticCycle(env);
- console.log(JSON.stringify(result)); // Fixed status fields only, no leases/tokens.
+ console.log(JSON.stringify({event:"if_auto_cron_result",...result})); // Never log leases/tokens.
 }
 
 export async function handle(request,env,fetcher=fetch){

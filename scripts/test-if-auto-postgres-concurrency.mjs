@@ -78,6 +78,19 @@ try{
  assert.equal(query("SELECT count(*) FROM insurance_company_withdrawals;"),"1");
  assert.equal(query("SELECT amount FROM insurance_company_deposits WHERE insurance_company_id='"+company+"';"),"1000");
  assert.equal(query("SELECT status FROM insurance_requests WHERE id='"+manual+"';"),"payment_confirmed");
+
+// Verify forward compatibility patch on the same already-initialized DB.
+// Before patch, legacy tests above prove the unchanged accounting semantics.
+sync(["-f","tests/fixtures/if-auto-business-conflict-candidate.sql"]);
+sync(["-f","tests/fixtures/if-auto-business-conflict-candidate.sql"]); // idempotent
+rejectCode(await concurrent("SET ROLE service_role; UPDATE insurance_cost_rates SET real_cost=415 WHERE id='"+rate+"';").result,"PT409");
+rejectCode(await concurrent("SET ROLE service_role; INSERT INTO insurance_company_withdrawals VALUES ('"+company+"',1,null);").result,"PT409");
+rejectCode(await concurrent("SET ROLE service_role; UPDATE insurance_requests SET actual_insurance_cost=51 WHERE id='"+oldManual+"';").result,"PT409");
+rejectCode(await concurrent("SET ROLE service_role; UPDATE insurance_companies SET is_active=false WHERE id='"+company+"';").result,"PT409");
+assert.equal(query("SELECT count(*) FROM if_auto_purchase_intents;"),"1");
+assert.equal(query("SELECT amount FROM insurance_company_deposits WHERE insurance_company_id='"+company+"';"),"1000");
+console.log(JSON.stringify({businessConflictsReturnHttp409:true,legacyIntentPreserved:true,fixtureOnly:true,productionConnected:false}));
+
  query("UPDATE if_auto_settings SET enabled=false,worker_ready=false;");
  console.log(JSON.stringify({status:"postgres_independent_connections_verified",oneAutomaticIntent:true,manualCommitmentDuringLockRejected:true,manualWithdrawalDuringLockRejected:true,manualWritesAfterIntentRejected:true,rateCreditAndExistingCommitmentChangesRejected:true,unrelatedCompanyAllowed:true,fixtureOnly:true,productionConnected:false},null,2));
 }finally{if(first.child.exitCode===null)first.child.kill();}

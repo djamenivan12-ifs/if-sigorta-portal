@@ -47,8 +47,22 @@ export function compareVisibleReports(credit,policy,{client,target,limits}={}){
   // need their own verified label mapping, no substring matching.
   return x.company==="GULF"&&x.product==="ECO"&&norm(p.company)===norm("GULF SİGORTA ECO");
  });
- if(!nameMatches||!documentMatches||p.end!==target.endDate||!allowed||p.product!=="Yabancı Sağlık"||p.payment!=="Kredi"||p.status!=="Aktif"||
- !Number.isSafeInteger(p.collected)||p.collected<=0||p.collected>limits.maxCents||p.receivable!==p.collected)return blocked("policy_fields_mismatch");
+ // Fixed boolean diagnostics only; never expose a client's identifiers,
+ // provider labels, amounts on mismatches, or the contents of a report row.
+ const checks={
+  insuredName:nameMatches,
+  identityDocument:documentMatches,
+  endDate:p.end===target.endDate,
+  approvedCompanyProduct:allowed,
+  productType:p.product==="Yabancı Sağlık",
+  creditPayment:p.payment==="Kredi",
+  activeStatus:p.status==="Aktif",
+  collectionAmountValid:Number.isSafeInteger(p.collected)&&p.collected>0,
+  withinLocalCap:Number.isSafeInteger(p.collected)&&p.collected>0&&p.collected<=limits.maxCents,
+  receivableAmountValid:Number.isSafeInteger(p.receivable),
+  receivableMatchesCollection:Number.isSafeInteger(p.receivable)&&Number.isSafeInteger(p.collected)&&p.receivable===p.collected
+ };
+ if(!Object.values(checks).every(Boolean))return {...blocked("policy_fields_mismatch"),checks,failedChecks:Object.keys(checks).filter(k=>!checks[k])};
  const sameMinute=debits.map((r,i)=>({r,i})).filter(x=>x.r.minute===minute);
  if(sameMinute.length!==1||policies.filter(r=>r.timestamp.slice(0,16)===minute).length!==1)return blocked("same_minute_ambiguity");
  const {r:d,i}=sameMinute[0];

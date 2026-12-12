@@ -127,6 +127,30 @@ console.log(JSON.stringify({businessConflictsReturnHttp409:true,legacyIntentPres
  assert.equal(query("SELECT sum(amount) FROM insurance_company_deposits WHERE insurance_company_id='"+company+"';"),"1000");
  console.log(JSON.stringify({manualAccountingRpcActionsBlocked:refused.length,otherCompanyDepositAllowed:true,idempotentReplay:true,noRejectedOperationPersisted:true,fixtureOnly:true,productionConnected:false}));
 
+
+ // Actual refund RPC code from existing repository migration, on modeled
+ // disposable refund schema. Existing reserved intent cannot be refunded.
+ query("ALTER TABLE public.payments ADD COLUMN id uuid DEFAULT gen_random_uuid() UNIQUE, ADD COLUMN verified_at timestamptz DEFAULT now();");
+ const refundMigration=readFileSync("supabase/migrations/20260924124540_client_refunds.sql","utf8");
+ const refundDDL=refundMigration.slice(refundMigration.indexOf("create table public.client_refunds"),refundMigration.indexOf("insert into storage.buckets"));
+ assert(refundDDL.includes("create function public.record_client_refund"));
+ query(refundDDL.replace(/(errcode\s*=\s*)'40001'/gi,"$1'PT409'"));
+ sync(["-f","tests/fixtures/if-auto-refund-guard-candidate.sql"]);
+ const payId=id=>query("SELECT id FROM payments WHERE request_id='"+id+"';");
+ const refund=id=>"SET ROLE service_role; SELECT record_client_refund('"+admin+"','"+randomUUID()+"','"+payId(id)+"',10,'"+today+"','cash','SYNTHETIC','SYNTHETIC',null);";
+ rejectCode(await concurrent(refund(a)).result,"PT409");
+ rejectCode(await concurrent(refund(b)).result,"PT409");
+ const fresh=()=>{const id=randomUUID();query("INSERT INTO insurance_requests(id,status,source,insurance_start_date,request_code) VALUES ('"+id+"','waiting_payment','direct','2027-01-01','TEST'); INSERT INTO payments(request_id,status,expected_amount) VALUES ('"+id+"','confirmed',650); UPDATE insurance_requests SET status='payment_confirmed' WHERE id='"+id+"';");return id;};
+ const queued=fresh(); query(refund(queued));
+ assert.equal(query("SELECT state FROM if_auto_jobs WHERE request_id='"+queued+"';"),"released");
+ assert.equal(query("SET ROLE service_role; SELECT reserve_if_auto_job('"+queued+"') IS NULL;"),"t");
+ const safe=fresh(), safeLease=reserve(safe);
+ assert.equal(query("SET ROLE service_role; SELECT release_if_auto_reservation('"+safe+"','"+safeLease.leaseToken+"','fixture safe release');"),"t");
+ query(refund(safe));
+ assert.equal(query("SELECT count(*) FROM client_refunds;"),"2");
+ assert.equal(query("SELECT count(*) FROM if_auto_purchase_intents;"),"1");
+ console.log(JSON.stringify({reservedRefundRejected:true,queuedRefundReleased:true,refundAllowedAfterSafeRelease:true,fixtureOnly:true,productionConnected:false}));
+
  query("UPDATE if_auto_settings SET enabled=false,worker_ready=false;");
  console.log(JSON.stringify({status:"postgres_independent_connections_verified",oneAutomaticIntent:true,manualCommitmentDuringLockRejected:true,manualWithdrawalDuringLockRejected:true,manualWritesAfterIntentRejected:true,rateCreditAndExistingCommitmentChangesRejected:true,unrelatedCompanyAllowed:true,fixtureOnly:true,productionConnected:false},null,2));
 }finally{if(first.child.exitCode===null)first.child.kill();}

@@ -10,6 +10,7 @@ on:
       - 'tests/fixtures/if-auto-accounting-freeze-candidate.sql'
       - 'tests/fixtures/if-auto-business-conflict-candidate.sql'
       - 'tests/fixtures/if-auto-manual-accounting-rpc-schema.sql'
+      - 'tests/fixtures/if-auto-refund-guard-candidate.sql'
       - 'supabase/migrations/**'
 permissions:
   contents: read

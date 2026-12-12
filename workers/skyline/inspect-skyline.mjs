@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {beginPilotJournal,stopPilotAtPreview} from "./pilot-journal.mjs";
 import {loadPilotInputs} from "./pilot-preflight.mjs";
+import {loadBoundPolicy} from "./pilot-policy-binding.mjs";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
@@ -25,7 +26,7 @@ if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
-let browser,terminal,socketObserver,pilotJournal,pilotInputs,stage="browser";
+let browser,terminal,socketObserver,pilotJournal,pilotInputs,boundPolicy,stage="browser";
 try{
  if(process.argv.includes("--pilot-preview")){
   stage="pilot_journal";
@@ -35,6 +36,13 @@ try{
   if(pilotInputs.report.status!=="inputs_valid"){console.log(JSON.stringify(pilotInputs.report));throw Error("pilot_preflight_blocked");}
   stage="pilot_journal";
   pilotJournal=await beginPilotJournal(fileURLToPath(new URL("./pilot-state.local/",import.meta.url)));
+ }
+ if(process.argv.includes("--history")&&process.argv.includes("--download")){
+  stage="policy_dossier_binding";
+  const bound=await loadBoundPolicy({pair:process.argv.includes("--pair")});
+  console.log(JSON.stringify(bound.report,null,2));
+  if(!bound.config)throw Error("policy_dossier_binding_blocked");
+  boundPolicy=bound.config;
  }
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
  const context=await browser.newContext({acceptDownloads:process.argv.includes("--history")&&process.argv.includes("--download"),serviceWorkers:"block"});
@@ -53,11 +61,11 @@ try{
   if(histories.length!==1)console.log(JSON.stringify({status:"history_missing_or_ambiguous",downloadPerformed:false,purchasePerformed:false},null,2));
   else if(process.argv.includes("--pair")){
    stage="policy_history_pair";
-   const config=JSON.parse(await readFile(new URL("./policy-pair.local.json",import.meta.url),"utf8"));
+   const config=boundPolicy??JSON.parse(await readFile(new URL("./policy-pair.local.json",import.meta.url),"utf8"));
    console.log(JSON.stringify(await previewPolicyPair(histories[0],config,async prompt=>(await terminal.question(prompt)).trim()),null,2));
   }else if(process.argv.includes("--match")){
    stage="policy_history_match";
-   const target=JSON.parse(await readFile(new URL("./policy.local.json",import.meta.url),"utf8"));
+   const target=boundPolicy??JSON.parse(await readFile(new URL("./policy.local.json",import.meta.url),"utf8"));
    if(process.argv.includes("--download")){
     stage="policy_history_download";
     console.log(JSON.stringify(await downloadPolicyPreview(histories[0],target,async prompt=>(await terminal.question(prompt)).trim()),null,2));

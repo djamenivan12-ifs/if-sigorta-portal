@@ -2,6 +2,7 @@ import { chromium } from "playwright-core";
 import { readFile } from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {beginPilotJournal,stopPilotAtPreview} from "./pilot-journal.mjs";
+import {loadPilotInputs} from "./pilot-preflight.mjs";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
@@ -24,11 +25,15 @@ if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
-let browser,terminal,socketObserver,pilotJournal,stage="browser";
+let browser,terminal,socketObserver,pilotJournal,pilotInputs,stage="browser";
 try{
  if(process.argv.includes("--pilot-preview")){
   stage="pilot_journal";
   if(!["--prepare","--quote","--observed-credit"].every(x=>process.argv.includes(x))||process.argv.includes("--history")||process.argv.includes("--credit")||process.argv.includes("--download"))throw Error("invalid_pilot_mode");
+  stage="pilot_preflight";
+  pilotInputs=await loadPilotInputs();
+  if(pilotInputs.report.status!=="inputs_valid"){console.log(JSON.stringify(pilotInputs.report));throw Error("pilot_preflight_blocked");}
+  stage="pilot_journal";
   pilotJournal=await beginPilotJournal(fileURLToPath(new URL("./pilot-state.local/",import.meta.url)));
  }
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
@@ -87,7 +92,7 @@ try{
   if(!isFormUrl(target.url()))throw Error("navigation");
   if(process.argv.includes("--prepare")){
    stage="supervised_prepare";
-   const client=JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
+   const client=pilotInputs?.client??JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
    const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim(),(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);},(field,info)=>console.log("[WIDGET] "+JSON.stringify({field,...info})));
    console.log(JSON.stringify(report,null,2));
    if(pilotJournal){if(report.startDateVerified!==true||report.endDateVerified!==true)throw Error("pilot_form_unverified");await pilotJournal.advance("form_verified");}
@@ -98,7 +103,7 @@ try{
     if(pilotJournal){if(quotes.quotePerformed!==true||quotes.purchasePerformed!==false)throw Error("pilot_quote_unverified");await pilotJournal.advance("quote_verified");}
     if(process.argv.includes("--observed-credit")&&quotes.quotePerformed){
      stage="supervised_prepare/observed_credit";
-     const limits=JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
+     const limits=pilotInputs?.limits??JSON.parse(await readFile(new URL("./selection.local.json",import.meta.url),"utf8"));
      const dashboard=await context.newPage();
      await dashboard.goto(origin+"/",{waitUntil:"domcontentloaded"});
      if(!isCreditDashboard(dashboard.url()))throw Error("Dashboard navigation changed");

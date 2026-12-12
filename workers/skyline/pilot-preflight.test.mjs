@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,writeFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
+import {validatePilotInputs,loadPilotInputs} from "./pilot-preflight.mjs";
+const client={passport:"TEST123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:1,birthDate:"2000-01-01",firstName:"SYNTHETIC",lastName:"TEST",gender:"Erkek",nationality:"Kamerun",province:"Karabük",district:"Merkez",address:"SYNTHETIC"};
+const limits={mode:"simulation",approvedProducts:[{company:"GULF",product:"ECO"}],maxCents:50000,balanceCents:50000};
+test("valid preview inputs do not authorize purchases",()=>{const r=validatePilotInputs(client,limits);assert.equal(r.status,"inputs_valid");assert.equal(r.purchaseAuthorized,false);assert.equal(r.financialInputsVerified,false);assert(!JSON.stringify(r).includes("TEST123"))});
+test("reject incomplete, malformed or contradictory inputs without leaking values",()=>{for(const c of [{...client,passport:""},{...client,birthDate:"2000-02-30"},{...client,hasKimlik:true},{...client,hasKimlik:true,kimlik:"12345678901",kimlikExpirationDate:"2027-02-01"},{...client,address:"SECRET\nTEXT"},{...client,extra:"SECRET"}]){const r=validatePilotInputs(c,limits);assert.equal(r.status,"blocked");assert(!JSON.stringify(r).includes("SECRET"));assert.equal(r.purchaseAuthorized,false)}});
+test("valid two-year Kimlik holder with passport",()=>assert.equal(validatePilotInputs({...client,hasKimlik:true,kimlik:"12345678901",kimlikExpirationDate:"2027-01-01",durationYears:2},limits).status,"inputs_valid"));
+test("reject unapproved input shape and duplicate products",()=>{for(const l of [null,{...limits,mode:"live"},{...limits,maxCents:0},{...limits,approvedProducts:[...limits.approvedProducts,...limits.approvedProducts]}])assert.equal(validatePilotInputs(client,l).status,"blocked")});
+test("local file loading failure has fixed diagnostics and no journal",async()=>{const dir=await mkdtemp(join(tmpdir(),"if-auto-preflight-"));try{const root=pathToFileURL(dir+"/");assert.deepEqual((await loadPilotInputs(root)).report.issues,["client_file"]);await writeFile(join(dir,"client.local.json"),JSON.stringify(client));assert.deepEqual((await loadPilotInputs(root)).report.issues,["selection_file"]);await writeFile(join(dir,"selection.local.json"),JSON.stringify(limits));assert.equal((await loadPilotInputs(root)).report.status,"inputs_valid")}finally{await rm(dir,{recursive:true,force:true})}});

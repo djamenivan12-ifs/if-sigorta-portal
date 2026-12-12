@@ -26,3 +26,6 @@ Status: PREVIEW ONLY, NOT AUTHORIZED TO BUY. Production site and database stay u
 
 ## 5. Release blockers
 No release just because a supervised purchase succeeds. Need provider-approved automation, verified real debit reference and PDF semantics, owner-selected cap and product list, scoped hosted worker API/credential, actual permanent browser host, complete production-schema compatibility review (not a production modification), controlled recipient notification delivery, monitoring and final sign-off. No automated retry of an uncertain purchase. No deployment to current site, no production SQL, no real customer data in synthetic fixtures.
+
+## Local input preflight
+Before pilot:preview, run npm.cmd run pilot:check in workers/skyline. It validates both ignored local JSON files without browser, network, purchase, or journal creation, printing only fixed error categories. The preview itself runs the same validation before creating its exclusive journal. Passport required for current portal submissions, including Kimlik holders; no nationality mapping or financial authority inferred. Valid input is not eligibility or provider approval. Synthetic unit tests pending.

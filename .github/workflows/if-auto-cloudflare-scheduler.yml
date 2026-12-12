@@ -5,6 +5,8 @@ on:
     paths:
       - 'workers/skyline/cloudflare-synthetic-scheduler*'
       - 'workers/skyline/runtime-telemetry*'
+      - 'workers/skyline/cloudflare-runtime-candidate*'
+      - 'workers/skyline/session-observation*'
       - '.github/workflows/if-auto-cloudflare-scheduler.yml'
   workflow_dispatch:
 permissions:
@@ -20,4 +22,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test workers/skyline/cloudflare-synthetic-scheduler.test.mjs workers/skyline/runtime-telemetry.test.mjs
+      - run: node --test workers/skyline/cloudflare-synthetic-scheduler.test.mjs workers/skyline/runtime-telemetry.test.mjs workers/skyline/cloudflare-runtime-candidate.test.mjs workers/skyline/session-observation.test.mjs

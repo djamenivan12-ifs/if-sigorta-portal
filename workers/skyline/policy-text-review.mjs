@@ -1,4 +1,4 @@
-import {readFile,stat} from "node:fs/promises";
+import {readFile,lstat} from "node:fs/promises";
 import {validPolicyTarget} from "./history-match.mjs";
 import {hasPdfEnvelope} from "./history-download.mjs";
 const MAX=10*1024*1024;
@@ -8,7 +8,7 @@ function validDate(s){
  const d=new Date(s+"T00:00:00Z");
  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
 }
-export function validReviewTarget(t){return validPolicyTarget(t)&&validDate(t.endDate)&&t.endDate>t.startDate;}
+export function validReviewTarget(t){return validPolicyTarget(t)&&validDate(t.endDate)&&t.endDate>t.startDate&&(t.documentId===undefined||typeof t.documentId==="string"&&/^[A-Za-z0-9]{3,40}$/u.test(t.documentId))&&(t.originalNationality===undefined||typeof t.originalNationality==="string"&&/^[\p{L}\p{M} .’-]{2,100}$/u.test(t.originalNationality)&&t.originalNationality.trim().length>=2);}
 export function dateVariants(iso){
  const [y,m,d]=iso.split("-");
  return [iso,d+"."+m+"."+y,d+"-"+m+"-"+y,d+"/"+m+"/"+y];
@@ -38,6 +38,7 @@ const fieldLabels={
  startDate:["POLİÇE BAŞLANGIÇ TARİHİ","POLİÇE BAŞLANGIÇ","SİGORTA BAŞLANGIÇ TARİHİ","BAŞLANGIÇ TARİHİ","BAŞLANGIÇ"],
  endDate:["POLİÇE BİTİŞ TARİHİ","POLİÇE BİTİŞ","SİGORTA BİTİŞ TARİHİ","BİTİŞ TARİHİ","BİTİŞ"]
 };
+const additionalLabels={documentId:["SİGORTALI PASAPORT NO","SİGORTALININ PASAPORT NUMARASI","SİGORTALI KİMLİK NO","SİGORTALI YABANCI KİMLİK NO","PASAPORT NO","PASAPORT NUMARASI","YABANCI KİMLİK NO"],originalNationality:["SİGORTALI UYRUĞU","SİGORTALININ UYRUĞU","SİGORTALI MİLLİYETİ","UYRUĞU","UYRUK"]};
 const rangeLabels=["POLİÇE SÜRESİ","SİGORTA SÜRESİ","SİGORTA DÖNEMİ","POLİÇE DÖNEMİ","BAŞLANGIÇ / BİTİŞ TARİHİ"];
 function labelAtStart(line,label){
  if(line===label)return "";
@@ -53,14 +54,16 @@ export function inspectFieldCandidates(pages,target){
   policyNumber:[target.policyNumber],insuredName:[target.fullName],
   startDate:dateVariants(target.startDate),endDate:dateVariants(target.endDate)
  };
+ const activeLabels={...fieldLabels};
+ for(const key of Object.keys(additionalLabels))if(target[key]!==undefined){expected[key]=[target[key]];activeLabels[key]=additionalLabels[key];}
  const byPage=[];
  for(let i=0;i<pages.length;i++){
   const lines=pages[i].split(/\r?\n/u).map(norm).filter(Boolean);
   const fields={};
-  for(const [key,labels] of Object.entries(fieldLabels)){
+  for(const [key,labels] of Object.entries(activeLabels)){
    const candidates=[];
    for(let n=0;n<lines.length;n++){
-    for(const label of labels){
+    for(const label of [...labels].sort((a,b)=>b.length-a.length)){
      const suffix=labelAtStart(lines[n],label);
      if(suffix===null)continue;
      const values=expected[key].map(norm);
@@ -68,6 +71,7 @@ export function inspectFieldCandidates(pages,target){
      const next=!suffix&&values.includes(lines[n+1]);
      // A known label alone, or a line with extra material, is NOT a match.
      candidates.push({label,match:inline?"same_line":next?"next_line":"unresolved"});
+     break; // longest recognized label only; never count its shorter prefix twice
     }
    }
    fields[key]={recognizedLabels:[...new Set(candidates.map(c=>c.label))],sameLine:candidates.filter(c=>c.match==="same_line").length,nextLine:candidates.filter(c=>c.match==="next_line").length,unresolved:candidates.filter(c=>c.match==="unresolved").length};
@@ -114,9 +118,10 @@ export async function reviewDownloadedPdf(filename,target,{fields=false}={}){
  if(typeof filename!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/iu.test(filename))return {...base,status:"invalid_local_filename"};
  try{
   const url=new URL("./test-results/policy-downloads/"+filename,import.meta.url);
-  const info=await stat(url);
-  if(!info.isFile()||info.size<16||info.size>MAX)return {...base,status:"invalid_file_size"};
+  const info=await lstat(url);
+  if(!info.isFile()||info.isSymbolicLink()||info.size<16||info.size>MAX)return {...base,status:"invalid_file_size"};
   const bytes=await readFile(url);
+  if(bytes.length<16||bytes.length>MAX)return {...base,status:"invalid_file_size"};
   const pages=await extractLocalPdf(bytes);
   return fields?inspectFieldCandidates(pages,target):inspectPolicyText(pages,target);
  }catch{return {...base,status:"pdf_read_or_parse_failed"};}

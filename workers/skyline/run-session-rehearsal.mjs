@@ -1,0 +1,56 @@
+import {createInterface} from "node:readline/promises";
+import {rehearseSession} from "./session-rehearsal.mjs";
+import {inspectAvailableCredit,isCreditDashboard} from "./inspect-credit.mjs";
+const origin="https://skylinegroupsigorta.com";
+if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"||process.env.IF_AUTO_SESSION_REHEARSAL!=="1"){
+ console.log(JSON.stringify({status:"blocked",reason:"explicit_session_test_opt_in_required",purchasePerformed:false}));process.exit(1);
+}
+let terminal,first;
+async function open(storageState){
+ const {chromium}=await import("playwright-core");
+ const browser=await chromium.launch({headless:false,chromiumSandbox:true});
+ try{
+  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:"block",...(storageState?{storageState}:{})});
+  context.on("page",p=>{p.on("dialog",d=>{void d.dismiss().catch(()=>{});});p.setDefaultTimeout(10000);});
+  // No automation on unrelated navigation or authentication challenge.
+  await context.route("**/*",async route=>{
+   const req=route.request();
+   if(req.isNavigationRequest()){try{if(new URL(req.url()).origin!==origin)return await route.abort();}catch{return await route.abort();}}
+   await route.continue();
+  });
+  const page=await context.newPage();
+  await page.goto(origin+(storageState?"/":"/login"),{waitUntil:"domcontentloaded",timeout:30000});
+  return {context,page,storageState:()=>context.storageState(),close:()=>browser.close()};
+ }catch(e){await browser.close();throw e;}
+}
+async function observe(handle){
+ const {page,context}=handle;
+ if(context.pages().filter(p=>!p.isClosed()).length!==1)return {url:"about:blank",loginVisible:false,challengeVisible:false,authenticatedMarkerVisible:false};
+ const url=page.url();
+ if(new URL(url).origin!==origin)return {url:"about:blank",loginVisible:false,challengeVisible:false,authenticatedMarkerVisible:false};
+ const visible=async locator=>{for(const item of await locator.all())if(await item.isVisible())return true;return false;};
+ const loginVisible=await visible(page.locator('input[type="password"]'))||await visible(page.getByRole("button",{name:"Giriş Yap",exact:true}));
+ const challengeVisible=await visible(page.locator('iframe[src*="captcha" i],iframe[src*="challenge" i],input[autocomplete="one-time-code"],[data-sitekey]'));
+ let authenticatedMarkerVisible=false;
+ if(!loginVisible&&!challengeVisible&&isCreditDashboard(url)){
+  // Use known dashboard structure; never emit the observed balance or page content.
+  for(let i=0;i<5;i++){
+   if(page.url()!==url)break;
+   const credit=await inspectAvailableCredit(page);
+   if(credit.status==="observed"){authenticatedMarkerVisible=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+ }
+ return {url:page.url(),loginVisible,challengeVisible,authenticatedMarkerVisible};
+}
+try{
+ terminal=createInterface({input:process.stdin,output:process.stdout});
+ first=await open();
+ console.log("Connectez-vous manuellement. Restez sur Ana Sayfa, avec Kredi Bilgileri affiché. N'ouvrez aucun dossier et ne demandez aucun devis ou crédit.");
+ if((await terminal.question("Tapez OK lorsque le tableau de bord est prêt : ")).trim()!=="OK")throw Error("cancelled");
+ const report=await rehearseSession({first,observe,openFresh:open});
+ first=null;
+ console.log(JSON.stringify(report,null,2));
+ if(report.status!=="passed")process.exitCode=1;
+}catch{console.log(JSON.stringify({status:"blocked",reason:"session_rehearsal_unavailable",purchasePerformed:false}));process.exitCode=1;}
+finally{terminal?.close();try{await first?.close();}catch{}}

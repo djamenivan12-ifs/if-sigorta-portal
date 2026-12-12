@@ -1,0 +1,39 @@
+name: IF AUTO production-column parity rehearsal
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - '.github/workflows/if-auto-column-parity.yml'
+      - 'scripts/test-if-auto-column-parity.mjs'
+      - 'tests/fixtures/if-auto-column-parity-*.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: if_auto_fixture
+          POSTGRES_PASSWORD: fixture-only-not-a-secret
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d if_auto_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rehearse production-derived column constraints in disposable PostgreSQL
+        env:
+          IF_AUTO_POSTGRES_FIXTURE: '1'
+        run: node scripts/test-if-auto-column-parity.mjs

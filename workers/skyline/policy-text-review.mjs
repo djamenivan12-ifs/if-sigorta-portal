@@ -13,8 +13,8 @@ export function dateVariants(iso){
  const [y,m,d]=iso.split("-");
  return [iso,d+"."+m+"."+y,d+"-"+m+"-"+y,d+"/"+m+"/"+y];
 }
-function containsExact(text,value){
- const escaped=norm(value).replace(/[.*+?^$\x7B\x7D()|[\]\\]/g,"\\$&");
+function containsExact(text,value,canonical=norm){
+ const escaped=canonical(value).replace(/[.*+?^$\x7B\x7D()|[\]\\]/g,"\\$&");
  return new RegExp("(?<![\\p{L}\\p{N}/-])"+escaped+"(?![\\p{L}\\p{N}/-])","u").test(text);
 }
 export function inspectPolicyText(pages,target){
@@ -23,9 +23,9 @@ export function inspectPolicyText(pages,target){
  if(!Array.isArray(pages)||!pages.length||pages.length>40||pages.some(p=>typeof p!=="string")||pages.reduce((n,p)=>n+p.length,0)>500000)return {...base,status:"unsupported_text"};
  const perPage=pages.map(raw=>{
   const s=norm(raw);
-  return {policyNumber:containsExact(s,target.policyNumber),insuredName:containsExact(s,target.fullName),startDate:dateVariants(target.startDate).some(v=>containsExact(s,v)),endDate:dateVariants(target.endDate).some(v=>containsExact(s,v))};
+  return {policyNumber:containsExact(s,target.policyNumber),insuredName:containsExact(s,target.fullName),startDate:dateVariants(target.startDate).some(v=>containsExact(s,v)),endDate:dateVariants(target.endDate).some(v=>containsExact(s,v)),...(target.documentId!==undefined?{documentId:containsExact(raw.normalize("NFC").toUpperCase().replace(/\s+/gu," ").trim(),target.documentId,v=>String(v).toUpperCase())}:{}),...(target.originalNationality!==undefined?{originalNationality:containsExact(s,target.originalNationality)}:{})};
  });
- const checks=Object.fromEntries(["policyNumber","insuredName","startDate","endDate"].map(k=>[k,perPage.some(p=>p[k])]));
+ const checks=Object.fromEntries(Object.keys(perPage[0]).map(k=>[k,perPage.some(p=>p[k])]));
  const allOnSamePage=perPage.some(p=>Object.values(p).every(Boolean));
  const textAvailable=pages.some(s=>s.trim().length>0);
  return {...base,status:!textAvailable?"no_extractable_text":allOnSamePage?"expected_values_present":"manual_review_required",pageCount:pages.length,textAvailable,checks,allOnSamePage};

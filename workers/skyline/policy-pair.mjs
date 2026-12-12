@@ -42,7 +42,7 @@ export async function previewPolicyPair(page,config,ask,{match=previewHistoryMat
  const finish=(status,reason)=>({...base,status,...(reason?{reason}:{}),downloadedCount:documents.filter(d=>d.download?.downloadPerformed===true).length,documents});
  const diagnostics=diagnosePolicyPair(config);
  if(!diagnostics.valid)return {...finish("blocked","invalid_or_noncontinuous_policy_pair"),diagnostics};
- const targets=config.policies.map(p=>({policyNumber:p.policyNumber,fullName:p.fullName,startDate:p.startDate,endDate:p.endDate}));
+ const targets=config.policies.map(p=>({policyNumber:p.policyNumber,fullName:p.fullName,startDate:p.startDate,endDate:p.endDate,...(p.documentId!==undefined?{documentId:p.documentId}:{}),...(p.originalNationality!==undefined?{originalNationality:p.originalNationality}:{})}));
  for(let i=0;i<2;i++){
   const result=await match(page,targets[i]);
   if(result.status!=="exact_visible_match")return finish("blocked","year_"+(i+1)+"_"+result.status);

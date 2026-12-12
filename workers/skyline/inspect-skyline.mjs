@@ -4,6 +4,7 @@ import {fileURLToPath} from "node:url";
 import {beginPilotJournal,stopPilotAtPreview} from "./pilot-journal.mjs";
 import {loadPilotInputs} from "./pilot-preflight.mjs";
 import {loadBoundPolicy} from "./pilot-policy-binding.mjs";
+import {buildBoundPairReviewTargets,recoverIssuedPolicy} from "./bound-document-review.mjs";
 import { supervisedPrepare } from "./supervised-prepare.mjs";
 import { requestSupervisedQuote,inspectQuoteStructure } from "./supervised-quote.mjs";
 import { previewWithObservedCredit } from "./observed-credit-preview.mjs";
@@ -44,7 +45,8 @@ try{
   const bound=await loadBoundPolicy({pair:process.argv.includes("--pair")});
   console.log(JSON.stringify(bound.report,null,2));
   if(!bound.config)throw Error("policy_dossier_binding_blocked");
-  boundPolicy=bound.config;
+  boundPolicy=process.argv.includes("--pair")?buildBoundPairReviewTargets(bound.client,bound.config):bound.config;
+  if(!boundPolicy)throw Error("bound_document_target_invalid");
  }
  if(process.argv.includes("--reports-review")){
   stage="report_dossier_binding";
@@ -52,7 +54,7 @@ try{
   if(!reportInputs.config){console.log(JSON.stringify(reportInputs.report));throw Error("report_dossier_binding_blocked");}
  }
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
- const context=await browser.newContext({acceptDownloads:process.argv.includes("--history")&&process.argv.includes("--download"),serviceWorkers:"block"});
+ const context=await browser.newContext({acceptDownloads:(process.argv.includes("--history")&&process.argv.includes("--download"))||process.argv.includes("--recover-issued"),serviceWorkers:"block"});
  context.on("page",attachSkylineSafety);
  if(process.argv.includes("--network"))socketObserver=createSocketObserver(context);
  const page=await context.newPage();
@@ -91,7 +93,15 @@ try{
    await terminal.question("Dans le même onglet, ouvrez Poliçe Raporu, avec toutes les polices de la période (sans filtre client). Appuyez sur Entrée. ");
    const second=views();
    const policy=second.length===1&&second[0]===first[0]?await captureReport(second[0],"policy"):{status:"ambiguous"};
-   console.log(JSON.stringify(compareVisibleReports(credit,policy,{client:reportInputs.client,target:reportInputs.config,limits:reportInputs.limits}),null,2));
+   const correlation=compareVisibleReports(credit,policy,{client:reportInputs.client,target:reportInputs.config,limits:reportInputs.limits});
+   console.log(JSON.stringify(correlation,null,2));
+   if(process.argv.includes("--recover-issued")&&correlation.status==="visible_correlation_pending_independent_review"){
+    stage="issued_policy_recovery";
+    await terminal.question("Ouvrez maintenant Poliçe İşlemleri et affichez la police déjà émise. Aucun achat. Appuyez sur Entrée. ");
+    const histories=context.pages().filter(p=>!p.isClosed()&&isHistoryUrl(p.url()));
+    if(histories.length!==1)console.log(JSON.stringify({status:"blocked",reason:"history_missing_or_ambiguous",purchasePerformed:false}));
+    else console.log(JSON.stringify(await recoverIssuedPolicy(histories[0],reportInputs,correlation,async prompt=>(await terminal.question(prompt)).trim()),null,2));
+   }
   }
   await terminal.question("Lecture seule terminée. Appuyez sur Entrée pour fermer le navigateur. ");
  }else if(process.argv.includes("--debit-history")){

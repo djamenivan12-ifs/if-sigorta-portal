@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Bell,
+  Bot,
   CreditCard,
   FileCheck2,
   FolderOpen,
@@ -117,6 +118,12 @@ export default function Navigation({
       adminOnly: true,
     },
     {
+      href: "/admin/if-auto",
+      label: "IF AUTO",
+      icon: Bot,
+      adminOnly: true,
+    },
+    {
       href: "/admin/parametres",
       label: "Paramètres",
       icon: Settings,
@@ -155,7 +162,7 @@ export default function Navigation({
           },
           {
             label: "Gestion",
-            paths: ["comptabilite", "statistiques", "parametres"],
+            paths: ["comptabilite", "statistiques", "if-auto", "parametres"],
           },
           { label: "Outils", paths: ["recherche", "notifications"] },
         ]

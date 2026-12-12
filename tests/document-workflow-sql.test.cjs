@@ -406,6 +406,43 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await assert.rejects(()=>db.query("update insurance_requests set id=$2 where id=$1",[ordinary.id,archived]),e=>e.code==='PDU02');
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_archive_review'),e=>e.code==='42501');await db.exec('reset role');}
  console.log('IF AUTO archive candidate: ordinary queue preserved; completed intent retained; archived ID reuse rejected; review private.');
+ // Exercise all six hardening candidates in one database, not only separately.
+ // Historical synthetic f remains verified/unposted; no financial evidence
+ // is removed to make this test pass.
+ await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-accounting-freeze-candidate.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-business-conflict-candidate.sql'),'utf8'));
+ const refundSql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20260924124540_client_refunds.sql'),'utf8');
+ await db.exec(refundSql.slice(refundSql.indexOf('create table public.client_refunds'),refundSql.indexOf('insert into storage.buckets')).replace(/(errcode\s*=\s*)'40001'/gi,"$1'PT409'"));
+ await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-refund-guard-candidate.sql'),'utf8'));
+ const currentRevision=Number((await db.query("select revision from if_auto_settings where agent_code='if_auto'")).rows[0].revision);
+ await setAuto(admin,true,currentRevision);await ready(true);
+ const combined=await seed();
+ await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01',client_snapshot=$2 where id=$1",[combined.id,JSON.stringify({first_name:'SYNTHETIC',whatsapp_country_code:'+1',whatsapp_number:'2025550188'})]);
+ const combinedPay=(await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',650,'submitted',now()) returning id,submitted_at",[combined.id])).rows[0];
+ await db.query("update insurance_requests set status='payment_review' where id=$1",[combined.id]);
+ await db.query("select decide_payment($1,$2,$3,'confirm_payment',null,$4,$5)",[combined.id,combinedPay.id,combinedPay.submitted_at,admin,crypto.randomUUID()]);
+ const combinedLease=await reserve(combined.id);assert(combinedLease);
+ const refundCombined=()=>db.query("select record_client_refund($1,$2,$3,10,(now() at time zone 'Europe/Istanbul')::date,'cash','fixture','fixture',null) as result",[admin,crypto.randomUUID(),combinedPay.id]);
+ await assert.rejects(()=>refundCombined(),e=>e.code==='PT409');
+ await prep(combined,combinedLease.leaseToken);
+ await assert.rejects(()=>prep(combined,combinedLease.leaseToken),e=>e.code==='PT409');
+ await assert.rejects(()=>refundCombined(),e=>e.code==='PT409');
+ await assert.rejects(()=>db.query("update insurance_cost_rates set real_cost=415 where insurance_company_id=$1 and duration_years=1",[insurer]),e=>e.code==='PT409');
+ await setAuto(admin,false,currentRevision+1);await ready(false);
+ assert.equal((await db.query("select verify_if_auto_purchase($1,$2,414,'TEST-COMBINED-DEBIT') as ok",[combined.id,combinedLease.leaseToken])).rows[0].ok,true);
+ const combinedDoc={policyYear:1,pendingPath:'pending/if-auto/'+combined.id+'/one.pdf',finalPath:combined.id+'/insurance_policy/year_1/one.pdf',originalFileName:'one.pdf',mimeType:'application/pdf',fileSize:100};
+ await db.query("select prepare_document_copy($1,$2,$3)",[combinedDoc.pendingPath,combinedDoc.finalPath,combined.id]);
+ const finishCombined=()=>db.query("select complete_if_auto_job($1,$2,$3,'2027-01-01','2028-01-01',$4) as result",[combined.id,combinedLease.leaseToken,technical,JSON.stringify([combinedDoc])]);
+ const combinedDone=(await finishCombined()).rows[0].result;assert.equal(combinedDone.status,'policy_available');
+ assert.deepEqual((await finishCombined()).rows[0].result,combinedDone);
+ assert.equal((await db.query("select posted_at is not null as posted from if_auto_purchase_intents where request_id=$1",[combined.id])).rows[0].posted,true);
+ assert.equal((await db.query("select payload->>'phoneNumber' as phone from notification_outbox where request_id=$1 and template='policy_available'",[combined.id])).rows[0].phone,'12025550188');
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1",[combined.id])).rows[0].n,2);
+ assert.equal(Number((await refundCombined()).rows[0].result.amount),10);
+ assert.equal((await db.query("select posted_at is null as retained from if_auto_purchase_intents where request_id=$1",[f.id])).rows[0].retained,true);
+ assert.equal((await db.query("select enabled or worker_ready as active from if_auto_settings")).rows[0].active,false);
+ console.log('IF AUTO all six candidates coexist: actual payment RPC, refund exclusion, PT409, ledger freeze, verified completion while OFF, snapshot recipient, post-completion refund and retained prior intent. Disposable database only.');
+
 
 
 

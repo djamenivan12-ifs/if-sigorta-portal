@@ -150,6 +150,27 @@ console.log(JSON.stringify({businessConflictsReturnHttp409:true,legacyIntentPres
  assert.equal(query("SELECT count(*) FROM client_refunds;"),"2");
  assert.equal(query("SELECT count(*) FROM if_auto_purchase_intents;"),"1");
  console.log(JSON.stringify({reservedRefundRejected:true,queuedRefundReleased:true,refundAllowedAfterSafeRelease:true,fixtureOnly:true,productionConnected:false}));
+ // Existing refunded dossier must be rejected even if a stale queued record
+ // survived a previous application version. Simulate the historical row.
+ query("UPDATE if_auto_jobs SET state='queued',released_at=NULL,release_reason=NULL WHERE request_id='"+queued+"';");
+ assert.equal(query("SET ROLE service_role; SELECT reserve_if_auto_job('"+queued+"') IS NULL;"),"t");
+ assert.equal(query("SELECT state FROM if_auto_jobs WHERE request_id='"+queued+"';"),"released");
+ // Independent DB session already holds the payment row, as the refund RPC
+ // does. Reservation must fail promptly, not wait or commit an intent.
+ const racing=fresh(),pid=payId(racing);
+ const hold=concurrent("BEGIN; SELECT id FROM payments WHERE id='"+pid+"' FOR UPDATE; SELECT pg_advisory_xact_lock(214701,9922); SELECT pg_sleep(3); COMMIT;");
+ try{
+  let locked=false;
+  for(let i=0;i<50;i++){if(query("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND classid=214701 AND objid=9922 AND granted);")==="t"){locked=true;break;}await new Promise(resolve=>setTimeout(resolve,50));}
+  assert(locked,"payment-lock fixture not reached");
+  rejectCode(await concurrent("SET ROLE service_role; SELECT reserve_if_auto_job('"+racing+"');").result,"PT409");
+  assert.equal(query("SELECT state FROM if_auto_jobs WHERE request_id='"+racing+"';"),"queued");
+  const done=await hold.result;assert.equal(done.code,0,done.err);
+  query(refund(racing));
+  assert.equal(query("SELECT state FROM if_auto_jobs WHERE request_id='"+racing+"';"),"released");
+ }finally{if(hold.child.exitCode===null)hold.child.kill();}
+ console.log(JSON.stringify({staleRefundedQueueRejected:true,independentPaymentLockRejected:true,refundAfterLockAllowed:true,fixtureOnly:true,productionConnected:false}));
+
 
  query("UPDATE if_auto_settings SET enabled=false,worker_ready=false;");
  console.log(JSON.stringify({status:"postgres_independent_connections_verified",oneAutomaticIntent:true,manualCommitmentDuringLockRejected:true,manualWithdrawalDuringLockRejected:true,manualWritesAfterIntentRejected:true,rateCreditAndExistingCommitmentChangesRejected:true,unrelatedCompanyAllowed:true,fixtureOnly:true,productionConnected:false},null,2));

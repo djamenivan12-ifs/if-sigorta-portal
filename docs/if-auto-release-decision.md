@@ -1,0 +1,44 @@
+# IF AUTO — état de livraison, 12 décembre 2026
+
+**Décision : NO GO pour l'émission réelle. GO uniquement pour répétitions synthétiques isolées.**
+Le site IF Sigorta en production, sa base, ses opérations et ses paramètres restent inchangés. Aucun passage à un abonnement payant.
+
+## Éléments vérifiés
+| Contrôle | Preuve |
+|---|---|
+| Cycle Cloudflare avec navigateur réel et données fictives | Supabase: passed, 2026-12-12 01:00:05.413342–01:00:08.701987 UTC, revision 0, enabled=false, worker_ready=false |
+| Exécution Cron | Horodatage compatible avec le Cron; confirmation indépendante des journaux Cloudflare encore nécessaire |
+| Stockage privé hébergé + transaction annulée + nettoyage | GitHub Actions 48910290952 |
+| Six protections comptables, remboursements, destinataires, archivage réunies | GitHub Actions 48910597551, base jetable |
+| Récupération et contrat du runner hébergé | 48911287076, 48911287110 |
+| Rapport synthétique et budget | 48911531306 |
+| Candidat Worker et classification de session | 9bdeecd, CI en cours lors de la rédaction |
+| Rapport JSONL hors ligne | présent, tests en cours lors de la rédaction |
+
+Le rapport local est disponible avec `npm.cmd run report:synthetic -- 2026-12-12 <fichier-jsonl-local>` dans workers/skyline. Il nécessite des reçus structurés exportés, n'interroge pas Cloudflare et ne programme aucun envoi. La couverture de l'export et le quota du compte ne sont jamais déduits des logs.
+
+## Conditions non satisfaites — bloquantes
+- Accès autorisé à Skyline, sélection réelle des produits et plafond approuvé; vérification du mode d'émission et des confirmations réellement affichées.
+- Débit indépendant et identifiable, données de contrats réels et vérification des champs par produit/durée, y compris nationalité d'origine.
+- Programme d'émission réelle: pas de clic d'achat opérationnel dans le code actuel; pas de session persistante ou de reconnexion réellement testée sur Cloudflare.
+- API distante opérationnelle à portée minimale, identité technique stable, contrôle des droits, expiration/rotation des accès; aucun service-role côté Worker.
+- Projet de test incomplet par rapport à la production: candidats SQL non tous installés en préproduction, compatibilité des triggers, historique et archivage intégral à revoir. Aucune migration production maintenant.
+- Connexion aux mesures réelles Cloudflare, source de logs durable et planification des rapports; candidat Worker en mode bloqué par défaut en l'absence du lecteur de quota. Pas de rapport envoyé automatiquement.
+- Notifications réelles vers destinataires de test autorisés; validation du traitement des données personnelles, règles de conservation et approbation finale.
+
+## Ordre de mise en service (à exécuter uniquement après les preuves)
+1. Geler et examiner le commit retenu, tests récents verts, faire une répétition indépendante et sauvegarder les artefacts; aucune fusion automatique.
+2. Construire la préproduction fidèle au schéma sans importer de données clients, vérifier les privilèges, conflits et compatibilité. Ne jamais recopier les clés de production.
+3. Tester l'exécuteur hébergé avec identité restreinte et les deux verrous fermés. Vérifier les limites de ressources sur le compte, sans souscrire un plan payant. Garder les endpoints de développement fermés en production.
+4. Pilote supervisé selon if-auto-pilot-runbook.md : un dossier réellement nécessaire et payé, devis contrôlé, émission manuelle séparée et preuve indépendante, téléchargement puis validation du PDF. Pas de deuxième achat après incertitude.
+5. Une fois les opérations réelles implémentées, valider le mode test/observation, les interruptions et l'intégration finale; revue et autorisation explicite avant tout déploiement en production. Ne pas activer les verrous sur la foi des simulations.
+
+## Arrêt et retour arrière
+- Arrêter les nouveaux déclenchements de l'agent (désactiver son planning et sa capacité d'acceptation; ne pas désactiver le site ou les agents humains). Ne pas interrompre aveuglément une opération financière déjà lancée.
+- Conserver les réservations et preuves de débit dont l'issue est incertaine. Réconcilier en lecture seule; ne pas réessayer un achat et ne pas supprimer de preuves pour débloquer une file.
+- Avant un achat, libération uniquement via un contrôle serveur attestant l'absence d'intention durable et de débit; jamais par expiration automatique seule.
+- Après achat vérifié: récupérer les documents existants; si une finalisation a une réponse perdue, lire le résultat puis rejouer exactement la même finalisation autorisée, pas la souscription.
+- Révocation des identifiants techniques et restauration d'une version vérifiée du Worker selon un plan approuvé. Ne pas restaurer aveuglément une ancienne base ni effacer les transactions intervenues depuis. Pas de rollback SQL destructif.
+- Pour le Worker fictif actuel, retirer seulement le Cron de test après validation; garder les liaisons, secrets et verrous. L'assistant n'a pas accès aux commandes Cloudflare et ne peut confirmer cette suppression.
+
+La présente procédure ne déclenche aucune opération, ne remplace pas les validations externes et n'accorde aucune autorisation d'achat.

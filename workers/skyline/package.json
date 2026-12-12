@@ -40,7 +40,8 @@
     "test:monitor": "node --test preview-monitor.test.mjs",
     "test:alerts": "node --test preview-alert-journal.test.mjs",
     "test:synthetic-issuance": "node --test synthetic-issuance.test.mjs",
-    "pilot:check": "node pilot-check-local.mjs"
+    "pilot:check": "node pilot-check-local.mjs",
+    "report:synthetic": "node report-synthetic-local.mjs"
   },
   "dependencies": {
     "playwright-core": "1.65.2",

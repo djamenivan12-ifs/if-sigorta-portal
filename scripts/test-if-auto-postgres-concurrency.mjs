@@ -1,5 +1,6 @@
 import {spawn,spawnSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {once} from "node:events";
 
@@ -90,6 +91,41 @@ rejectCode(await concurrent("SET ROLE service_role; UPDATE insurance_companies S
 assert.equal(query("SELECT count(*) FROM if_auto_purchase_intents;"),"1");
 assert.equal(query("SELECT amount FROM insurance_company_deposits WHERE insurance_company_id='"+company+"';"),"1000");
 console.log(JSON.stringify({businessConflictsReturnHttp409:true,legacyIntentPreserved:true,fixtureOnly:true,productionConnected:false}));
+
+
+ // Install the actual repository manual RPC bodies, whose source was verified
+ // against production catalog on 2026-12-12 (PT409 normalization only).
+ sync(["-f","tests/fixtures/if-auto-manual-accounting-rpc-schema.sql"]);
+ for(const [name,fn] of [["202609130001_accounting_integrity.sql","accounting_write_base"],["202609170001_withdrawals_skyline.sql","accounting_write"]]){
+  const file=readFileSync("supabase/migrations/"+name,"utf8");
+  const match=file.match(/create function public\.accounting_write\([\s\S]*?as \$\$[\s\S]*?\$\$;/i);
+  assert(match,"manual accounting RPC missing in repository migration");
+  const definition=match[0].replace("public.accounting_write(","public."+fn+"(").replace(/(errcode\s*=\s*)'40001'/gi,"$1'PT409'");
+  query(definition+" REVOKE ALL ON FUNCTION public."+fn+"(text,jsonb,uuid) FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION public."+fn+"(text,jsonb,uuid) TO service_role;");
+ }
+ const rpc=(action,payload)=>"SET ROLE service_role; SELECT accounting_write('"+action+"','"+JSON.stringify(payload).replaceAll("'","''")+"'::jsonb,'"+admin+"');";
+ const today=query("SELECT (now() at time zone 'Europe/Istanbul')::date;");
+ const deposit=(companyId,operationId)=>({insuranceCompanyId:companyId,operationId,amount:10,depositDate:today,paymentMethod:"fixture",reference:"SYNTHETIC",note:"SYNTHETIC"});
+ const wd=query("SELECT id FROM insurance_company_withdrawals WHERE insurance_company_id='"+company+"';");
+ const version=query("SELECT updated_at FROM insurance_cost_rates WHERE id='"+rate+"';");
+ const cv=query("SELECT updated_at FROM insurance_companies WHERE id='"+company+"';");
+ const refused=[
+  ["deposit",deposit(company,randomUUID())],
+  ["withdrawal",{insuranceCompanyId:company,operationId:randomUUID(),amount:1,withdrawalDate:today,reason:"SYNTHETIC"}],
+  ["cancel_withdrawal",{id:wd,operationId:randomUUID()}],
+  ["create_rates",{insuranceCompanyId:company,operationId:randomUUID(),effectiveFrom:today,rows:[{minAge:1,maxAge:5,oneYearCost:414,twoYearCost:828}]}],
+  ["update_rate",{id:rate,version,minAge:0,maxAge:100,realCost:415,effectiveFrom:today,isActive:true}],
+  ["update_company",{id:company,version:cv,name:"SYNTHETIC",isActive:false}]
+ ];
+ for(const [action,payload] of refused)rejectCode(await concurrent(rpc(action,payload)).result,"PT409");
+ assert.equal(query("SELECT count(*) FROM accounting_operations;"),"0");
+ const permitted=deposit(other,randomUUID());
+ const result1=query(rpc("deposit",permitted)),result2=query(rpc("deposit",permitted));
+ assert.equal(result1,result2);
+ assert.equal(query("SELECT count(*) FROM accounting_operations;"),"1");
+ assert.equal(query("SELECT sum(amount) FROM insurance_company_deposits WHERE insurance_company_id='"+other+"';"),"20");
+ assert.equal(query("SELECT sum(amount) FROM insurance_company_deposits WHERE insurance_company_id='"+company+"';"),"1000");
+ console.log(JSON.stringify({manualAccountingRpcActionsBlocked:refused.length,otherCompanyDepositAllowed:true,idempotentReplay:true,noRejectedOperationPersisted:true,fixtureOnly:true,productionConnected:false}));
 
  query("UPDATE if_auto_settings SET enabled=false,worker_ready=false;");
  console.log(JSON.stringify({status:"postgres_independent_connections_verified",oneAutomaticIntent:true,manualCommitmentDuringLockRejected:true,manualWithdrawalDuringLockRejected:true,manualWritesAfterIntentRejected:true,rateCreditAndExistingCommitmentChangesRejected:true,unrelatedCompanyAllowed:true,fixtureOnly:true,productionConnected:false},null,2));

@@ -205,6 +205,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211160000_if_auto_completion.sql'),'utf8'));
  // Candidate financial policy, deliberately NOT a deployed migration.
  await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-financial-policy-candidate.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-policy-recipient-candidate.sql'),'utf8'));
  await ready(true);await setAuto(admin,true,8);
  const guarded=await paid();const guardedToken=await reserve(guarded.id);assert(guardedToken);
  await assert.rejects(()=>prep(guarded,guardedToken.leaseToken),e=>e.code==='42501');
@@ -231,6 +232,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await db.query("select release_if_auto_reservation($1,$2,'test release')",[g.id,gr.leaseToken]);
  await ready(true);await setAuto(admin,true,9);
  const z=await seed();await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01' where id=$1",[z.id]);
+ await db.query("update insurance_requests set client_snapshot=$2 where id=$1",[z.id,JSON.stringify({first_name:'Synthetic Snapshot',whatsapp_country_code:'+1',whatsapp_number:'2025550123'})]);
  await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',650,'confirmed',now())",[z.id]);
  await db.query("update insurance_requests set status='payment_confirmed' where id=$1",[z.id]);
  const zr=await reserve(z.id);
@@ -251,6 +253,8 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  assert.equal(Number(posted.actual_insurance_cost),414);assert.equal(posted.assigned_agent_id,technical);
  assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template='policy_available'",[z.id])).rows[0].n,1);
  assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template='if_auto_completed'",[z.id])).rows[0].n,1);
+ const safeEvent=(await db.query("select id,payload,status from notification_outbox where request_id=$1 and template='policy_available'",[z.id])).rows[0];
+ assert.equal(safeEvent.payload.phoneNumber,'12025550123');assert.equal(safeEvent.payload.firstName,'Synthetic Snapshot');assert.equal(safeEvent.status,'pending');
  assert.equal((await db.query("select count(*)::int n from notification_outbox where request_id=$1 and template='if_auto_alert'",[z.id])).rows[0].n,1);
  assert.equal((await db.query("select posted_at is not null as posted from if_auto_purchase_intents where request_id=$1",[z.id])).rows[0].posted,true);
  await ready(false);
@@ -263,6 +267,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  // Use the real payment decision RPC, not a manually forced confirmed status.
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/202609170003_payment_decisions_atomic.sql'),'utf8'));
  const zz=await seed('waiting_payment',2);
+ await db.query("update insurance_requests set client_snapshot=$2 where id=$1",[zz.id,JSON.stringify({first_name:'Synthetic Snapshot',whatsapp_country_code:'+1',whatsapp_number:'invalid'})]);
  await db.query("update insurance_requests set assigned_agent_id=null,has_kimlik=true,kimlik_number='TEST-K',kimlik_expiration_date='2027-01-01',insurance_start_date=null,calculated_price=1200 where id=$1",[zz.id]);
  const submitted=(await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',1200,'submitted',now()) returning id,submitted_at",[zz.id])).rows[0];
  await db.query("update insurance_requests set status='payment_review' where id=$1",[zz.id]);
@@ -345,6 +350,10 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  const completionEvent=completedEvents.find(e=>e.template==='if_auto_completed');
  assert.equal(Number(completionEvent.payload.cost),828);assert.equal(Number(completionEvent.payload.margin),372);
  assert.equal(completedEvents.filter(e=>e.template==='policy_available').length,1);
+ const blockedRecipient=(await db.query("select status,delivery_status,delivery_error,payload,available_at='infinity' as no_schedule from notification_outbox where request_id=$1 and template='policy_available'",[zz.id])).rows[0];
+ assert.equal(blockedRecipient.status,'failed');assert.equal(blockedRecipient.delivery_status,'failed');assert.equal(blockedRecipient.no_schedule,true);assert.equal(blockedRecipient.payload.phoneNumber,undefined);assert.equal(blockedRecipient.delivery_error,'IF AUTO: recipient_invalid');
+ assert.equal((await db.query("select count(*)::int n from notification_outbox where id=$1 and status='pending'",[safeEvent.id])).rows[0].n,1);
+ console.log('IF AUTO recipient candidate: immutable direct snapshot, invalid destination suppressed, policy completion and admin event preserved. No actual messages sent.');
  assert.equal((await db.query("select count(*)::int n from payment_decision_operations where request_id=$1",[zz.id])).rows[0].n,1);
  console.log('IF AUTO full synthetic two-year flow: real payment decision SQL, quote, debit, actual fixture PDF bytes, private memory storage, atomic completion, rollback and unique outbox events verified.');
 

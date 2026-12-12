@@ -32,17 +32,17 @@ BEGIN
   BEGIN
    UPDATE public.insurance_cost_rates SET real_cost=829 WHERE insurance_company_id=(SELECT id FROM public.insurance_companies WHERE business_code='skyline');
    RAISE EXCEPTION 'Rate changed during intent';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
   END;
   BEGIN
    UPDATE public.insurance_company_deposits SET amount=1999 WHERE insurance_company_id=(SELECT id FROM public.insurance_companies WHERE business_code='skyline');
    RAISE EXCEPTION 'Deposit changed during intent';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
   END;
   BEGIN
    UPDATE public.insurance_companies SET is_active=false WHERE business_code='skyline';
    RAISE EXCEPTION 'Company changed during intent';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
   END;
   IF NOT public.verify_if_auto_purchase(p_request,token,828,'TEST-DEBIT') THEN RAISE EXCEPTION 'Debit reconciliation failed'; END IF;
   PERFORM public.set_if_auto_enabled(p_admin,false,revision_before+1);

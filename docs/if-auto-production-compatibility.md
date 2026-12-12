@@ -15,3 +15,6 @@ Existing production repair migration 20261009115343_business_conflicts_no_retry.
 
 ## Actual manual RPC integration candidate
 Read-only production catalog comparison confirmed accounting_write and accounting_write_base function bodies match repository migrations (normalizing whitespace and legacy explicit 40001 to PT409). No production source copied to repository. Extended disposable CI fixture with modeled accounting columns, loads exact repository RPC definitions with existing PT409 normalization, tests six refused manual actions while an IF AUTO intent is unresolved (deposit, withdrawal, withdrawal cancellation, rate creation/update, company update), and an unrelated-company deposit with idempotent replay. Checks rejected operations leave no operation record or ledger change. This does not clone all production constraints/triggers; source and test result remain distinct. CI pending, no hosted mutation.
+
+## Hosted staging correction installed
+Independent PostgreSQL run 48906792730 passed. Forward correction installed only in project zgqbjbrsagsbliemytqo with gates false. Catalog verification: all 8 targeted routines use PT409, 0 retain 40001. The staging integrated probe's three exception handlers now expect PT409. The full hosted probe needs a fresh authenticated OIDC fixture run; catalog verification is not that test. No production changes.

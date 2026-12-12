@@ -56,6 +56,9 @@ export function inspectFieldCandidates(pages,target){
  };
  const activeLabels={...fieldLabels};
  for(const key of Object.keys(additionalLabels))if(target[key]!==undefined){expected[key]=[target[key]];activeLabels[key]=additionalLabels[key];}
+ // Resolve the most specific label across all categories, not just within
+ // one field. "SİGORTALI PASAPORT NO" must not be counted as a name label.
+ const knownLabels=Object.entries({...fieldLabels,...additionalLabels}).flatMap(([key,labels])=>labels.map(label=>({key,label}))).sort((a,b)=>b.label.length-a.label.length);
  const byPage=[];
  for(let i=0;i<pages.length;i++){
   const lines=pages[i].split(/\r?\n/u).map(norm).filter(Boolean);
@@ -64,8 +67,9 @@ export function inspectFieldCandidates(pages,target){
    const candidates=[];
    for(let n=0;n<lines.length;n++){
     for(const label of [...labels].sort((a,b)=>b.length-a.length)){
+     const winner=knownLabels.find(c=>labelAtStart(lines[n],c.label)!==null);
+     if(winner?.key!==key||winner.label!==label)continue;
      const suffix=labelAtStart(lines[n],label);
-     if(suffix===null)continue;
      const values=expected[key].map(norm);
      const inline=values.includes(suffix);
      const next=!suffix&&values.includes(lines[n+1]);

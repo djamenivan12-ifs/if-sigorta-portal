@@ -14,6 +14,7 @@ import { previewPolicyPair } from "./policy-pair.mjs";
 import { inspectPolicyHistory,isHistoryUrl } from "./inspect-history.mjs";
 import { inspectAvailableCredit,isCreditDashboard } from "./inspect-credit.mjs";
 import {inspectDebitHistory,isDebitInspectionRoute} from "./inspect-debit-history.mjs";
+import {captureReport,compareVisibleReports,isReportsUrl} from "./live-report-preview.mjs";
 import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
@@ -27,7 +28,7 @@ if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
-let browser,terminal,socketObserver,pilotJournal,pilotInputs,boundPolicy,stage="browser";
+let browser,terminal,socketObserver,pilotJournal,pilotInputs,boundPolicy,reportInputs,stage="browser";
 try{
  if(process.argv.includes("--pilot-preview")){
   stage="pilot_journal";
@@ -44,6 +45,11 @@ try{
   console.log(JSON.stringify(bound.report,null,2));
   if(!bound.config)throw Error("policy_dossier_binding_blocked");
   boundPolicy=bound.config;
+ }
+ if(process.argv.includes("--reports-review")){
+  stage="report_dossier_binding";
+  reportInputs=await loadBoundPolicy();
+  if(!reportInputs.config){console.log(JSON.stringify(reportInputs.report));throw Error("report_dossier_binding_blocked");}
  }
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
  const context=await browser.newContext({acceptDownloads:process.argv.includes("--history")&&process.argv.includes("--download"),serviceWorkers:"block"});
@@ -73,6 +79,21 @@ try{
    }else console.log(JSON.stringify(await previewHistoryMatch(histories[0],target),null,2));
   }else console.log(JSON.stringify(await inspectPolicyHistory(histories[0]),null,2));
   await terminal.question("Inspection terminée. Appuyez sur Entrée pour fermer le navigateur. ");
+ }else if(process.argv.includes("--reports-review")){
+  stage="reports_read_only";
+  console.log("Connectez-vous. Ouvrez Raporlar > Kredi Ekstresi, avec la période incluant le débit et le mouvement précédent. Aucun achat ou demande de crédit.");
+  await terminal.question("Quand le relevé est affiché, appuyez sur Entrée. ");
+  const views=()=>context.pages().filter(p=>!p.isClosed()&&isReportsUrl(p.url()));
+  const first=views();
+  const credit=first.length===1?await captureReport(first[0],"credit"):{status:"ambiguous"};
+  if(credit.status!=="observed")console.log(JSON.stringify({status:"blocked",reason:"credit_report_layout",purchasePerformed:false}));
+  else{
+   await terminal.question("Dans le même onglet, ouvrez Poliçe Raporu, avec toutes les polices de la période (sans filtre client). Appuyez sur Entrée. ");
+   const second=views();
+   const policy=second.length===1&&second[0]===first[0]?await captureReport(second[0],"policy"):{status:"ambiguous"};
+   console.log(JSON.stringify(compareVisibleReports(credit,policy,{client:reportInputs.client,target:reportInputs.config,limits:reportInputs.limits}),null,2));
+  }
+  await terminal.question("Lecture seule terminée. Appuyez sur Entrée pour fermer le navigateur. ");
  }else if(process.argv.includes("--debit-history")){
   stage="debit_history_structure";
   console.log("Connectez-vous manuellement. Si Skyline propose un historique des mouvements de crédit ou du compte, ouvrez-le en lecture seule. Sinon restez sur Ana Sayfa. Aucun achat, paiement ou demande de crédit.");

@@ -35,6 +35,6 @@ export async function loadBoundPolicy({pair=false,root=new URL("./",import.meta.
   if(bytes.length>16384)throw Error("invalid_file");
   const config=JSON.parse(bytes.toString("utf8"));
   const result=checkPolicyBinding(inputs.client,config,{pair});
-  return result.status==="local_dossier_matches"?{report:result,config}:{report:result};
+  return result.status==="local_dossier_matches"?{report:result,config,client:inputs.client,limits:inputs.limits}:{report:result};
  }catch{return {report:report(["policy_file_invalid"])};}
 }

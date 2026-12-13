@@ -14,7 +14,7 @@ const clientFor=years=>({passport:"FIXTURE123",kimlik:"",hasKimlik:false,kimlikE
 const identity=["birthDate","firstName","lastName","gender","nationality"],address=["province","district","address"];
 function formHtml(existing, fault){
  const field=(label,id,type="text")=>'<div><label>'+label+'<input id="'+id+'" type="'+type+'"></label></div>';
- const select=(label,id,options)=>'<div><label>'+label+'<select id="'+id+'"><option value="">Seçiniz</option>'+options.map(x=>'<option>'+x+'</option>').join("")+'</select></label></div>';
+ const select=(label,id,options)=>'<div><span>'+label+'</span><select id="'+id+'"><option value="">Seçiniz</option>'+options.map(x=>'<option>'+x+'</option>').join("")+'</select></div>';
  return '<!doctype html><meta charset="utf-8">'+field("Pasaport No","passport")+field("Kimlik No","kimlik")+field("Doğum Tarihi","birthDate","date")+field("Adı","firstName")+field("Soyadı","lastName")+select("Cinsiyet","gender",["Erkek","Kadın"])+select("Uyruğu","nationality",["Kamerun"])+select("İl","province",["Karabük"])+select("İlçe","district",["Merkez"])+field("Adres","address")+field("Başlangıç Tarihi","startDate","date")+select("Poliçe Süresi","durationYears",["1 Yıl","2 Yıl"])+field("Bitiş Tarihi","endDate","date")+'<div id="lookup" data-state="pending"></div><button id="quote" type="button">Fiyatları gör</button><div id="offers"></div><script>'+
  'const el=id=>document.getElementById(id);const person='+JSON.stringify(clientFor(2))+';let identityWrites=0;window.fixtureIdentityWrites=()=>identityWrites;for(const k of '+JSON.stringify(identity)+')el(k).addEventListener("input",()=>identityWrites++);'+
  'el("passport").addEventListener("blur",()=>{if(el("passport").value!=="FIXTURE123")return;'+(existing?'for(const k of '+JSON.stringify(identity)+')el(k).value=person[k];':'')+(fault==="identity_mismatch"?'el("lastName").value="OTHER";':'')+'el("lookup").dataset.state="'+(existing?"found":"not_found")+'";});'+
@@ -48,20 +48,20 @@ export async function rehearseSameTab({mode,scenario,binding,launch,consumePermi
   let balance=0;
   const auth=await authorizedLogin({page:facade,username:"fixture-user",password:"fixture-password",authorized:true,singlePage:single,observeDashboard:async()=>{for(let i=0;i<20;i++){const r=await inspectAvailableCredit(facade);if(r.status==="observed"){balance=r.balanceCents;return true;}await new Promise(r=>setTimeout(r,250));}return false;}});
   loginVerified=auth.authenticated===true&&loginPosts===1&&single();
-  if(!loginVerified){reason="login_unverified";return receipt();}
+  if(!loginVerified){reason="login_unverified";throw Error("held");}
   reason="form_unverified";
   await page.goto(origin+formPath,{waitUntil:"domcontentloaded",timeout:20000});
-  if(!single()||page.url()!==origin+formPath||await page.locator('input[type="password"]').count()!==0)return receipt();
+  if(!single()||page.url()!==origin+formPath||await page.locator('input[type="password"]').count()!==0)throw Error("held");
   const readField=async k=>{const v=await page.locator("#"+k).inputValue();return k==="durationYears"?parseInt(v,10):v;};
   const readProfile=async()=>Object.fromEntries(await Promise.all(["passport",...identity,...address,"startDate","durationYears"].map(async k=>[k,await readField(k)])));
-  const prepared=await prepareClientForQuote(client,{enterDocument:(k,v)=>enterDocumentOnBlur(facade,k,v),waitForLookup:async(k,v)=>{await page.locator('#lookup[data-state="found"],#lookup[data-state="not_found"]').waitFor({timeout:5000});const state=await page.locator("#lookup").getAttribute("data-state");return {state,field:k,document:await readField(k),profile:await readProfile()};},writeField:(k,v)=>writeKnownField(facade,k,v),readProfile});
+  const prepared=await prepareClientForQuote(client,{enterDocument:(k,v)=>enterDocumentOnBlur(facade,k,v),waitForLookup:async(k,v)=>{await page.locator('#lookup[data-state="found"],#lookup[data-state="not_found"]').waitFor({state:"attached",timeout:5000});const state=await page.locator("#lookup").getAttribute("data-state");return {state,field:k,document:await readField(k),profile:await readProfile()};},writeField:(k,v)=>writeKnownField(facade,k,v),readProfile});
   preserved=!existing||await page.evaluate(()=>window.fixtureIdentityWrites())===0;
   const recheck=await recheckPreparedDossier(facade,client);
   formVerified=single()&&prepared.mode===(existing?"existing":"new")&&preserved&&recheck.status==="dossier_rechecked";
-  if(!formVerified)return receipt();
+  if(!formVerified)throw Error("held");
   reason="quote_unverified";
   const button=page.getByRole("button",{name:"Fiyatları gör",exact:true});
-  if(await button.count()!==1||!await button.isVisible()||!await button.isEnabled())return receipt();
+  if(await button.count()!==1||!await button.isVisible()||!await button.isEnabled())throw Error("held");
   quoteAllowed=true;
   await button.click({timeout:5000});
   await page.locator("#offers table").waitFor({timeout:5000});

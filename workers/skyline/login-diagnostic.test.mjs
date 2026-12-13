@@ -1,0 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {loginRoute,redactLoginDiagnostic} from "./login-diagnostic.mjs";
+test("route classification never returns URL or query",()=>{assert.equal(loginRoute("https://skylinegroupsigorta.com/login?private=secret"),"login");assert.equal(loginRoute("https://skylinegroupsigorta.com/#secret"),"dashboard_variant");assert.equal(loginRoute("https://skylinegroupsigorta.com/"),"dashboard");assert.equal(loginRoute("https://skylinegroupsigorta.com.evil.invalid/"),"other_origin");});
+test("redaction preserves only allowed categories and counts",()=>{const r=redactLoginDiagnostic({url:"https://skylinegroupsigorta.com/?secret",creditStatus:"secret",loginVisible:true,challengeVisible:false,thirdPartyBlocked:3,sameOriginAuthErrors:0,openPages:1,password:"secret"});assert.deepEqual(r,{route:"dashboard_variant",creditStatus:"unknown",loginVisible:true,challengeVisible:false,thirdPartyBlocked:3,sameOriginAuthErrors:0,openPages:1});assert.doesNotMatch(JSON.stringify(r),/secret/);});
+test("valid marker failure stays distinguishable from untested",()=>{assert.equal(redactLoginDiagnostic({creditStatus:"heading_missing_or_ambiguous"}).creditStatus,"heading_missing_or_ambiguous");assert.equal(redactLoginDiagnostic({creditStatus:"not_tested"}).creditStatus,"not_tested");});

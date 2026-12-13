@@ -10,6 +10,7 @@ on:
       - 'workers/skyline/inspect-credit.mjs'
       - 'workers/skyline/wrangler.login-preview.jsonc'
       - 'workers/skyline/wrangler.login-fixture.jsonc'
+      - 'workers/skyline/wrangler.login-operator.jsonc'
       - '.github/workflows/if-auto-cloudflare-login-preview.yml'
   workflow_dispatch:
 permissions:
@@ -26,7 +27,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test login and permit with synthetic mocks
-        run: node --test workers/skyline/cloudflare-login-preview.test.mjs workers/skyline/hosted-login-permit.test.mjs workers/skyline/login-network-policy.test.mjs workers/skyline/cloudflare-login-fixture-request.test.mjs
+        run: node --test workers/skyline/cloudflare-login-preview.test.mjs workers/skyline/hosted-login-permit.test.mjs workers/skyline/login-network-policy.test.mjs workers/skyline/cloudflare-login-fixture-request.test.mjs workers/skyline/cloudflare-login-operator.test.mjs
       - name: Build only - no Cloudflare account or secrets
         shell: bash
         env:

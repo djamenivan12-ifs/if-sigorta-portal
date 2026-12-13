@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test login and permit with synthetic mocks
-        run: node --test workers/skyline/cloudflare-login-preview.test.mjs workers/skyline/hosted-login-permit.test.mjs workers/skyline/login-network-policy.test.mjs
+        run: node --test workers/skyline/cloudflare-login-preview.test.mjs workers/skyline/hosted-login-permit.test.mjs workers/skyline/login-network-policy.test.mjs workers/skyline/cloudflare-login-fixture-request.test.mjs
       - name: Build only - no Cloudflare account or secrets
         shell: bash
         env:
@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           d="$(mktemp -d)"
           trap 'rm -rf "$d"' EXIT
-          for f in cloudflare-login-worker.mjs cloudflare-login-preview.mjs hosted-login-permit.mjs authorized-login.mjs login-network-policy.mjs inspect-credit.mjs wrangler.login-preview.jsonc cloudflare-login-fixture.mjs cloudflare-login-fixture-worker.mjs wrangler.login-fixture.jsonc; do
+          for f in cloudflare-login-worker.mjs cloudflare-login-preview.mjs hosted-login-permit.mjs authorized-login.mjs login-network-policy.mjs inspect-credit.mjs wrangler.login-preview.jsonc cloudflare-login-fixture.mjs cloudflare-login-fixture-worker.mjs cloudflare-login-fixture-request.mjs wrangler.login-fixture.jsonc; do
             cp "workers/skyline/$f" "$d/"
           done
           cd "$d"

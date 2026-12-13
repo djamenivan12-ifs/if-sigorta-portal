@@ -1,0 +1,43 @@
+name: IF AUTO private preparation fixture build
+on:
+  push:
+    branches: [feature/if-auto]
+    paths:
+      - 'workers/skyline/**'
+      - '.github/workflows/if-auto-cloudflare-preparation-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test workers/skyline/cloudflare-preparation-operator.test.mjs
+      - name: Compile private fixture and local operator without deploying
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          CLOUDFLARE_API_TOKEN: ''
+          CLOUDFLARE_API_KEY: ''
+          CLOUDFLARE_ACCOUNT_ID: ''
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          for f in cloudflare-preparation-fixture-worker.mjs hosted-login-permit.mjs hosted-login-invocation.mjs synthetic-same-tab-cycle.mjs authorized-login.mjs inspect-credit.mjs client-profile.mjs coverage-start.mjs lookup-trigger.mjs inspection-target.mjs inspect-controls.mjs supervised-prepare.mjs lookup-state.mjs widget-observation.mjs supervised-quote.mjs rules.mjs simulate-selection.mjs cloudflare-preparation-operator.mjs cloudflare-login-fixture-request.mjs wrangler.preparation-fixture.jsonc wrangler.preparation-operator.jsonc; do
+            cp "workers/skyline/$f" "$d/"
+          done
+          cd "$d"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --save-exact @cloudflare/playwright@1.3.0 wrangler@4.173.1
+          npm audit --audit-level=high
+          node -e 'const f=require("fs");const c=JSON.parse(f.readFileSync("wrangler.preparation-fixture.jsonc"));const o=JSON.parse(f.readFileSync("wrangler.preparation-operator.jsonc"));if(c.name!=="if-auto-preparation-fixture"||c.workers_dev!==false||c.preview_urls!==false||c.routes||c.triggers||c.services||c.vars.IF_AUTO_PREPARATION_MODE!=="off"||c.vars.IF_AUTO_PREPARATION_BUDGET_APPROVED!=="0"||o.workers_dev!==false||o.preview_urls!==false||o.routes||o.triggers||o.dev.ip!=="127.0.0.1"||o.vars.IF_AUTO_PREPARATION_LOCAL_MODE!=="off"||o.services.length!==1||o.services[0].service!==c.name||o.services[0].entrypoint!=="PreparationPreview"||o.services[0].remote!==true)process.exit(1)'
+          ./node_modules/.bin/wrangler deploy --config wrangler.preparation-fixture.jsonc --dry-run --outdir "$d/dist"
+          ./node_modules/.bin/wrangler deploy --config wrangler.preparation-operator.jsonc --dry-run --outdir "$d/operator-dist"

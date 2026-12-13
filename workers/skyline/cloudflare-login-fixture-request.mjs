@@ -1,5 +1,6 @@
 // A POST without payload may expose an empty ReadableStream on Cloudflare.
 export async function isEmptyFixtureRequest(request){
+ if(request.bodyUsed)return false;
  const length=request.headers.get("content-length");
  if(length!==null&&length!=="0")return false;
  if(request.body===null)return true;

@@ -1,0 +1,36 @@
+{
+  "name": "if-auto-runtime-candidate",
+  "main": "cloudflare-runtime-worker.mjs",
+  "compatibility_date": "2025-09-15",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SYNTHETIC_RUNTIME",
+        "class_name": "SyntheticRuntimeCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "synthetic-runtime-v1",
+      "new_sqlite_classes": [
+        "SyntheticRuntimeCoordinator"
+      ]
+    }
+  ],
+  "vars": {
+    "IF_AUTO_RUNTIME_MODE": "off",
+    "IF_AUTO_SYNTHETIC_JOB_MODE": "off"
+  },
+  "observability": {
+    "enabled": false
+  }
+}

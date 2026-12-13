@@ -1,6 +1,6 @@
 # IF AUTO — état de livraison, 12 décembre 2026
 
-**Décision : NO GO pour l'émission réelle. GO uniquement pour répétitions synthétiques isolées.**
+**Décision : NO GO pour l'émission réelle. GO pour répétitions synthétiques isolées; un test réel de connexion seule a été validé et refermé.**
 Le site IF Sigorta en production, sa base, ses opérations et ses paramètres restent inchangés. Aucun passage à un abonnement payant.
 
 ## Éléments vérifiés
@@ -20,11 +20,11 @@ Le rapport local est disponible avec `npm.cmd run report:synthetic -- 2026-12-12
 ## Conditions non satisfaites — bloquantes
 - Accès autorisé à Skyline, sélection réelle des produits et plafond approuvé; vérification du mode d'émission et des confirmations réellement affichées.
 - Débit indépendant et identifiable, données de contrats réels et vérification des champs par produit/durée, y compris nationalité d'origine.
-- Programme d'émission réelle: pas de clic d'achat opérationnel dans le code actuel; pas de session persistante ou de reconnexion réellement testée sur Cloudflare.
+- Programme d'émission réelle: pas de clic d'achat opérationnel dans le code actuel; connexion unique Cloudflare validée; cycle récurrent et récupération de session non validés.
 - API distante opérationnelle à portée minimale, identité technique stable, contrôle des droits, expiration/rotation des accès; aucun service-role côté Worker.
 - Projet de test incomplet par rapport à la production: candidats SQL non tous installés en préproduction, compatibilité des triggers, historique et archivage intégral à revoir. Aucune migration production maintenant.
 - Connexion aux mesures réelles Cloudflare, source de logs durable et planification des rapports; candidat Worker en mode bloqué par défaut en l'absence du lecteur de quota. Pas de rapport envoyé automatiquement.
-- Notifications réelles vers destinataires de test autorisés; validation du traitement des données personnelles, règles de conservation et approbation finale.
+- Vérifier le contrat d'intégration avec les notifications du site IF Sigorta (seul expéditeur); validation du traitement des données personnelles, règles de conservation et approbation finale.
 
 ## Ordre de mise en service (à exécuter uniquement après les preuves)
 1. Geler et examiner le commit retenu, tests récents verts, faire une répétition indépendante et sauvegarder les artefacts; aucune fusion automatique.
@@ -48,3 +48,6 @@ La présente procédure ne déclenche aucune opération, ne remplace pas les val
 - Préproduction: 29/29 contrôles structurels sélectionnés; régression intégrée de conservation des preuves d'achat réussie (49037908919). Archivage destructif toujours désactivé; 29/29 ne signifie pas parité intégrale.
 - Le site IF Sigorta reste seul responsable des notifications clients et partenaires. Aucun envoi ni changement de leur système par IF AUTO.
 - Décision inchangée: NO GO émission réelle. Les tests locaux réussis ne constituent ni une autorisation d'automatisation hébergée ni une preuve de débit indépendant. Pas de fusion, activation ou déploiement production.
+
+## Preuve supplémentaire — connexion hébergée, 13 décembre 2026
+Le propriétaire rapporte une connexion réelle unique via le Worker privé Cloudflare : dashboard_verified_same_tab, authenticated=true, browserClosed=true, 13 réponses API réussies, 0 erreur API, 1 requête bloquée. Aucun achat, crédit demandé ou upload. Redéploiement fermé confirmé (off/0/0), version d4bf3caa-75c4-476f-9637-283e26cccfe3, aucune cible publique. Verrou consommé, pas de remise à zéro. Nettoyage des secrets dédiés à vérifier. Le quota restant n'a pas été confirmé indépendamment. Cette preuve valide la connexion seule, non l'émission ou le fonctionnement récurrent. Décision NO GO émission réelle inchangée. IF Sigorta seul assure les notifications.

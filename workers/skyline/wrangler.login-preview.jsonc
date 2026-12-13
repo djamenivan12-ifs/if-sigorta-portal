@@ -28,7 +28,8 @@
   ],
   "vars": {
     "IF_AUTO_HOSTED_LOGIN_MODE": "off",
-    "IF_AUTO_PROVIDER_LOGIN_APPROVED": "0"
+    "IF_AUTO_PROVIDER_LOGIN_APPROVED": "0",
+    "IF_AUTO_HOSTED_LOGIN_BUDGET_APPROVED": "0"
   },
   "observability": {
     "enabled": false

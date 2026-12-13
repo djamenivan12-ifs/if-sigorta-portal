@@ -5,6 +5,7 @@ on:
     paths:
       - 'workers/skyline/cloudflare-login-*'
       - 'workers/skyline/hosted-login-permit*'
+      - 'workers/skyline/hosted-login-invocation*'
       - 'workers/skyline/authorized-login*'
       - 'workers/skyline/login-network-policy*'
       - 'workers/skyline/inspect-credit.mjs'
@@ -27,7 +28,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test login and permit with synthetic mocks
-        run: node --test workers/skyline/cloudflare-login-preview.test.mjs workers/skyline/hosted-login-permit.test.mjs workers/skyline/login-network-policy.test.mjs workers/skyline/cloudflare-login-fixture-request.test.mjs workers/skyline/cloudflare-login-operator.test.mjs
+        run: node --test workers/skyline/cloudflare-login-preview.test.mjs workers/skyline/hosted-login-permit.test.mjs workers/skyline/login-network-policy.test.mjs workers/skyline/cloudflare-login-fixture-request.test.mjs workers/skyline/cloudflare-login-operator.test.mjs workers/skyline/hosted-login-invocation.test.mjs
       - name: Build only - no Cloudflare account or secrets
         shell: bash
         env:
@@ -39,14 +40,14 @@ jobs:
           set -euo pipefail
           d="$(mktemp -d)"
           trap 'rm -rf "$d"' EXIT
-          for f in cloudflare-login-worker.mjs cloudflare-login-preview.mjs hosted-login-permit.mjs authorized-login.mjs login-network-policy.mjs inspect-credit.mjs wrangler.login-preview.jsonc cloudflare-login-fixture.mjs cloudflare-login-fixture-worker.mjs cloudflare-login-fixture-request.mjs wrangler.login-fixture.jsonc; do
+          for f in cloudflare-login-worker.mjs cloudflare-login-preview.mjs hosted-login-permit.mjs hosted-login-invocation.mjs authorized-login.mjs login-network-policy.mjs inspect-credit.mjs wrangler.login-preview.jsonc cloudflare-login-fixture.mjs cloudflare-login-fixture-worker.mjs cloudflare-login-fixture-request.mjs wrangler.login-fixture.jsonc; do
             cp "workers/skyline/$f" "$d/"
           done
           cd "$d"
           npm init -y >/dev/null
           npm install --ignore-scripts --save-exact @cloudflare/playwright@1.3.0 wrangler@4.173.1
           npm audit --audit-level=high
-          node -e 'const c=JSON.parse(require("fs").readFileSync("wrangler.login-preview.jsonc"));if(c.workers_dev!==false||c.preview_urls!==false||c.routes||c.triggers||c.services||c.vars.IF_AUTO_HOSTED_LOGIN_MODE!=="off"||c.vars.IF_AUTO_PROVIDER_LOGIN_APPROVED!=="0")process.exit(1)'
+          node -e 'const c=JSON.parse(require("fs").readFileSync("wrangler.login-preview.jsonc"));if(c.workers_dev!==false||c.preview_urls!==false||c.routes||c.triggers||c.services||c.vars.IF_AUTO_HOSTED_LOGIN_MODE!=="off"||c.vars.IF_AUTO_PROVIDER_LOGIN_APPROVED!=="0"||c.vars.IF_AUTO_HOSTED_LOGIN_BUDGET_APPROVED!=="0")process.exit(1)'
           ./node_modules/.bin/wrangler deploy --config wrangler.login-preview.jsonc --dry-run --outdir "$d/dist"
           test -d "$d/dist"
           node -e 'const c=JSON.parse(require("fs").readFileSync("wrangler.login-fixture.jsonc"));if(c.name!=="if-auto-login-fixture"||c.preview_urls!==false||c.routes||c.triggers||c.services||c.vars.IF_AUTO_FIXTURE_MODE!=="off")process.exit(1)'

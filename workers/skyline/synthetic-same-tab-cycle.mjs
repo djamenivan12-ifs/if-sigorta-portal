@@ -4,7 +4,7 @@ import {authorizedLogin} from "./authorized-login.mjs";
 import {inspectAvailableCredit} from "./inspect-credit.mjs";
 import {prepareClientForQuote} from "./client-profile.mjs";
 import {enterDocumentOnBlur} from "./lookup-trigger.mjs";
-import {writeKnownField,recheckPreparedDossier} from "./supervised-prepare.mjs";
+import {writeKnownField,recheckPreparedDossier,prepareObservedExistingClient} from "./supervised-prepare.mjs";
 import {inspectQuoteStructure} from "./supervised-quote.mjs";
 import {simulateSelection} from "./simulate-selection.mjs";
 const origin="https://if-auto-preparation.fixture.invalid",logical="https://skylinegroupsigorta.com";
@@ -17,7 +17,7 @@ function formHtml(existing, fault){
  const select=(label,id,options)=>'<div><span>'+label+'</span><select id="'+id+'"><option value="">Seçiniz</option>'+options.map(x=>'<option>'+x+'</option>').join("")+'</select></div>';
  return '<!doctype html><meta charset="utf-8">'+field("Pasaport No","passport")+field("Kimlik No","kimlik")+field("Doğum Tarihi","birthDate","date")+field("Adı","firstName")+field("Soyadı","lastName")+select("Cinsiyet","gender",["Erkek","Kadın"])+select("Uyruğu","nationality",["Kamerun"])+select("İl","province",["Karabük"])+select("İlçe","district",["Merkez"])+field("Adres","address")+field("Başlangıç Tarihi","startDate","date")+select("Poliçe Süresi","durationYears",["1 Yıl","2 Yıl"])+field("Bitiş Tarihi","endDate","date")+'<div id="lookup" data-state="pending"></div><button id="quote" type="button">Fiyatları gör</button><div id="offers"></div><script>'+
  'const el=id=>document.getElementById(id);const person='+JSON.stringify(clientFor(2))+';let identityWrites=0;window.fixtureIdentityWrites=()=>identityWrites;for(const k of '+JSON.stringify(identity)+')el(k).addEventListener("input",()=>identityWrites++);'+
- 'el("passport").addEventListener("blur",()=>{if(el("passport").value!=="FIXTURE123")return;'+(existing?'for(const k of '+JSON.stringify(identity)+')el(k).value=person[k];':'')+(fault==="identity_mismatch"?'el("lastName").value="OTHER";':'')+'el("lookup").dataset.state="'+(existing?"found":"not_found")+'";});'+
+ 'el("passport").addEventListener("blur",()=>{if(el("passport").value!=="FIXTURE123")return;'+(existing?'for(const k of '+JSON.stringify(identity)+'){el(k).value=person[k];el(k).disabled=true;}':'')+(fault==="identity_mismatch"?'el("lastName").value="OTHER";':'')+'el("lookup").dataset.state="'+(existing?"found":"not_found")+'";});'+
  'function dates(){const s=el("startDate").value,y=parseInt(el("durationYears").value);if(s&&y)el("endDate").value=String(Number(s.slice(0,4))+y)+s.slice(4);}el("startDate").onchange=dates;el("durationYears").onchange=dates;'+
  'el("quote").onclick=async()=>{const r=await fetch("/quote",{method:"POST"});if(r.ok)el("offers").innerHTML=await r.text();};</script>';
 }
@@ -54,10 +54,10 @@ export async function rehearseSameTab({mode,scenario,binding,launch,consumePermi
   if(!single()||page.url()!==origin+formPath||await page.locator('input[type="password"]').count()!==0)throw Error("held");
   const readField=async k=>{const v=await page.locator("#"+k).inputValue();return k==="durationYears"?parseInt(v,10):v;};
   const readProfile=async()=>Object.fromEntries(await Promise.all(["passport",...identity,...address,"startDate","durationYears"].map(async k=>[k,await readField(k)])));
-  const prepared=await prepareClientForQuote(client,{enterDocument:(k,v)=>enterDocumentOnBlur(facade,k,v),waitForLookup:async(k,v)=>{await page.locator('#lookup[data-state="found"],#lookup[data-state="not_found"]').waitFor({state:"attached",timeout:5000});const state=await page.locator("#lookup").getAttribute("data-state");return {state,field:k,document:await readField(k),profile:await readProfile()};},writeField:(k,v)=>writeKnownField(facade,k,v),readProfile});
+  const prepared=existing?await prepareObservedExistingClient(facade,client,{authorized:true,singlePage:single}):await prepareClientForQuote(client,{enterDocument:(k,v)=>enterDocumentOnBlur(facade,k,v),waitForLookup:async(k,v)=>{await page.locator('#lookup[data-state="found"],#lookup[data-state="not_found"]').waitFor({state:"attached",timeout:5000});const state=await page.locator("#lookup").getAttribute("data-state");return {state,field:k,document:await readField(k),profile:await readProfile()};},writeField:(k,v)=>writeKnownField(facade,k,v),readProfile});
   preserved=!existing||await page.evaluate(()=>window.fixtureIdentityWrites())===0;
   const recheck=await recheckPreparedDossier(facade,client);
-  formVerified=single()&&prepared.mode===(existing?"existing":"new")&&preserved&&recheck.status==="dossier_rechecked";
+  formVerified=single()&&(existing?prepared.status==="existing_prepared_not_authorized":prepared.mode==="new")&&preserved&&recheck.status==="dossier_rechecked";
   if(!formVerified)throw Error("held");
   reason="quote_unverified";
   const button=page.getByRole("button",{name:"Fiyatları gör",exact:true});

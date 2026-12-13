@@ -1,5 +1,6 @@
 // Fixed browser fixture only. No external navigation, account secrets, live
 // dossier, financial transaction or operational queue. All requests intercepted.
+import {classifyLaunchFailure} from "./browser-acquisition-preview.mjs";
 import {authorizedLogin} from "./authorized-login.mjs";
 import {inspectAvailableCredit} from "./inspect-credit.mjs";
 import {prepareClientForQuote} from "./client-profile.mjs";
@@ -30,7 +31,9 @@ export async function rehearseSameTab({mode,scenario,binding,launch,consumePermi
  const existing=scenario==="existing-two-year",client=clientFor(existing?2:1);
  try{
   if(await consumePermit()!==true){reason="permit_unavailable";return receipt();}
-  browser=await launch(binding);
+  reason="browser_launch_unverified";
+  try{browser=await launch(binding);}catch(error){reason=classifyLaunchFailure(error);throw Error("held");}
+  reason="browser_setup_unverified";
   const context=await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
   let formOpened=false,quoteAllowed=false;
   await context.route("**/*",async route=>{
@@ -44,6 +47,7 @@ export async function rehearseSameTab({mode,scenario,binding,launch,consumePermi
   const page=await context.newPage();
   const single=()=>context.pages().filter(p=>!p.isClosed()).length===1&&!page.isClosed();
   const facade={url:()=>{const u=new URL(page.url());return u.origin===origin?logical+u.pathname+u.search+u.hash:"about:blank";},locator:(...args)=>page.locator(...args),getByRole:(...args)=>page.getByRole(...args),evaluate:(...args)=>page.evaluate(...args)};
+  reason="login_unverified";
   await page.goto(origin+"/login",{waitUntil:"domcontentloaded",timeout:20000});
   let balance=0;
   const auth=await authorizedLogin({page:facade,username:"fixture-user",password:"fixture-password",authorized:true,singlePage:single,observeDashboard:async()=>{for(let i=0;i<20;i++){const r=await inspectAvailableCredit(facade);if(r.status==="observed"){balance=r.balanceCents;return true;}await new Promise(r=>setTimeout(r,250));}return false;}});

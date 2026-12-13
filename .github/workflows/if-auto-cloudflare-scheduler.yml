@@ -6,6 +6,8 @@ on:
       - 'workers/skyline/cloudflare-synthetic-scheduler*'
       - 'workers/skyline/runtime-telemetry*'
       - 'workers/skyline/cloudflare-runtime-candidate*'
+      - 'workers/skyline/cloudflare-runtime-worker.mjs'
+      - 'workers/skyline/wrangler.runtime-candidate.jsonc'
       - 'workers/skyline/synthetic-runtime-lock*'
       - 'workers/skyline/browser-acquisition-preview.mjs'
       - 'workers/skyline/session-observation*'
@@ -27,3 +29,34 @@ jobs:
         with:
           node-version: '22'
       - run: node --test workers/skyline/cloudflare-synthetic-scheduler.test.mjs workers/skyline/runtime-telemetry.test.mjs workers/skyline/cloudflare-runtime-candidate.test.mjs workers/skyline/synthetic-runtime-lock.test.mjs workers/skyline/session-observation.test.mjs workers/skyline/runtime-report-local.test.mjs
+
+  private-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile default-off durable runtime (no account access)
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          CLOUDFLARE_API_TOKEN: ''
+          CLOUDFLARE_API_KEY: ''
+          CLOUDFLARE_ACCOUNT_ID: ''
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          for f in cloudflare-runtime-worker.mjs cloudflare-runtime-candidate.mjs cloudflare-synthetic-scheduler.mjs runtime-telemetry.mjs synthetic-runtime-lock.mjs browser-acquisition-preview.mjs wrangler.runtime-candidate.jsonc; do
+            cp "workers/skyline/$f" "$d/"
+          done
+          cd "$d"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --save-exact @cloudflare/playwright@1.3.0 wrangler@4.173.1
+          npm audit --audit-level=high
+          node -e 'const c=JSON.parse(require("fs").readFileSync("wrangler.runtime-candidate.jsonc"));if(c.name!=="if-auto-runtime-candidate"||c.workers_dev!==false||c.preview_urls!==false||c.routes||c.triggers||c.services||c.vars.IF_AUTO_RUNTIME_MODE!=="off"||c.vars.IF_AUTO_SYNTHETIC_JOB_MODE!=="off"||c.durable_objects.bindings.length!==1||c.durable_objects.bindings[0].class_name!=="SyntheticRuntimeCoordinator")process.exit(1)'
+          ./node_modules/.bin/wrangler deploy --config wrangler.runtime-candidate.jsonc --dry-run --outdir "$d/dist"

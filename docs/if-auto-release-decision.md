@@ -42,3 +42,9 @@ Le rapport local est disponible avec `npm.cmd run report:synthetic -- 2026-12-12
 - Pour le Worker fictif actuel, retirer seulement le Cron de test après validation; garder les liaisons, secrets et verrous. L'assistant n'a pas accès aux commandes Cloudflare et ne peut confirmer cette suppression.
 
 La présente procédure ne déclenche aucune opération, ne remplace pas les validations externes et n'accorde aucune autorisation d'achat.
+
+## Mise à jour — 13 décembre 2026
+- Connexion automatique locale Skyline validée par le propriétaire sur fb2324b: 13 réponses API réussies, zéro erreur API, tableau de bord reconnu dans le même onglet, aucun achat ni demande de crédit. La reconnexion hébergée n'est pas encore validée.
+- Préproduction: 29/29 contrôles structurels sélectionnés; régression intégrée de conservation des preuves d'achat réussie (49037908919). Archivage destructif toujours désactivé; 29/29 ne signifie pas parité intégrale.
+- Le site IF Sigorta reste seul responsable des notifications clients et partenaires. Aucun envoi ni changement de leur système par IF AUTO.
+- Décision inchangée: NO GO émission réelle. Les tests locaux réussis ne constituent ni une autorisation d'automatisation hébergée ni une preuve de débit indépendant. Pas de fusion, activation ou déploiement production.

@@ -18,5 +18,8 @@
   ],
   "observability": {
     "enabled": false
+  },
+  "vars": {
+    "IF_AUTO_LOCAL_LOGIN_RUN": "off"
   }
 }

@@ -32,3 +32,9 @@ export async function finishSyntheticCycle(storage,{id,now,receipt}={}){
   return result("closed","verified_synthetic_receipt");
  });}catch{return result("held","lock_finish_unavailable");}
 }
+
+ // Read-only status; never releases a lock or returns invocation identifiers.
+export async function inspectSyntheticRuntimeLock(storage){
+ const base={syntheticOnly:true,canPurchase:false,automaticRetryAllowed:false};
+ try{const s=await storage.get(KEY);return {...base,state:s===undefined?"unused":validState(s)?s.state:"unknown"};}catch{return {...base,state:"unknown"};}
+}

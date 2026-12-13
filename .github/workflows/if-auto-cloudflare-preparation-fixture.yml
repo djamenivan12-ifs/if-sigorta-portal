@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           d="$(mktemp -d)"
           trap 'rm -rf "$d"' EXIT
-          for f in cloudflare-preparation-fixture-worker.mjs hosted-login-permit.mjs hosted-login-invocation.mjs synthetic-same-tab-cycle.mjs authorized-login.mjs inspect-credit.mjs client-profile.mjs coverage-start.mjs lookup-trigger.mjs inspection-target.mjs inspect-controls.mjs supervised-prepare.mjs lookup-state.mjs widget-observation.mjs supervised-quote.mjs rules.mjs simulate-selection.mjs cloudflare-preparation-operator.mjs cloudflare-login-fixture-request.mjs wrangler.preparation-fixture.jsonc wrangler.preparation-operator.jsonc; do
+          for f in browser-acquisition-preview.mjs cloudflare-preparation-fixture-worker.mjs hosted-login-permit.mjs hosted-login-invocation.mjs synthetic-same-tab-cycle.mjs authorized-login.mjs inspect-credit.mjs client-profile.mjs coverage-start.mjs lookup-trigger.mjs inspection-target.mjs inspect-controls.mjs supervised-prepare.mjs lookup-state.mjs widget-observation.mjs supervised-quote.mjs rules.mjs simulate-selection.mjs cloudflare-preparation-operator.mjs cloudflare-login-fixture-request.mjs wrangler.preparation-fixture.jsonc wrangler.preparation-operator.jsonc; do
             cp "workers/skyline/$f" "$d/"
           done
           cd "$d"

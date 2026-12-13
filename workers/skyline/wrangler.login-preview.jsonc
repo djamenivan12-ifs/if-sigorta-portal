@@ -1,0 +1,36 @@
+{
+  "name": "if-auto-login-preview",
+  "main": "cloudflare-login-worker.mjs",
+  "compatibility_date": "2026-12-13",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LOGIN_PERMIT",
+        "class_name": "LoginPermit"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "login-preview-v1",
+      "new_sqlite_classes": [
+        "LoginPermit"
+      ]
+    }
+  ],
+  "vars": {
+    "IF_AUTO_HOSTED_LOGIN_MODE": "off",
+    "IF_AUTO_PROVIDER_LOGIN_APPROVED": "0"
+  },
+  "observability": {
+    "enabled": false
+  }
+}

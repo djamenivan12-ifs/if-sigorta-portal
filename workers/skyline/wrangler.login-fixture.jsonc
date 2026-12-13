@@ -1,0 +1,35 @@
+{
+  "name": "if-auto-login-fixture",
+  "main": "cloudflare-login-fixture-worker.mjs",
+  "compatibility_date": "2025-09-15",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FIXTURE_PERMIT",
+        "class_name": "FixturePermit"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "fixture-v1",
+      "new_sqlite_classes": [
+        "FixturePermit"
+      ]
+    }
+  ],
+  "vars": {
+    "IF_AUTO_FIXTURE_MODE": "off"
+  },
+  "observability": {
+    "enabled": false
+  }
+}

@@ -11,6 +11,14 @@ export async function preparationOperator(request,env){
  if(request.method==="GET"&&u.pathname==="/status"){
   try{const r=await env.PREPARATION_PREVIEW.status();if(r?.mode!=="synthetic-preparation"||typeof r.enabled!=="boolean"||r.providerContacted!==false||r.canPurchase!==false||r.canUpload!==false)return reply({error:"unexpected_status"},502);return reply({status:r.enabled?"connected_enabled":"connected_closed",syntheticOnly:true,canPurchase:false,canUpload:false});}catch{return reply({error:"binding_unavailable"},503);}
  }
+ if(request.method==="GET"&&u.pathname==="/diagnostic"){
+  if(env.IF_AUTO_PREPARATION_LOCAL_MODE!=="off"||request.headers.has("Origin")||request.headers.has("Sec-Fetch-Site"))return reply({error:"disabled"},403);
+  try{
+   const r=await env.PREPARATION_PREVIEW.diagnostic();
+   if(r?.mode!=="closed_preparation_diagnostic"||r.status!=="observed"||r.syntheticOnly!==true||r.browserInvoked!==false||r.canPurchase!==false||r.canUpload!==false||r.automaticRetryAllowed!==false||r.dailyBudgetVerified!==false||![r.oneYearPermit,r.twoYearPermit].every(v=>["unused","consumed","unknown"].includes(v))||!["acquisition_available","acquisition_rate_limit","concurrency_limit","limits_unverified"].includes(r.acquisition))return reply({error:"diagnostic_unverified"},409);
+   return reply({status:"observed",oneYearPermit:r.oneYearPermit,twoYearPermit:r.twoYearPermit,acquisition:r.acquisition,dailyBudgetVerified:false,browserInvoked:false,canPurchase:false,canUpload:false});
+  }catch{return reply({error:"diagnostic_unavailable"},503);}
+ }
  const scenario=Object.hasOwn(paths,u.pathname)?paths[u.pathname]:null;
  if(request.method!=="POST"||!scenario)return reply({error:"not_found"},404);
  if(env.IF_AUTO_PREPARATION_LOCAL_MODE!=="synthetic-only")return reply({error:"disabled"},403);

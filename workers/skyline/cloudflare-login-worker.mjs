@@ -2,6 +2,7 @@
 import {DurableObject,WorkerEntrypoint} from "cloudflare:workers";
 import {launch} from "@cloudflare/playwright";
 import {consumeOnce,consumeHostedLoginPermit} from "./hosted-login-permit.mjs";
+import {checkHostedInvocation,blockedInvocation} from "./hosted-login-invocation.mjs";
 import {hostedLoginPreview} from "./cloudflare-login-preview.mjs";
 export class LoginPermit extends DurableObject{
  async consume(){return consumeOnce(this.ctx.storage);}
@@ -12,7 +13,9 @@ export class LoginPreview extends WorkerEntrypoint{
  async status(){
   return {mode:"hosted_login_only_preview",hostedLoginEnabled:this.env.IF_AUTO_HOSTED_LOGIN_MODE==="login-only",providerApproved:this.env.IF_AUTO_PROVIDER_LOGIN_APPROVED==="1",canPurchase:false,canUpload:false,automaticRetryAllowed:false};
  }
- async run(){
+ async run(token){
+  const refusal=checkHostedInvocation(this.env,token);
+  if(refusal)return blockedInvocation(refusal);
   return hostedLoginPreview(this.env,{launch:binding=>launch(binding),consumePermit:()=>consumeHostedLoginPermit(this.env.LOGIN_PERMIT)});
  }
 }

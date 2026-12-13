@@ -3,6 +3,7 @@ import {validInvocationToken} from "./hosted-login-invocation.mjs";
 import {isEmptyFixtureRequest} from "./cloudflare-login-fixture-request.mjs";
 const paths={"/new-one-year":"new-one-year","/existing-two-year":"existing-two-year"};
 const used=new Set();
+const holdReasons=new Set(["configuration_closed","invalid_scenario","permit_unavailable","limits_unverified","concurrency_limit","acquisition_rate_limit","daily_browser_limit","browser_rate_or_quota_limit","browser_launch_unverified","browser_setup_unverified","login_unverified","form_unverified","quote_unverified","cleanup_unverified","fixture_unavailable"]);
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
 export async function preparationOperator(request,env){
  const u=new URL(request.url);
@@ -21,7 +22,7 @@ export async function preparationOperator(request,env){
  try{
   const r=await env.PREPARATION_PREVIEW.run(token,scenario);
   if(r?.syntheticOnly!==true||r.providerContacted!==false||r.purchasePerformed!==false||r.canPurchase!==false||r.canUpload!==false||r.automaticRetryAllowed!==false||!["passed","blocked"].includes(r.status))throw Error("invalid");
-  const out={status:r.status,reason:r.status==="passed"?"stopped_before_purchase":"fixture_held",syntheticOnly:true,providerContacted:false,purchasePerformed:false,canPurchase:false,canUpload:false,automaticRetryAllowed:false};
+  const out={status:r.status,reason:r.status==="passed"?"stopped_before_purchase":holdReasons.has(r.reason)?r.reason:"fixture_held",syntheticOnly:true,providerContacted:false,purchasePerformed:false,canPurchase:false,canUpload:false,automaticRetryAllowed:false};
   for(const k of ["loginVerified","sameTabFormVerified","fixtureQuoteVerified","existingIdentityPreserved","browserClosed","financialInputsVerified"]){if(typeof r[k]==="boolean")out[k]=r[k];}
   for(const k of ["loginPosts","quotePosts","blockedRequests"]){if(Number.isSafeInteger(r[k])&&r[k]>=0)out[k]=r[k];}
   if(r.status==="passed"&&(!out.loginVerified||!out.sameTabFormVerified||!out.fixtureQuoteVerified||!out.existingIdentityPreserved||!out.browserClosed||out.loginPosts!==1||out.quotePosts!==1||out.financialInputsVerified!==false))throw Error("invalid");

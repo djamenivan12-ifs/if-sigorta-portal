@@ -1,3 +1,5 @@
+import {createInterface} from "node:readline/promises";
+import {redactLoginDiagnostic} from "./login-diagnostic.mjs";
 import {authorizedLogin} from "./authorized-login.mjs";
 import {inspectAvailableCredit,isCreditDashboard} from "./inspect-credit.mjs";
 const origin="https://skylinegroupsigorta.com";
@@ -6,7 +8,8 @@ const username=process.env.IF_AUTO_SKYLINE_USERNAME,password=process.env.IF_AUTO
 delete process.env.IF_AUTO_SKYLINE_USERNAME;delete process.env.IF_AUTO_SKYLINE_PASSWORD;
 const blocked=reason=>({mode:"local_authorized_login_preview",status:"blocked",reason,purchasePerformed:false,creditRequestPerformed:false,automaticRetryAllowed:false});
 if(!authorized||!username||!password||process.env.DEBUG||process.env.PWDEBUG){console.log(JSON.stringify(blocked("explicit_opt_in_and_private_credentials_required")));process.exit(1);}
-let browser;
+let browser,terminal;
+let thirdPartyBlocked=0,sameOriginAuthErrors=0,creditStatus="not_tested";
 try{
  const {chromium}=await import("playwright-core");
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
@@ -14,9 +17,10 @@ try{
  // This first rehearsal denies every third-party request. If Skyline needs a
  // separate verified API host, review it before widening the policy.
  await context.route("**/*",async route=>{
-  try{if(new URL(route.request().url()).origin!==origin)return await route.abort();}catch{return await route.abort();}
+  try{if(new URL(route.request().url()).origin!==origin){thirdPartyBlocked++;return await route.abort();}}catch{return await route.abort();}
   await route.continue();
  });
+ context.on("response",r=>{try{if(new URL(r.url()).origin===origin&&[401,403].includes(r.status()))sameOriginAuthErrors++;}catch{}});
  const page=await context.newPage();
  page.on("dialog",d=>{void d.dismiss().catch(()=>{});});
  page.setDefaultTimeout(10000);
@@ -27,13 +31,21 @@ try{
   while(Date.now()<deadline){
    if(!page.url().startsWith(origin+"/"))return false;
    if(isCreditDashboard(page.url())){
-    try{if((await inspectAvailableCredit(page)).status==="observed")return true;}catch{}
+    try{creditStatus=(await inspectAvailableCredit(page)).status;if(creditStatus==="observed")return true;}catch{creditStatus="evaluation_unavailable";}
    }
    await new Promise(r=>setTimeout(r,500));
   }
   return false;
  }});
- console.log(JSON.stringify(report,null,2));
- if(report.status!=="passed")process.exitCode=1;
+ const visible=async selector=>{try{return await page.locator(selector).count()>0;}catch{return null;}};
+ const diagnostic=redactLoginDiagnostic({url:page.url(),creditStatus,loginVisible:await visible('input[type="password"]:visible'),challengeVisible:await visible('iframe[src*="captcha" i]:visible,iframe[src*="challenge" i]:visible,input[autocomplete="one-time-code"]:visible,[data-sitekey]:visible'),thirdPartyBlocked,sameOriginAuthErrors,openPages:context.pages().filter(p=>!p.isClosed()).length});
+ console.log(JSON.stringify({...report,diagnostic},null,2));
+ if(report.status!=="passed"){
+  process.exitCode=1;
+  if(report.loginAttempted&&process.stdin.isTTY){
+   terminal=createInterface({input:process.stdin,output:process.stdout});
+   await terminal.question("Observez seulement le navigateur : accueil, formulaire de connexion ou erreur. Ne cliquez pas et ne vous reconnectez pas. Appuyez sur Entrée pour fermer. ");
+  }
+ }
 }catch{console.log(JSON.stringify(blocked("browser_or_login_page_unavailable")));process.exitCode=1;}
-finally{try{await browser?.close();}catch{}}
+finally{terminal?.close();try{await browser?.close();}catch{}}

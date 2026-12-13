@@ -249,3 +249,50 @@ export async function recheckPreparedDossier(page,client,{reader=read}={}){
  try{check(page);}catch{return {...base,status:"blocked",reason:"form_changed"};}
  return {...base,status:Object.values(checks).every(Boolean)?"dossier_rechecked":"blocked",checks,failedChecks:Object.keys(checks).filter(k=>!checks[k])};
 }
+
+// Non-interactive preparation candidate for the observed existing-client
+// signature ONLY. No quote, purchase, retries, credentials or browser launch.
+// The caller must already hold a verified authorized session and dossier.
+export async function prepareObservedExistingClient(page,client,{authorized=false,singlePage=()=>false,clock=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ const base={mode:"existing_client_preparation_preview",purchasePerformed:false,quotePerformed:false,purchaseAuthorized:false,automaticRetryAllowed:false};
+ const stop=reason=>({...base,status:"blocked",reason,manualReviewRequired:true});
+ let stage="configuration_unverified";
+ try{
+  if(authorized!==true||!singlePage()||!isFormUrl(page.url()))return stop(stage);
+  const chosen=preferredIdentity(client),start=resolveCoverageStart(client);
+  if(![1,2].includes(client.durationYears)||!coverageAnniversary(start,client.durationYears)||[...identity,...address].some(k=>typeof client[k]!=="string"||!client[k].trim()))return stop(stage);
+  const before=await observeLookupShape(page);
+  if(classifyLookupTransition(before,before)!=="unresolved_empty")return stop("clean_form_required");
+  const guard=async()=>{if(!singlePage()||!isFormUrl(page.url())||text(await read(page,chosen.field))!==text(chosen.value))throw Error("context_changed");};
+  stage="lookup_unverified";
+  await enterDocumentOnBlur(page,chosen.field,chosen.value);
+  const deadline=clock()+12000;
+  let found=false;
+  for(let i=0;i<25&&clock()<=deadline;i++){
+   await guard();
+   const state=classifyLookupTransition(before,await observeLookupShape(page));
+   if(state==="found_signature"){found=true;break;}
+   if(state==="invalid_baseline")break;
+   await sleep(500);
+  }
+  // Never infer that a client does not exist from blank or partial fields.
+  if(!found)return stop("lookup_requires_operator");
+  stage="identity_unverified";
+  const profile={};
+  for(const k of identity)profile[k]=await read(page,k);
+  await guard();
+  const plan=planClientFields(client,{state:"found",field:chosen.field,document:chosen.value,profile});
+  if(plan.mode!=="existing"||plan.writes.some(w=>!address.includes(w.field)))return stop(stage);
+  stage="field_write_unverified";
+  for(const {field,value} of [...plan.writes,{field:"startDate",value:start},{field:"durationYears",value:client.durationYears}]){
+   await guard();
+   // No fallback or repeat on a partly completed write.
+   await writeKnownField(page,field,value);
+  }
+  stage="final_recheck_unverified";
+  await guard();
+  const final=await recheckPreparedDossier(page,client);
+  if(final.status!=="dossier_rechecked"||!singlePage())return stop(stage);
+  return {...base,status:"existing_prepared_not_authorized",manualReviewRequired:false,startDateVerified:true,endDateVerified:true,identityPreserved:true};
+ }catch{return stop(stage);}
+}

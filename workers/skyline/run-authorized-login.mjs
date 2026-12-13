@@ -1,5 +1,6 @@
 import {createInterface} from "node:readline/promises";
 import {redactLoginDiagnostic} from "./login-diagnostic.mjs";
+import {loginNetworkAllowed,isLoginApiOrigin} from "./login-network-policy.mjs";
 import {authorizedLogin} from "./authorized-login.mjs";
 import {inspectAvailableCredit,isCreditDashboard} from "./inspect-credit.mjs";
 const origin="https://skylinegroupsigorta.com";
@@ -9,18 +10,19 @@ delete process.env.IF_AUTO_SKYLINE_USERNAME;delete process.env.IF_AUTO_SKYLINE_P
 const blocked=reason=>({mode:"local_authorized_login_preview",status:"blocked",reason,purchasePerformed:false,creditRequestPerformed:false,automaticRetryAllowed:false});
 if(!authorized||!username||!password||process.env.DEBUG||process.env.PWDEBUG){console.log(JSON.stringify(blocked("explicit_opt_in_and_private_credentials_required")));process.exit(1);}
 let browser,terminal;
-let thirdPartyBlocked=0,sameOriginAuthErrors=0,creditStatus="not_tested";
+let thirdPartyBlocked=0,sameOriginAuthErrors=0,apiAuthErrors=0,apiSuccessResponses=0,apiFailedRequests=0,creditStatus="not_tested";
 try{
  const {chromium}=await import("playwright-core");
  browser=await chromium.launch({headless:false,chromiumSandbox:true});
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
- // This first rehearsal denies every third-party request. If Skyline needs a
- // separate verified API host, review it before widening the policy.
+ // Only the exact origins observed in normal operator login are allowed.
  await context.route("**/*",async route=>{
-  try{if(new URL(route.request().url()).origin!==origin){thirdPartyBlocked++;return await route.abort();}}catch{return await route.abort();}
+  const req=route.request();
+  if(!loginNetworkAllowed(req.url(),req.method(),req.resourceType(),req.isNavigationRequest())){thirdPartyBlocked++;return await route.abort();}
   await route.continue();
  });
- context.on("response",r=>{try{if(new URL(r.url()).origin===origin&&[401,403].includes(r.status()))sameOriginAuthErrors++;}catch{}});
+ context.on("response",r=>{try{if(new URL(r.url()).origin===origin&&[401,403].includes(r.status()))sameOriginAuthErrors++;if(isLoginApiOrigin(r.url())){if([401,403].includes(r.status()))apiAuthErrors++;if(r.status()>=200&&r.status()<300)apiSuccessResponses++;}}catch{}});
+ context.on("requestfailed",r=>{if(isLoginApiOrigin(r.url()))apiFailedRequests++;});
  const page=await context.newPage();
  page.on("dialog",d=>{void d.dismiss().catch(()=>{});});
  page.setDefaultTimeout(10000);
@@ -39,7 +41,7 @@ try{
  }});
  const visible=async selector=>{try{return await page.locator(selector).count()>0;}catch{return null;}};
  const diagnostic=redactLoginDiagnostic({url:page.url(),creditStatus,loginVisible:await visible('input[type="password"]:visible'),challengeVisible:await visible('iframe[src*="captcha" i]:visible,iframe[src*="challenge" i]:visible,input[autocomplete="one-time-code"]:visible,[data-sitekey]:visible'),thirdPartyBlocked,sameOriginAuthErrors,openPages:context.pages().filter(p=>!p.isClosed()).length});
- console.log(JSON.stringify({...report,diagnostic},null,2));
+ console.log(JSON.stringify({...report,diagnostic:{...diagnostic,apiAuthErrors,apiSuccessResponses,apiFailedRequests}},null,2));
  if(report.status!=="passed"){
   process.exitCode=1;
   if(report.loginAttempted&&process.stdin.isTTY){

@@ -17,3 +17,8 @@ export async function consumeHostedLoginPermit(namespace){
   return await stub.consume()===true;
  }catch{return false;}
 }
+
+ // Read-only inspection; never changes or resets the durable marker.
+export async function inspectConsumedPermit(storage){
+ try{const value=await storage.get(key);return value===true?"consumed":value===undefined?"unused":"unknown";}catch{return "unknown";}
+}

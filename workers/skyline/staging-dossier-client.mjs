@@ -63,7 +63,7 @@ export async function fetchNextReservedStagingDossier({baseUrl,allowedHost,secre
  const binding={jobId:c?.jobId,requestId:c?.requestId,leaseToken:c?.leaseToken,revision:Number(c?.revision)};
  if(claimResponse.status!==200||c?.protocol!==PROTOCOL||c.mode!=="staging_reserved_job"||c.status!=="reserved"||
   c.agentCode!=="if_auto"||c.canPurchase!==false||c.canUpload!==false||!validBinding(binding))
-  return denied("claim_outcome_uncertain",{reservationMayBeHeld:claimResponse.status===200});
+  return denied("claim_outcome_uncertain",{reservationMayBeHeld:c?.reservationRetained===true||![400,401,404].includes(claimResponse.status)});
  const dossier=await fetchReservedStagingDossier({baseUrl,allowedHost,secret,binding,fetcher,now});
  if(dossier.status!=="staging_dossier_ready")return {...dossier,reservationRetained:true};
  return {...dossier,binding,reservationRetained:true};

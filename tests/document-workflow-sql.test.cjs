@@ -203,10 +203,35 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
 
  // Completion uses the real adoption RPC and synthetic storage preparation rows.
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211160000_if_auto_completion.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214120000_if_auto_dossier_grants.sql'),'utf8'));
  // Candidate financial policy, deliberately NOT a deployed migration.
  await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-financial-policy-candidate.sql'),'utf8'));
  await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-policy-recipient-candidate.sql'),'utf8'));
  await ready(true);await setAuto(admin,true,8);
+ // Durable dossier grants are bound to one live reservation and consumed atomically.
+ const grantDossier=await paid();const grantLease=await reserve(grantDossier.id);assert(grantLease);
+ const grantRevision=(await db.query("select setting_revision from if_auto_jobs where id=$1",[grantLease.jobId])).rows[0].setting_revision;
+ const issueGrant=(nonce,revision=grantRevision,jobId=grantLease.jobId,requestId=grantDossier.id,token=grantLease.leaseToken)=>db.query(
+  "select issue_if_auto_dossier_grant($1,$2,$3,$4,$5,clock_timestamp(),clock_timestamp()+interval '30 seconds') as ok",
+  [nonce,jobId,requestId,token,revision]);
+ const consumeGrant=(nonce,issued,expires,revision=grantRevision,jobId=grantLease.jobId,requestId=grantDossier.id,token=grantLease.leaseToken)=>db.query(
+  "select consume_if_auto_dossier_grant($1,$2,$3,$4,$5,$6,$7) as ok",
+  [nonce,jobId,requestId,token,revision,issued,expires]);
+ const grantNonce=crypto.randomUUID();assert.equal((await issueGrant(grantNonce)).rows[0].ok,true);
+ assert.equal((await issueGrant(crypto.randomUUID())).rows[0].ok,false); // no parallel live grant
+ const grantTimes=(await db.query("select issued_at,expires_at from if_auto_dossier_grants where nonce=$1",[grantNonce])).rows[0];
+ assert.equal((await consumeGrant(grantNonce,grantTimes.issued_at,grantTimes.expires_at,grantRevision+1)).rows[0].ok,false);
+ assert.equal((await consumeGrant(grantNonce,grantTimes.issued_at,grantTimes.expires_at)).rows[0].ok,true);
+ assert.equal((await consumeGrant(grantNonce,grantTimes.issued_at,grantTimes.expires_at)).rows[0].ok,false); // replay blocked
+ assert.equal((await issueGrant(crypto.randomUUID())).rows[0].ok,false); // consumed reservation cannot be re-granted
+ const renewable=await paid();const renewableLease=await reserve(renewable.id);
+ const renewableRevision=(await db.query("select setting_revision from if_auto_jobs where id=$1",[renewableLease.jobId])).rows[0].setting_revision;
+ const oldNonce=crypto.randomUUID();assert.equal((await issueGrant(oldNonce,renewableRevision,renewableLease.jobId,renewable.id,renewableLease.leaseToken)).rows[0].ok,true);
+ await db.query("update if_auto_dossier_grants set status='revoked' where nonce=$1",[oldNonce]);
+ const replacementNonce=crypto.randomUUID();assert.equal((await issueGrant(replacementNonce,renewableRevision,renewableLease.jobId,renewable.id,renewableLease.leaseToken)).rows[0].ok,true);
+ const oldTimes=(await db.query("select issued_at,expires_at from if_auto_dossier_grants where nonce=$1",[oldNonce])).rows[0];
+ assert.equal((await consumeGrant(oldNonce,oldTimes.issued_at,oldTimes.expires_at,renewableRevision,renewableLease.jobId,renewable.id,renewableLease.leaseToken)).rows[0].ok,false);
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_dossier_grants'),e=>e.code==='42501');await assert.rejects(()=>db.query("select issue_if_auto_dossier_grant($1,$2,$3,$4,$5,clock_timestamp(),clock_timestamp()+interval '30 seconds')",[crypto.randomUUID(),grantLease.jobId,grantDossier.id,grantLease.leaseToken,grantRevision]),e=>e.code==='42501');await db.exec('reset role');}
  const guarded=await paid();const guardedToken=await reserve(guarded.id);assert(guardedToken);
  await assert.rejects(()=>prep(guarded,guardedToken.leaseToken),e=>e.code==='42501');
  await db.query("insert into if_auto_financial_policy values('if_auto',1000,array['GIG ECO','GULF ECO'])");

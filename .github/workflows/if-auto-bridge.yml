@@ -33,6 +33,9 @@ jobs:
       - name: Test exclusive local reservation
         working-directory: workers/skyline
         run: npm run test:claim-bridge
+      - name: Test scoped single-use dossier read grant
+        working-directory: workers/skyline
+        run: node --test reserved-dossier-grant.test.mjs
       - name: Test reserved dossier payload
         working-directory: workers/skyline
         run: npm run test:payload-bridge

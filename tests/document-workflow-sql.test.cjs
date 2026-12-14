@@ -447,13 +447,13 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  // A single claim returns only a bound reservation; duplicate calls do not claim the same job.
  await db.query("update if_auto_jobs set state='released',lease_token=null,released_at=clock_timestamp(),release_reason='claim fixture cleanup' where state='queued'");
  const claimDossier=await paid();
- const claimed=(await db.query("select claim_if_auto_next_job() as result")).rows[0].result;
- assert.equal(claimed.status,'reserved');assert.equal(claimed.agentCode,'if_auto');assert.equal(claimed.requestId,claimDossier.id);
- assert.equal(Number(claimed.revision),Number((await db.query("select revision from if_auto_settings where agent_code='if_auto'")).rows[0].revision));
- assert.equal((await db.query("select if_auto_dossier_reservation_current($1,$2,$3,$4) as ok",[claimed.jobId,claimed.requestId,claimed.leaseToken,claimed.revision])).rows[0].ok,true);
+ const stagingClaimResult=(await db.query("select claim_if_auto_next_job() as result")).rows[0].result;
+ assert.equal(stagingClaimResult.status,'reserved');assert.equal(stagingClaimResult.agentCode,'if_auto');assert.equal(stagingClaimResult.requestId,claimDossier.id);
+ assert.equal(Number(stagingClaimResult.revision),Number((await db.query("select revision from if_auto_settings where agent_code='if_auto'")).rows[0].revision));
+ assert.equal((await db.query("select if_auto_dossier_reservation_current($1,$2,$3,$4) as ok",[stagingClaimResult.jobId,stagingClaimResult.requestId,stagingClaimResult.leaseToken,stagingClaimResult.revision])).rows[0].ok,true);
  const noSecondClaim=(await db.query("select claim_if_auto_next_job() as result")).rows[0].result;
  assert.equal(noSecondClaim.status,'idle');assert.equal(noSecondClaim.reason,'queue_empty');
- assert.equal((await db.query("select release_if_auto_reservation($1,$2,'claim fixture complete') as ok",[claimed.requestId,claimed.leaseToken])).rows[0].ok,true);
+ assert.equal((await db.query("select release_if_auto_reservation($1,$2,'claim fixture complete') as ok",[stagingClaimResult.requestId,stagingClaimResult.leaseToken])).rows[0].ok,true);
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select claim_if_auto_next_job()'),e=>e.code==='42501');await db.exec('reset role');}
  const combined=await seed();
  await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01',client_snapshot=$2 where id=$1",[combined.id,JSON.stringify({first_name:'SYNTHETIC',whatsapp_country_code:'+1',whatsapp_number:'2025550188'})]);

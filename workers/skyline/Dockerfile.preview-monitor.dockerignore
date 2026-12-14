@@ -6,6 +6,7 @@
 !worker-status-client.mjs
 !worker-status-contract.mjs
 !dossier-payload.mjs
+!nationality-mapping.mjs
 !coverage-start.mjs
 !pilot-journal.mjs
 !preview-alert-journal.mjs

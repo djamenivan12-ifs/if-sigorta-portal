@@ -39,6 +39,9 @@ jobs:
       - name: Test fail-closed staging dossier client
         working-directory: workers/skyline
         run: node --test staging-dossier-client.test.mjs
+      - name: Test canonical nationality mapping and fail-closed provider mapping
+        working-directory: workers/skyline
+        run: node --test nationality-mapping.test.mjs
       - name: Test reserved dossier payload
         working-directory: workers/skyline
         run: npm run test:payload-bridge

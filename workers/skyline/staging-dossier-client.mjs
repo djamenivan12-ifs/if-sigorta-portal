@@ -3,10 +3,12 @@ import {isLocalDossierPayload} from "./dossier-payload.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const denied=(reason,extra={})=>({status:"blocked",reason,...extra,providerContacted:false,canPurchase:false,canUpload:false,automaticFinalizationAllowed:false,retryAllowed:false});
 const validBinding=b=>Boolean(b&&typeof b==="object"&&!Array.isArray(b)&&Object.keys(b).sort().join(",")==="jobId,leaseToken,requestId,revision"&&[b.jobId,b.requestId,b.leaseToken].every(v=>typeof v==="string"&&UUID.test(v))&&Number.isSafeInteger(b.revision)&&b.revision>=0);
-function stagingRoot(value){
+const PREVIEW_HOST=/^if-sigorta-portal-git-feature-if-auto-[a-z0-9-]+\\.vercel\\.app$/u;
+function stagingRoot(value,allowedHost){
  try{
   const u=new URL(value);
-  if(u.protocol!=="https:"||!u.hostname.endsWith(".vercel.app")||u.hostname==="vercel.app"||u.username||u.password||u.pathname!=="/"||u.search||u.hash)return null;
+  if(typeof allowedHost!=="string"||!PREVIEW_HOST.test(allowedHost)||u.hostname!==allowedHost||
+   u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash)return null;
   return u;
  }catch{return null;}
 }
@@ -21,8 +23,8 @@ async function postJson(fetcher,url,secret,body){
 }
 // Read-only bridge handshake. A successful grant is consumed at most once;
 // any ambiguous response stops the cycle without retrying the grant or reading.
-export async function fetchReservedStagingDossier({baseUrl,secret,binding,fetcher=fetch,now=Date.now}={}){
- const root=stagingRoot(baseUrl);
+export async function fetchReservedStagingDossier({baseUrl,allowedHost,secret,binding,fetcher=fetch,now=Date.now}={}){
+ const root=stagingRoot(baseUrl,allowedHost);
  if(!root||!validWorkerSecret(secret)||!validBinding(binding))return denied("invalid_staging_configuration");
  const grantUrl=new URL("/api/if-auto/worker/dossier-grant",root);
  let grantResponse;

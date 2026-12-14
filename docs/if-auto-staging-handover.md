@@ -69,3 +69,11 @@ Added a separate Node server-side single-use read grant contract and isolated br
 - Trois routes staging-only sur `feature/if-auto` : `/api/if-auto/worker/claim`, `/api/if-auto/worker/dossier-grant` et `/api/if-auto/worker/dossier`. Le client Worker enchaîne claim → grant unique → lecture du dossier, sans retry. Elles exigent explicitement le mode staging, une URL Supabase de staging exacte, un secret Worker et une clé HMAC côté serveur. Aucune clé n'est exposée au Worker; le grant expire en 30 s et est consommé par RPC atomique. Les réponses déclarent toujours `canPurchase=false` et `canUpload=false`.
 - Client Worker sans retry ajouté et testé par mocks. Il refuse le domaine de production `ifsigorta.com`, n'accepte que les déploiements Vercel HTTPS, et ne retourne un dossier que si le contrat de réponse exact est respecté. Il n'est pas encore raccordé au runtime Cloudflare; aucune variable d'environnement n'a été configurée et les routes restent OFF.
 - Aucune donnée réelle, aucun PDF client, aucun message et aucun achat utilisés dans la préproduction. Aucune migration ni route IF AUTO n'a été déployée en production.
+
+
+## 14 décembre 2026 — normalisation initiale des nationalités
+- Ajout de `workers/skyline/nationality-mapping.mjs`: les libellés français, anglais, turcs et certains anciens codes ISO sont normalisés vers un code ISO alpha-3 interne.
+- Le payload de préproduction conserve `originalNationality` et ajoute `nationalityCode`. Une valeur non reconnue donne un code vide; elle n'est jamais devinée.
+- Tests de non-confusion Niger/Nigeria, Congo-Brazzaville/RDC, variantes d'accents/apostrophes, et mapping fournisseur explicite ajoutés au workflow de bridge.
+- **Limite importante :** la liste d'alias est initiale et ne couvre pas encore tous les pays. Le code ISO est interne, pas une option Skyline. Aucun mapping de menu Skyline n'a été vérifié; `providerMappingVerified` reste false et l'émission automatique reste bloquée.
+- Prochaine étape : compléter la table pour toutes les valeurs possibles dans les formulaires direct/partenaire, puis comparer les valeurs avec les options réellement proposées par Skyline dans une session supervisée sans cliquer sur acheter. Ne jamais déduire une option fournisseur uniquement à partir d'une traduction.

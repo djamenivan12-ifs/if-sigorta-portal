@@ -76,10 +76,11 @@ test("claim-to-dossier handshake performs exactly three requests and retains bin
 test("ambiguous claim or invalid reserved binding stops without attempting grant",async()=>{
  for(const fetcher of [
   async()=>{throw Error("connection lost");},
-  async()=>reply(200,{protocol:"if-auto-preview-v1",mode:"staging_reserved_job",status:"reserved",...binding,agentCode:"wrong",canPurchase:false,canUpload:false})
+  async()=>reply(200,{protocol:"if-auto-preview-v1",mode:"staging_reserved_job",status:"reserved",...binding,agentCode:"wrong",canPurchase:false,canUpload:false}),
+  async()=>reply(409,{error:"reservation_changed",reservationRetained:true})
  ]){
   let calls=0;
   const out=await fetchNextReservedStagingDossier({baseUrl,allowedHost:new URL(baseUrl).hostname,secret,now:()=>now,fetcher:async(...args)=>{calls++;return fetcher(...args);}});
-  assert.equal(out.status,"blocked");assert.equal(out.retryAllowed,false);assert.equal(calls,1);assert.equal(out.canPurchase,false);
+  assert.equal(out.status,"blocked");assert.equal(out.retryAllowed,false);assert.equal(calls,1);assert.equal(out.canPurchase,false);assert.equal(out.reservationMayBeHeld,true);
  }
 });

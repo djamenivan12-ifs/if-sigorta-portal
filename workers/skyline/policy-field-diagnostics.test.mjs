@@ -25,3 +25,16 @@ test("candidate period range must contain both exact dates in order",()=>{
 });
 
 test("identity and nationality candidates require exact label values, never authorize finalization",()=>{const target={...t,documentId:"TEST12345",originalNationality:"Kamerun"};const r=inspectFieldCandidates(["Sigortalı Pasaport No: TEST12345\nSigortalı Uyruğu: Kamerun\nSigortalı Adı Soyadı: TEST EXEMPLE"],target);const f=r.candidatePages[0].fields;assert.equal(f.documentId.sameLine,1);assert.equal(f.originalNationality.sameLine,1);assert.equal(f.insuredName.sameLine,1);assert.equal(f.insuredName.unresolved,0);assert.equal(r.documentContentVerified,false);assert(!JSON.stringify(r).includes(target.documentId));assert(!JSON.stringify(r).includes(target.originalNationality));const wrong=inspectFieldCandidates(["Pasaport No: OTHER123\nNOT: TEST12345\nUyruğu: Fransa"],target).candidatePages[0].fields;assert.equal(wrong.documentId.sameLine,0);assert.equal(wrong.documentId.unresolved,1);assert.equal(wrong.originalNationality.sameLine,0);assert.equal(inspectFieldCandidates([""],{...target,documentId:"bad/value"}).status,"invalid_local_target")});
+
+test("masked identity presentation is diagnostic only and never a full match",()=>{
+ const target={...t,documentId:"ZX12345678",originalNationality:"Kamerun"};
+ const r=inspectFieldCandidates(["Poliçe No: 1234567890123\nSigortalı Adı Soyadı: TEST EXEMPLE\nBaşlangıç Tarihi: 01.01.2027\nBitiş Tarihi: 01.01.2028\nPasaport No: ZX*******\nUyruğu: Kamerun"],target);
+ assert.deepEqual(r.candidatePages[0].fields.documentId.maskedPresentation,{detected:1,prefixCompatible:1,prefixIncompatible:0,fullIdentityVerified:false});
+ assert.equal(r.checks.documentId,false);assert.equal(r.allOnSamePage,false);assert.equal(r.documentContentVerified,false);
+ assert.equal(r.candidatePages[0].fields.documentId.unresolved,1);
+ assert(!JSON.stringify(r).includes("ZX*******"));assert(!JSON.stringify(r).includes(target.documentId));
+ const wrong=inspectFieldCandidates(["Pasaport No\nXY*******"],target).candidatePages[0].fields.documentId;
+ assert.equal(wrong.maskedPresentation.prefixIncompatible,1);
+ const incidental=inspectFieldCandidates(["Pasaport No: ZX******* OTHER"],target).candidatePages[0].fields.documentId;
+ assert.equal(incidental.maskedPresentation.detected,0);
+});

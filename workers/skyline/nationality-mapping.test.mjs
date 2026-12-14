@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolveNationalityCode, resolveSkylineNationality } from "./nationality-mapping.mjs";
+
+
+test("every nationality offered by the direct form maps to a reviewed ISO-3 code", () => {
+  const source = readFileSync(new URL("../../app/demande/etape-1/page.tsx", import.meta.url), "utf8");
+  const options = [...source.matchAll(/\{\s*value:\s*"([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(options.length, 146, "review the mapping when the direct-form country list changes");
+  for (const value of options) {
+    const result = resolveNationalityCode(value);
+    assert.equal(result.status, "resolved", `unmapped direct-form nationality: ${value}`);
+    assert.match(result.iso3, /^[A-Z]{3}$/);
+  }
+  assert.equal(resolveNationalityCode("CM").iso3, "CMR");
+});
 
 test("French, English and Turkish Niger labels resolve to the same ISO code", () => {
   for (const value of ["Niger", "Nigérienne", "Nigerien", "Nijer"]) {

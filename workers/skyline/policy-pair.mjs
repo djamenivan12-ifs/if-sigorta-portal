@@ -60,7 +60,19 @@ export async function previewPolicyPair(page,config,ask,{match=previewHistoryMat
    if(hashes.has(hash))return finish("blocked","identical_pdf_files");
    hashes.add(hash);
    item.review=await review(result.localFile.split("/").at(-1),targets[i]);
-   if(item.review.status!=="expected_values_present")return finish("blocked","year_"+(i+1)+"_text_review_failed");
+   if(item.review.status!=="expected_values_present"){
+    // A masked identity is not a match. Allow collection of the other
+    // independently matched annual PDF only for a compatible masked field
+    // with all five remaining expected values present and no conflicting mask.
+    const keys=["policyNumber","insuredName","startDate","endDate","originalNationality"];
+    if(item.review.status!=="manual_review_required"||!targets[i].documentId||!targets[i].originalNationality||item.review.checks?.documentId!==false||!keys.every(k=>item.review.checks?.[k]===true))return finish("blocked","year_"+(i+1)+"_text_review_failed");
+    const detail=await review(result.localFile.split("/").at(-1),targets[i],{fields:true});
+    const pages=detail?.candidatePages??[];
+    const masks=pages.map(p=>p.fields?.documentId?.maskedPresentation).filter(Boolean);
+    if(detail?.status!=="field_diagnostics_only"||detail.checks?.documentId!==false||!keys.every(k=>detail.checks?.[k]===true)||!masks.some(m=>m.prefixCompatible>0)||masks.some(m=>m.prefixIncompatible>0))return finish("blocked","year_"+(i+1)+"_text_review_failed");
+    item.review=detail;
+    item.maskedIdentityManualReviewRequired=true;
+   }
   }catch{return finish("blocked","year_"+(i+1)+"_interrupted");}
  }
  return finish("two_pdfs_pending_field_review");

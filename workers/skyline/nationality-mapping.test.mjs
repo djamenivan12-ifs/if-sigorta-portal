@@ -16,6 +16,20 @@ test("every nationality offered by the direct form maps to a reviewed ISO-3 code
   assert.equal(resolveNationalityCode("CM").iso3, "CMR");
 });
 
+
+test("every nationality offered by the partner form maps to a reviewed ISO-3 code", () => {
+  const source = readFileSync(new URL("../../app/partenaire/(protected)/nouvelle-demande/PartnerClientStep.tsx", import.meta.url), "utf8");
+  const block = source.match(/const nationalities = \[([\s\S]*?)\];/);
+  assert.ok(block, "partner nationality options should be found");
+  const options = [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(options.length, 52, "review the mapping when the partner-form list changes");
+  for (const value of options) {
+    const result = resolveNationalityCode(value);
+    assert.equal(result.status, "resolved", `unmapped partner nationality: ${value}`);
+    assert.match(result.iso3, /^[A-Z]{3}$/);
+  }
+});
+
 test("French, English and Turkish Niger labels resolve to the same ISO code", () => {
   for (const value of ["Niger", "Nigérienne", "Nigerien", "Nijer"]) {
     assert.deepEqual(resolveNationalityCode(value), { status: "resolved", iso3: "NER" });

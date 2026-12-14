@@ -10,7 +10,7 @@ const entries = [
   ["BEN", ["bénin", "benin", "béninoise", "beninoise"]],
   ["BFA", ["burkina faso", "burkinabè", "burkinabe"]],
   ["BDI", ["burundi", "burundaise"]],
-  ["CMR", ["cameroun", "camerounaise", "cameroon", "kamerun"]],
+  ["CMR", ["cm", "cameroun", "camerounaise", "cameroon", "kamerun"]],
   ["CAN", ["canada", "canadienne", "kanada"]],
   ["CAF", ["république centrafricaine", "republique centrafricaine", "centrafricaine", "central african republic", "orta afrika cumhuriyeti"]],
   ["CHN", ["chine", "chinoise", "china", "çin", "cin"]],

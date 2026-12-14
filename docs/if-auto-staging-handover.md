@@ -77,3 +77,8 @@ Added a separate Node server-side single-use read grant contract and isolated br
 - Tests de non-confusion Niger/Nigeria, Congo-Brazzaville/RDC, variantes d'accents/apostrophes, et mapping fournisseur explicite ajoutés au workflow de bridge.
 - **Limite importante :** la liste d'alias est initiale et ne couvre pas encore tous les pays. Le code ISO est interne, pas une option Skyline. Aucun mapping de menu Skyline n'a été vérifié; `providerMappingVerified` reste false et l'émission automatique reste bloquée.
 - Prochaine étape : compléter la table pour toutes les valeurs possibles dans les formulaires direct/partenaire, puis comparer les valeurs avec les options réellement proposées par Skyline dans une session supervisée sans cliquer sur acheter. Ne jamais déduire une option fournisseur uniquement à partir d'une traduction.
+
+
+## Nationality dropdown verification (read-only)
+
+The internal ISO-3 mapping now covers every nationality label currently offered by the direct and partner request forms. This does **not** verify Skyline's own dropdown values. To inspect those values during a supervised session without filling or submitting the form, run `npm run inspect:nationality-options` from `workers/skyline` with `IF_AUTO_AUTHORIZED_PREVIEW=1`, log in manually, and open `Yabancı Sağlık > Yeni Poliçe`. The diagnostic only reads the nationality select options and reports `providerMappingVerified: false`; it does not quote, purchase, upload, or submit. Review the returned labels and values before adding any explicit provider mapping.

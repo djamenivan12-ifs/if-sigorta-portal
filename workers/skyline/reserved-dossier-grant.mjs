@@ -33,7 +33,7 @@ export async function redeemReservedDossierGrant(token,binding,{key,now=Date.now
   const claims=JSON.parse(Buffer.from(parts[0],"base64url").toString("utf8"));
   if(!claims||Object.keys(claims).sort().join(",")!=="aud,expiresAt,issuedAt,jobId,leaseToken,nonce,requestId,revision,scope"||encode(claims)!==parts[0]||claims.aud!==audience||claims.scope!==scope||!uuid(claims.nonce)||!nowOk(claims.issuedAt)||!Number.isSafeInteger(claims.expiresAt)||claims.expiresAt-claims.issuedAt<1000||claims.expiresAt-claims.issuedAt>60000||now<claims.issuedAt||now>=claims.expiresAt)return deny();
   if(Object.keys(binding).some(k=>binding[k]!==claims[k]))return deny();
-  if(await consumeOnce({nonce:claims.nonce,expiresAt:claims.expiresAt})!==true)return deny();
+  if(await consumeOnce({nonce:claims.nonce,issuedAt:claims.issuedAt,expiresAt:claims.expiresAt,jobId:claims.jobId,requestId:claims.requestId,leaseToken:claims.leaseToken,revision:claims.revision})!==true)return deny();
   if(await readCurrentReservation(binding)!==true)return deny();
   return {status:"reserved_read_granted",canPurchase:false,canUpload:false,retryAllowed:false};
  }catch{return deny();}

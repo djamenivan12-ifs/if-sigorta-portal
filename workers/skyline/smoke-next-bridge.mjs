@@ -96,10 +96,10 @@ if(useDb){
  }catch{fixture?.close();await db.close();console.error("Isolated database fixture initialization failed.");process.exit(1);}
 }
 
-// Override any inherited or dotenv production settings with empty values.
-// The route itself imports no database or external integrations.
+// Override inherited settings and keep every staging integration disabled in this local fixture.
 const env={...process.env,IF_AUTO_LOCAL_BRIDGE:"1",IF_AUTO_WORKER_SECRET:secret,NEXT_TELEMETRY_DISABLED:"1",
  IF_AUTO_LOCAL_BRIDGE_DB:useDb?"1":"0",IF_AUTO_LOCAL_BRIDGE_CLAIM:useClaim?"1":"0",IF_AUTO_LOCAL_BRIDGE_DOSSIER:useDossier?"1":"0",IF_AUTO_TEST_DB_URL:dbUrl,IF_AUTO_TEST_DB_KEY:dbKey,
+ IF_AUTO_WORKER_API_ENABLED:"",IF_AUTO_WORKER_TARGET:"",IF_AUTO_STAGING_SUPABASE_URL:"",IF_AUTO_STAGING_SUPABASE_SERVICE_KEY:"",IF_AUTO_GRANT_SIGNING_KEY:"",
  NEXT_PUBLIC_SUPABASE_URL:"",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"",SUPABASE_SERVICE_ROLE_KEY:"",
  RESEND_API_KEY:"",WHATSAPP_ACCESS_TOKEN:"",WHATSAPP_PHONE_NUMBER_ID:"",PAYMENT_REMINDER_CRON_SECRET:"",
  PAYMENT_REMINDERS_ENABLED_FROM:"",NEXT_PUBLIC_SITE_URL:"http://127.0.0.1:"+port};
@@ -126,6 +126,8 @@ try{
  assert.equal(reads,beforeWrong);
  const post=await fetch(baseUrl+"/api/if-auto/status",{method:"POST",headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(10000),redirect:"error"});
  assert.equal(post.status,405);
+ const stagingStatus=await fetch(baseUrl+"/api/if-auto/worker/status",{headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(10000),redirect:"error"});
+ assert.equal(stagingStatus.status,503);assert.deepEqual(await stagingStatus.json(),{error:"unavailable"});
  if(useDb){
   assert(reads>0);
   assert.equal(result.enabled,false);

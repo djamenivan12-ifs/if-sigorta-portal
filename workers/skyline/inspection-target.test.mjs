@@ -6,6 +6,7 @@ test("manual inspection identifies only the exact Skyline form origin and path",
  assert.equal(isFormUrl(url),true);
  assert.equal(isFormUrl(url+"/"),true);
  assert.equal(isFormUrl(url+"?test=1"),true);
+ assert.equal(isFormUrl(url+"~2"),true);
  assert.equal(isFormUrl("https://example.invalid/app/ysSatinAlma"),false);
  assert.equal(isFormUrl(url+"/other"),false);
  assert.equal(classifyPages(["https://skylinegroupsigorta.com/login",url]),"form_ready");

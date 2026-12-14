@@ -1,5 +1,6 @@
 // Canonical nationality normalization. This never guesses a Skyline UI value.
 // ISO 3166-1 alpha-3 codes are internal identifiers, not provider dropdown values.
+// This is an initial reviewed alias set, not a complete world-country catalogue; unknown labels fail closed.
 const entries = [
   ["AFG", ["afghanistan", "afghane", "afghan", "afganistan"]],
   ["ALB", ["albanie", "albanaise", "albania", "arnavutluk"]],

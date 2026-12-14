@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {fetchReservedStagingDossier} from "./staging-dossier-client.mjs";
+import {fetchReservedStagingDossier,fetchNextReservedStagingDossier} from "./staging-dossier-client.mjs";
 const secret="a".repeat(64),now=1700000000000,baseUrl="https://if-sigorta-portal-git-feature-if-auto-djamenivan12-ifs.vercel.app";
 const binding={jobId:"11111111-1111-4111-8111-111111111111",requestId:"22222222-2222-4222-8222-222222222222",leaseToken:"33333333-3333-4333-8333-333333333333",revision:4};
 const dossier={passport:"SYNTHETIC123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:2,birthDate:"2000-01-01",firstName:"Synthetic",lastName:"Example",gender:"Erkek",originalNationality:"ZZ",province:"Test Province",district:"Test District",address:"Test Quarter, Test Street, No: 1"};
@@ -50,4 +50,36 @@ test("ambiguous dossier response is not retried and exposes no dossier data",asy
 test("wrong dossier shape is blocked without returning payload",async()=>{
  const out=await fetchReservedStagingDossier({baseUrl,allowedHost:new URL(baseUrl).hostname,secret,binding,now:()=>now,fetcher:async(url)=>String(url).endsWith("/dossier-grant")?reply(200,grant):reply(200,{...result,dossier:{...dossier,extra:"unexpected"}})});
  assert.equal(out.reason,"dossier_not_verified");assert(!("dossier" in out));assert.equal(out.canUpload,false);
+});
+
+test("claim idle does not request a grant or dossier",async()=>{
+ let calls=0;
+ const out=await fetchNextReservedStagingDossier({baseUrl,allowedHost:new URL(baseUrl).hostname,secret,now:()=>now,fetcher:async(url,options)=>{
+  calls++;assert(String(url).endsWith("/claim"));assert.deepEqual(JSON.parse(options.body),{});
+  return reply(200,{protocol:"if-auto-preview-v1",status:"idle",reason:"queue_empty",revision:4,canPurchase:false,canUpload:false});
+ }});
+ assert.equal(out.status,"idle");assert.equal(out.reason,"queue_empty");assert.equal(calls,1);assert.equal(out.canPurchase,false);
+});
+test("claim-to-dossier handshake performs exactly three requests and retains binding only in memory",async()=>{
+ const calls=[];
+ const claim={protocol:"if-auto-preview-v1",mode:"staging_reserved_job",status:"reserved",...binding,agentCode:"if_auto",canPurchase:false,canUpload:false};
+ const out=await fetchNextReservedStagingDossier({baseUrl,allowedHost:new URL(baseUrl).hostname,secret,now:()=>now,fetcher:async(url,options)=>{
+  calls.push(String(url));
+  if(String(url).endsWith("/claim"))return reply(200,claim);
+  if(String(url).endsWith("/dossier-grant"))return reply(200,grant);
+  return reply(200,result);
+ }});
+ assert.equal(out.status,"staging_dossier_ready");assert.equal(calls.length,3);
+ assert.deepEqual(out.binding,binding);assert.equal(out.reservationRetained,true);assert.equal(out.dossier.firstName,"Synthetic");
+ assert.equal(out.canPurchase,false);assert.equal(out.canUpload,false);assert.equal(out.automaticFinalizationAllowed,false);assert.equal(out.retryAllowed,false);
+});
+test("ambiguous claim or invalid reserved binding stops without attempting grant",async()=>{
+ for(const fetcher of [
+  async()=>{throw Error("connection lost");},
+  async()=>reply(200,{protocol:"if-auto-preview-v1",mode:"staging_reserved_job",status:"reserved",...binding,agentCode:"wrong",canPurchase:false,canUpload:false})
+ ]){
+  let calls=0;
+  const out=await fetchNextReservedStagingDossier({baseUrl,allowedHost:new URL(baseUrl).hostname,secret,now:()=>now,fetcher:async(...args)=>{calls++;return fetcher(...args);}});
+  assert.equal(out.status,"blocked");assert.equal(out.retryAllowed,false);assert.equal(calls,1);assert.equal(out.canPurchase,false);
+ }
 });

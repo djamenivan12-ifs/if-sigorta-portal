@@ -16,7 +16,7 @@ test("arbitrary Vercel host and alternate port are rejected before sending the b
  let calls=0;
  const hostile="https://if-sigorta-portal-git-feature-if-auto-attacker.vercel.app";
  const a=await fetchReservedStagingDossier({baseUrl:hostile,allowedHost:new URL(hostile).hostname,secret,binding,now:()=>now,fetcher:async()=>{calls++;throw Error("must not call");}});
- const b=await fetchReservedStagingDossier({baseUrl:baseUrl.replace("https://","https://").replace(".vercel.app",":8443.vercel.app"),allowedHost:new URL(baseUrl).hostname,secret,binding,now:()=>now,fetcher:async()=>{calls++;throw Error("must not call");}});
+ const b=await fetchReservedStagingDossier({baseUrl:baseUrl.replace(".vercel.app",".vercel.app:8443"),allowedHost:new URL(baseUrl).hostname,secret,binding,now:()=>now,fetcher:async()=>{calls++;throw Error("must not call");}});
  assert.equal(a.reason,"invalid_staging_configuration");assert.equal(b.reason,"invalid_staging_configuration");assert.equal(calls,0);
 });
 test("staging grant and dossier are fetched once with exact binding and no operational permissions",async()=>{

@@ -6,7 +6,7 @@ const snapshot={first_name:"TEST",last_name:"EXEMPLE",birth_date:"2000-01-01",ge
 const direct={source:"direct",passport_number:"TEST123",kimlik_number:null,has_kimlik:false,kimlik_expiration_date:null,insurance_start_date:"2027-01-01",insurance_duration_years:1,client_snapshot:snapshot};
 test("direct snapshot uses validated geography and excludes unrelated personal fields",()=>{
  const payload=mapDossierForLocalPreview(direct,geo);
- assert(isLocalDossierPayload(payload));assert.equal(payload.originalNationality,"CG");assert.equal(payload.gender,"Kadın");assert.equal(payload.startDate,"2027-01-01");assert.equal(payload.address,"TEST QUARTER, TEST STREET, No: 3, Daire: 2");
+ assert(isLocalDossierPayload(payload));assert.equal(payload.originalNationality,"CG");assert.equal(payload.nationalityCode,"COG");assert.equal(payload.gender,"Kadın");assert.equal(payload.startDate,"2027-01-01");assert.equal(payload.address,"TEST QUARTER, TEST STREET, No: 3, Daire: 2");
  assert(!JSON.stringify(payload).includes("DO_NOT_EXPORT"));assert(!Object.hasOwn(payload,"nationality"));
 });
 test("passport preferred, Kimlik expiry remains start even if past, fallback only without passport",()=>{

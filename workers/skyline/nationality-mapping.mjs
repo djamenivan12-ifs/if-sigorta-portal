@@ -87,7 +87,7 @@ const entries = [
   ["ESP", ["espagne", "spain", "ispanya"]],
   ["EST", ["estonie", "estonia", "estonya"]],
   ["SWZ", ["eswatini", "esvatini", "esvatin"]],
-  ["USA", ["états unis", "états-unis", "etats unis", "etats-unis", "united states", "amerika birleşik devletleri", "amerika birlesik devletleri"]],
+  ["USA", ["américaine", "états unis", "états-unis", "etats unis", "etats-unis", "united states", "amerika birleşik devletleri", "amerika birlesik devletleri"]],
   ["FIN", ["finlande", "finland", "finlandiya"]],
   ["GEO", ["géorgie", "georgie", "georgia", "gürcistan", "gurcistan"]],
   ["GRC", ["grèce", "grece", "greece", "yunanistan"]],

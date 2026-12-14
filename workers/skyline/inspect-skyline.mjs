@@ -125,7 +125,10 @@ try{
  console.log("Connectez-vous manuellement. Ouvrez Yabancı Sağlık > Yeni Poliçe. Ne remplissez aucun champ.");
  stage="manual_selection";
  for(;;){
-  await terminal.question("Lorsque le formulaire est visible, revenez ici et appuyez sur Entrée (Ctrl+C pour arrêter). ");
+  const inspectionPrompt = process.argv.includes("--nationality-options")
+   ? "Lorsque le formulaire est visible, cliquez sur le champ Uyruk/Uyruğu pour ouvrir la liste sans choisir d’option. Revenez ici et appuyez sur Entrée. Ne remplissez aucun autre champ. "
+   : "Lorsque le formulaire est visible, revenez ici et appuyez sur Entrée (Ctrl+C pour arrêter). ";
+  await terminal.question(inspectionPrompt);
   if(!browser.isConnected())throw Error("closed");
   const pages=context.pages().filter(p=>!p.isClosed());
   const status=classifyPages(pages.map(p=>p.url()));

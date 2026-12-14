@@ -30,3 +30,42 @@ test("missing, multiple, malformed or empty nationality dropdowns fail closed", 
   assert.equal(raw.status, "observed_read_only");
   assert.equal(raw.options[0].value, " Nijer", "the provider value must be preserved exactly for review");
 });
+
+test("custom nationality dropdown options are captured read-only without inventing hidden values", () => {
+  const result = classifySkylineNationalityOptions([{
+    name: "",
+    id: "",
+    label: "Uyruğu",
+    tagName: "INPUT",
+    role: "combobox",
+    isCustom: true,
+    options: [],
+    visibleOptions: [
+      { label: "Kamerun", value: "CMR", disabled: false },
+      { label: "Nijerya", value: "", disabled: false },
+    ],
+  }]);
+  assert.equal(result.status, "observed_read_only");
+  assert.equal(result.optionSource, "visible_custom_dropdown");
+  assert.equal(result.optionCount, 2);
+  assert.deepEqual(result.options.map(option => option.value), ["CMR", ""]);
+  assert.deepEqual(result.options.map(option => option.valueObserved), [true, false]);
+  assert.equal(result.providerMappingVerified, false);
+  assert.equal(result.purchasePerformed, false);
+  assert.equal(result.formSubmitted, false);
+});
+
+test("a custom nationality control with a closed dropdown reports that options are not visible", () => {
+  const result = classifySkylineNationalityOptions([{
+    label: "Uyruğu",
+    tagName: "INPUT",
+    isCustom: true,
+    options: [],
+    visibleOptions: [],
+  }]);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reason, "custom_dropdown_options_not_visible");
+  assert.equal(result.providerMappingVerified, false);
+  assert.equal(result.purchasePerformed, false);
+  assert.equal(result.formSubmitted, false);
+});

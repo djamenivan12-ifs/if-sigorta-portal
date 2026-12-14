@@ -38,3 +38,15 @@ test("missing or failed replay storage and reservation checks fail closed",async
  assert.throws(()=>mintReservedDossierGrant(binding,{key,now,ttlMs:60001}));
  assert.throws(()=>mintReservedDossierGrant({...binding,customer:"test"},{key,now}));
 });
+
+test("durable consumer receives the exact signed nonce, times and reservation binding",async()=>{
+ const token=mintReservedDossierGrant(binding,{key,now,ttlMs:30000});
+ const claims=JSON.parse(Buffer.from(token.split(".")[0],"base64url").toString("utf8"));
+ let consumed;
+ const result=await redeemReservedDossierGrant(token,binding,{key,now,
+  consumeOnce:async value=>{consumed=value;return true;},
+  readCurrentReservation:async current=>JSON.stringify(current)===JSON.stringify(binding)
+ });
+ assert.equal(result.status,"reserved_read_granted");
+ assert.deepEqual(consumed,{nonce:claims.nonce,issuedAt:claims.issuedAt,expiresAt:claims.expiresAt,jobId:binding.jobId,requestId:binding.requestId,leaseToken:binding.leaseToken,revision:binding.revision});
+});

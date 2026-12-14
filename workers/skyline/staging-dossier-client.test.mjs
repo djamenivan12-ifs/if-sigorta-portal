@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {fetchReservedStagingDossier} from "./staging-dossier-client.mjs";
-const secret="a".repeat(64),now=1700000000000,baseUrl="https://if-sigorta-portal-git-feature-if-auto-owner.vercel.app";
+const secret="a".repeat(64),now=1700000000000,baseUrl="https://if-sigorta-portal-git-feature-if-auto-djamenivan12-ifs.vercel.app";
 const binding={jobId:"11111111-1111-4111-8111-111111111111",requestId:"22222222-2222-4222-8222-222222222222",leaseToken:"33333333-3333-4333-8333-333333333333",revision:4};
 const dossier={passport:"SYNTHETIC123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:2,birthDate:"2000-01-01",firstName:"Synthetic",lastName:"Example",gender:"Erkek",originalNationality:"ZZ",province:"Test Province",district:"Test District",address:"Test Quarter, Test Street, No: 1"};
 const reply=(status,data)=>({status,text:async()=>JSON.stringify(data)});
@@ -11,6 +11,13 @@ test("production domain is rejected before network access",async()=>{
  let calls=0;
  const out=await fetchReservedStagingDossier({baseUrl:"https://ifsigorta.com",allowedHost:new URL(baseUrl).hostname,secret,binding,now:()=>now,fetcher:async()=>{calls++;throw Error("must not call");}});
  assert.equal(out.reason,"invalid_staging_configuration");assert.equal(calls,0);assert.equal(out.canPurchase,false);assert.equal(out.canUpload,false);
+});
+test("arbitrary Vercel host and alternate port are rejected before sending the bearer secret",async()=>{
+ let calls=0;
+ const hostile="https://if-sigorta-portal-git-feature-if-auto-attacker.vercel.app";
+ const a=await fetchReservedStagingDossier({baseUrl:hostile,allowedHost:new URL(hostile).hostname,secret,binding,now:()=>now,fetcher:async()=>{calls++;throw Error("must not call");}});
+ const b=await fetchReservedStagingDossier({baseUrl:baseUrl.replace("https://","https://").replace(".vercel.app",":8443.vercel.app"),allowedHost:new URL(baseUrl).hostname,secret,binding,now:()=>now,fetcher:async()=>{calls++;throw Error("must not call");}});
+ assert.equal(a.reason,"invalid_staging_configuration");assert.equal(b.reason,"invalid_staging_configuration");assert.equal(calls,0);
 });
 test("staging grant and dossier are fetched once with exact binding and no operational permissions",async()=>{
  const calls=[];

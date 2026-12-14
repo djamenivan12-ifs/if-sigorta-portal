@@ -26,5 +26,7 @@ test("missing, multiple, malformed or empty nationality dropdowns fail closed", 
   assert.equal(classifySkylineNationalityOptions([{}, {}]).reason, "multiple_nationality_selects");
   assert.equal(classifySkylineNationalityOptions([{}]).reason, "invalid_select_shape");
   assert.equal(classifySkylineNationalityOptions([{ options: [] }]).reason, "nationality_options_empty");
-  assert.equal(classifySkylineNationalityOptions([{ options: [{ label: "Nijer", value: " Nijer" }] }]).reason, "nationality_options_empty");
+  const raw = classifySkylineNationalityOptions([{ options: [{ label: "Nijer", value: " Nijer" }] }]);
+  assert.equal(raw.status, "observed_read_only");
+  assert.equal(raw.options[0].value, " Nijer", "the provider value must be preserved exactly for review");
 });

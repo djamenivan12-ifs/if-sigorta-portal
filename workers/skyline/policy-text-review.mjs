@@ -74,11 +74,16 @@ export function inspectFieldCandidates(pages,target){
      const inline=values.includes(suffix);
      const next=!suffix&&values.includes(lines[n+1]);
      // A known label alone, or a line with extra material, is NOT a match.
-     candidates.push({label,match:inline?"same_line":next?"next_line":"unresolved"});
+     // Masking is a presentation detail, never an exact identity match.
+     // Only consider an entire value directly adjacent to the recognized label.
+     const masked=key==="documentId" ? /^([A-Z0-9]{2,39})\s*(\*{2,40})$/u.exec(suffix||lines[n+1]||"") : null;
+     const prefixCompatible=masked ? target.documentId.toUpperCase().startsWith(masked[1])&&target.documentId.length>masked[1].length : false;
+     candidates.push({label,match:inline?"same_line":next?"next_line":"unresolved",masked:!!masked,prefixCompatible});
      break; // longest recognized label only; never count its shorter prefix twice
     }
    }
    fields[key]={recognizedLabels:[...new Set(candidates.map(c=>c.label))],sameLine:candidates.filter(c=>c.match==="same_line").length,nextLine:candidates.filter(c=>c.match==="next_line").length,unresolved:candidates.filter(c=>c.match==="unresolved").length};
+   if(key==="documentId")fields[key].maskedPresentation={detected:candidates.filter(c=>c.masked).length,prefixCompatible:candidates.filter(c=>c.masked&&c.prefixCompatible).length,prefixIncompatible:candidates.filter(c=>c.masked&&!c.prefixCompatible).length,fullIdentityVerified:false};
   }
   const ranges=[];
   const validRanges=new Set(dateVariants(target.startDate).flatMap(a=>dateVariants(target.endDate).flatMap(b=>[" - "," – "," / "," İLE "].map(sep=>norm(a+sep+b)))));

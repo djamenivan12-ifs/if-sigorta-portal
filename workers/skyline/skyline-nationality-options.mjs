@@ -141,7 +141,7 @@ export async function inspectSkylineNationalityOptions(page) {
         disabled: option.getAttribute("aria-disabled") === "true" ||
           option.classList.contains("disabled"),
       };
-    }).filter(option => option.label && option.value);
+    }).filter(option => option.label);
 
     return found.map(({ control, label }, index) => ({
       index,

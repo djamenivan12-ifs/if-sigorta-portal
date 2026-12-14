@@ -97,3 +97,23 @@ export async function workerLocalDossierResponse(request,{secret,readDossier}={}
   return reply(200,{protocol:PROTOCOL,mode:"local_test_dossier",dossier,providerMappingVerified:false,canPurchase:false,canUpload:false});
  }catch{return reply(503,{error:"dossier_unavailable"});}
 }
+// Staging preflight: authenticates a read-only database check and reveals only
+// gate values plus a queue count. It never reserves or returns dossier data.
+export async function stagingWorkerStatusResponse(request,{secret,readStatus}={}){
+ if(!validWorkerSecret(secret))return reply(503,{error:"unavailable"});
+ const provided=Buffer.from(request.headers.get("authorization")??"");
+ const expected=Buffer.from("Bearer "+secret);
+ if(provided.length!==expected.length||!timingSafeEqual(provided,expected))return reply(401,{error:"unauthorized"});
+ if(request.method!=="GET")return reply(405,{error:"method_not_allowed"});
+ const u=new URL(request.url);
+ if(u.pathname!=="/api/if-auto/worker/status"||u.search)return reply(404,{error:"not_found"});
+ try{
+  const value=await readStatus();
+  if(typeof value?.enabled!=="boolean"||typeof value?.workerReady!=="boolean"||
+   !Number.isSafeInteger(value?.revision)||value.revision<0||
+   !Number.isSafeInteger(value?.queuedJobCount)||value.queuedJobCount<0)return reply(503,{error:"unavailable"});
+  return reply(200,{protocol:PROTOCOL,mode:"staging_status_only",stagingDatabaseConnected:true,
+   enabled:value.enabled,workerReady:value.workerReady,revision:value.revision,
+   queuedJobCount:value.queuedJobCount,canClaim:false,canPurchase:false,canUpload:false});
+ }catch{return reply(503,{error:"unavailable"});}
+}

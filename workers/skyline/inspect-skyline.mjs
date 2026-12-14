@@ -22,6 +22,7 @@ import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
 import { describeControls } from "./inspect-controls.mjs";
 import { inspectSkylineNationalityOptions } from "./skyline-nationality-options.mjs";
+import { prepareNextStagingDossierOnSkyline, isStagingDossierClientConfigValid, STAGING_PREVIEW_HOST } from "./staging-dossier-preview.mjs";
 import { observeLookupShape } from "./lookup-trigger.mjs";
 import { classifyLookupTransition } from "./lookup-state.mjs";
 import { observeLookupNetwork,createSocketObserver } from "./lookup-network.mjs";
@@ -31,8 +32,21 @@ if(process.env.IF_AUTO_AUTHORIZED_PREVIEW!=="1"){
  process.exit(1);
 }
 const origin="https://skylinegroupsigorta.com";
+const stagingDossierMode=process.argv.includes("--staging-dossier");
+let stagingDossierConfig=null;
 let browser,terminal,socketObserver,pilotJournal,pilotInputs,boundPolicy,reportInputs,stage="browser";
 try{
+ if(stagingDossierMode){
+  const allowedFlags=new Set(["--staging-dossier","--prepare","--quote"]);
+  if(!process.argv.includes("--prepare")||process.argv.some(flag=>flag.startsWith("--")&&!allowedFlags.has(flag)))throw Error("invalid_staging_dossier_mode");
+  stagingDossierConfig={
+   baseUrl:process.env.IF_AUTO_STAGING_BASE_URL?.trim()||`https://${STAGING_PREVIEW_HOST}`,
+   allowedHost:STAGING_PREVIEW_HOST,
+   secret:process.env.IF_AUTO_STAGING_WORKER_SECRET?.trim(),
+   vercelBypass:process.env.IF_AUTO_STAGING_VERCEL_BYPASS?.trim(),
+  };
+  if(!isStagingDossierClientConfigValid(stagingDossierConfig))throw Error("staging_dossier_configuration_blocked");
+ }
  if(process.argv.includes("--pilot-preview")){
   stage="pilot_journal";
   if(!["--prepare","--quote","--observed-credit"].every(x=>process.argv.includes(x))||process.argv.includes("--history")||process.argv.includes("--credit")||process.argv.includes("--download"))throw Error("invalid_pilot_mode");
@@ -55,7 +69,12 @@ try{
   reportInputs=await loadBoundPolicy();
   if(!reportInputs.config){console.log(JSON.stringify(reportInputs.report));throw Error("report_dossier_binding_blocked");}
  }
- browser=await chromium.launch({headless:false,chromiumSandbox:true});
+ const chromiumExecutablePath=process.env.IF_AUTO_CHROMIUM_EXECUTABLE?.trim();
+ browser=await chromium.launch({
+  headless:false,
+  chromiumSandbox:true,
+  ...(chromiumExecutablePath?{executablePath:chromiumExecutablePath}:{})
+ });
  const context=await browser.newContext({acceptDownloads:(process.argv.includes("--history")&&process.argv.includes("--download"))||process.argv.includes("--recover-issued"),serviceWorkers:"block"});
  context.on("page",attachSkylineSafety);
  if(process.argv.includes("--network"))socketObserver=createSocketObserver(context);
@@ -125,7 +144,9 @@ try{
  console.log("Connectez-vous manuellement. Ouvrez Yabancı Sağlık > Yeni Poliçe. Ne remplissez aucun champ.");
  stage="manual_selection";
  for(;;){
-  const inspectionPrompt = process.argv.includes("--nationality-options")
+  const inspectionPrompt = stagingDossierMode
+   ? "Ouvrez Uyruğu sans choisir d’option, puis revenez ici et appuyez sur Entrée. Ne remplissez aucun champ. IF AUTO ne réclamera qu’un dossier de staging confirmé comme payé. "
+   : process.argv.includes("--nationality-options")
    ? "Lorsque le formulaire est visible, cliquez sur le champ Uyruk/Uyruğu pour ouvrir la liste sans choisir d’option. Revenez ici et appuyez sur Entrée. Ne remplissez aucun autre champ. "
    : "Lorsque le formulaire est visible, revenez ici et appuyez sur Entrée (Ctrl+C pour arrêter). ";
   await terminal.question(inspectionPrompt);
@@ -144,12 +165,32 @@ try{
   if(!isFormUrl(target.url()))throw Error("navigation");
   if(process.argv.includes("--nationality-options")){
    stage="nationality_options_read_only";
-   console.log(JSON.stringify(await inspectSkylineNationalityOptions(target),null,2));
+   const interactionShapes=await target.locator("button[aria-haspopup],button[aria-expanded],[role=button][aria-haspopup],[role=button][aria-expanded]").evaluateAll(describeControls);
+   const nationalityOptions=await inspectSkylineNationalityOptions(target);
+   console.log(JSON.stringify({nationalityOptions,controlShapes:fields,interactionShapes},null,2));
    await terminal.question("Inspection en lecture seule terminée. Aucun champ rempli et aucun formulaire envoyé. Appuyez sur Entrée pour fermer le navigateur. ");
   }else if(process.argv.includes("--prepare")){
    stage="supervised_prepare";
-   const client=pilotInputs?.client??JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
-   const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim(),(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);},(field,info)=>console.log("[WIDGET] "+JSON.stringify({field,...info})));
+   const ask=async prompt=>(await terminal.question(prompt)).trim();
+   let client,report;
+   if(stagingDossierMode){
+    const staged=await prepareNextStagingDossierOnSkyline(target,stagingDossierConfig,{
+     ask,
+     progress:(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);},
+     widgetReport:(field,info)=>console.log("[WIDGET] "+JSON.stringify({field,...info})),
+    });
+    console.log(JSON.stringify(staged.report,null,2));
+    if(staged.report.status!=="prepared_for_operator_review"){
+     stage="staging_dossier/"+staged.report.status;
+     await terminal.question("Aucune autre action effectuée. Si une réservation est indiquée, laissez-la en examen manuel. Appuyez sur Entrée pour fermer. ");
+     break;
+    }
+    client=staged.client;
+    report=staged.preparation;
+   }else{
+    client=pilotInputs?.client??JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
+    report=await supervisedPrepare(target,client,ask,(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);},(field,info)=>console.log("[WIDGET] "+JSON.stringify({field,...info})));
+   }
    console.log(JSON.stringify(report,null,2));
    if(pilotJournal){if(report.startDateVerified!==true||report.endDateVerified!==true)throw Error("pilot_form_unverified");await pilotJournal.advance("form_verified");}
    if(process.argv.includes("--quote")){

@@ -7,7 +7,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test:browser": "node --test nationality-mapping.test.mjs skyline-nationality-options.test.mjs inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs pre-issuance-recheck.test.mjs simulate-selection.test.mjs inspect-credit.test.mjs inspect-debit-history.test.mjs report-debit-correlation.test.mjs live-report-preview.test.mjs confirmation-review.test.mjs inspect-history.test.mjs history-match.test.mjs history-download.test.mjs policy-text-review.test.mjs policy-field-diagnostics.test.mjs bound-document-review.test.mjs policy-pair.test.mjs worker-status.test.mjs dossier-payload.test.mjs simulate-dossier-quote.test.mjs financial-intent-preview.test.mjs synthetic-debit-review.test.mjs local-worker-runner.test.mjs pilot-journal.test.mjs pilot-preflight.test.mjs pilot-policy-binding.test.mjs runtime-recovery.test.mjs session-observation.test.mjs session-rehearsal.test.mjs session-diagnostic.test.mjs authorized-login.test.mjs login-diagnostic.test.mjs login-network-observation.test.mjs login-network-policy.test.mjs cloudflare-login-preview.test.mjs hosted-login-permit.test.mjs preview-monitor.test.mjs preview-alert-journal.test.mjs synthetic-issuance.test.mjs && node smoke-browser.mjs && node smoke-login-fixture.mjs && node smoke-preparation-cycle.mjs && node smoke-same-tab-cycle.mjs",
+    "test:browser": "node --test nationality-mapping.test.mjs skyline-nationality-options.test.mjs staging-dossier-preview.test.mjs staging-worker-status.test.mjs inspection-target.test.mjs client-profile.test.mjs coverage-start.test.mjs lookup-state.test.mjs lookup-network.test.mjs supervised-quote.test.mjs pre-issuance-recheck.test.mjs simulate-selection.test.mjs inspect-credit.test.mjs inspect-debit-history.test.mjs report-debit-correlation.test.mjs live-report-preview.test.mjs confirmation-review.test.mjs inspect-history.test.mjs history-match.test.mjs history-download.test.mjs policy-text-review.test.mjs policy-field-diagnostics.test.mjs bound-document-review.test.mjs policy-pair.test.mjs worker-status.test.mjs dossier-payload.test.mjs simulate-dossier-quote.test.mjs financial-intent-preview.test.mjs synthetic-debit-review.test.mjs local-worker-runner.test.mjs pilot-journal.test.mjs pilot-preflight.test.mjs pilot-policy-binding.test.mjs runtime-recovery.test.mjs session-observation.test.mjs session-rehearsal.test.mjs session-diagnostic.test.mjs authorized-login.test.mjs login-diagnostic.test.mjs login-network-observation.test.mjs login-network-policy.test.mjs cloudflare-login-preview.test.mjs hosted-login-permit.test.mjs preview-monitor.test.mjs preview-alert-journal.test.mjs synthetic-issuance.test.mjs && node smoke-browser.mjs && node smoke-login-fixture.mjs && node smoke-preparation-cycle.mjs && node smoke-same-tab-cycle.mjs",
     "inspect:skyline": "node inspect-skyline.mjs",
     "inspect:nationality-options": "node inspect-skyline.mjs --nationality-options",
     "inspect:lookup": "node inspect-skyline.mjs --lookup",
@@ -16,6 +16,9 @@
     "inspect:lookup:network:existing": "node inspect-skyline.mjs --lookup --network",
     "prepare:supervised": "node inspect-skyline.mjs --prepare",
     "quote:supervised": "node inspect-skyline.mjs --prepare --quote",
+    "prepare:staging-dossier": "node inspect-skyline.mjs --staging-dossier --prepare",
+    "quote:staging-dossier": "node inspect-skyline.mjs --staging-dossier --prepare --quote",
+    "status:staging-bridge": "node inspect-staging-bridge.mjs",
     "selection:simulate": "node inspect-skyline.mjs --prepare --quote --simulate",
     "inspect:credit": "node inspect-skyline.mjs --credit",
     "selection:credit-preview": "node inspect-skyline.mjs --prepare --quote --observed-credit",
@@ -26,7 +29,7 @@
     "policy:review": "node review-policy-local.mjs",
     "history:pair-preview": "node inspect-skyline.mjs --history --pair --download",
     "history:pair-check": "node check-policy-pair-local.mjs",
-    "test:bridge": "node --test worker-status.test.mjs reserved-dossier-grant.test.mjs staging-dossier-client.test.mjs && node smoke-worker-bridge.mjs",
+    "test:bridge": "node --test worker-status.test.mjs staging-worker-status.test.mjs reserved-dossier-grant.test.mjs staging-dossier-client.test.mjs && node smoke-worker-bridge.mjs",
     "test:next-bridge": "node smoke-next-bridge.mjs",
     "test:db-bridge": "node smoke-next-bridge.mjs --database",
     "test:queue-bridge": "node smoke-next-bridge.mjs --queue",

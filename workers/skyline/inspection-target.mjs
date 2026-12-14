@@ -1,6 +1,6 @@
 const origin="https://skylinegroupsigorta.com";
 export function isFormUrl(raw){
- try {const u=new URL(raw);return u.origin===origin&&u.pathname.replace(/\/+$/,"").toLowerCase()==="/app/yssatinalma";}catch{return false;}
+ try {const u=new URL(raw);return u.origin===origin&&/^\/app\/yssatinalma(?:~\d+)?\/?$/i.test(u.pathname);}catch{return false;}
 }
 export function classifyPages(urls){
  const count=urls.filter(isFormUrl).length;

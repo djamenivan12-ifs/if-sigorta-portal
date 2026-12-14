@@ -4,7 +4,7 @@ import {runLoginFixture} from "./cloudflare-login-fixture.mjs";
 import {simulateReservedDossierQuote} from "./simulate-dossier-quote.mjs";
 import {PROTOCOL} from "./worker-status-contract.mjs";
 import {planRecovery} from "./runtime-recovery.mjs";
-const fixed={passport:"FIXTURE123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:1,birthDate:"2000-01-01",firstName:"TEST",lastName:"EXEMPLE",gender:"Erkek",originalNationality:"CG",province:"TEST PROVINCE",district:"TEST DISTRICT",address:"TEST ADDRESS"};
+const fixed={passport:"FIXTURE123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:1,birthDate:"2000-01-01",firstName:"TEST",lastName:"EXEMPLE",gender:"Erkek",originalNationality:"CG",nationalityCode:"COG",province:"TEST PROVINCE",district:"TEST DISTRICT",address:"TEST ADDRESS"};
 const response=duration=>({protocol:PROTOCOL,mode:"local_test_dossier",providerMappingVerified:false,canPurchase:false,canUpload:false,dossier:{...fixed,durationYears:duration}});
 const base={syntheticOnly:true,providerContacted:false,purchasePerformed:false,creditRequestPerformed:false,claimPerformed:false,uploaded:false,notificationSent:false,automaticRetryAllowed:false,canPurchase:false,canUpload:false};
 export async function rehearsePreparation({mode,scenario,binding,launch,consumePermit}={}){

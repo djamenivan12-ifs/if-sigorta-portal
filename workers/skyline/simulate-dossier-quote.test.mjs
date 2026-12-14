@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {simulateReservedDossierQuote} from "./simulate-dossier-quote.mjs";
 import {PROTOCOL} from "./worker-status-contract.mjs";
-const dossier={passport:"FIXTURE123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:1,birthDate:"2000-01-01",firstName:"TEST",lastName:"EXEMPLE",gender:"Erkek",originalNationality:"CG",province:"TEST PROVINCE",district:"TEST DISTRICT",address:"TEST ADDRESS"};
+const dossier={passport:"FIXTURE123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:1,birthDate:"2000-01-01",firstName:"TEST",lastName:"EXEMPLE",gender:"Erkek",originalNationality:"CG",nationalityCode:"COG",province:"TEST PROVINCE",district:"TEST DISTRICT",address:"TEST ADDRESS"};
 const response={protocol:PROTOCOL,mode:"local_test_dossier",providerMappingVerified:false,canPurchase:false,canUpload:false,dossier};
 test("new one-year and existing two-year simulated flow without disclosure",async()=>{
  const one=await simulateReservedDossierQuote(response);

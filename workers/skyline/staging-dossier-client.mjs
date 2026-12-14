@@ -3,11 +3,11 @@ import {isLocalDossierPayload} from "./dossier-payload.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const denied=(reason,extra={})=>({status:"blocked",reason,...extra,providerContacted:false,canPurchase:false,canUpload:false,automaticFinalizationAllowed:false,retryAllowed:false});
 const validBinding=b=>Boolean(b&&typeof b==="object"&&!Array.isArray(b)&&Object.keys(b).sort().join(",")==="jobId,leaseToken,requestId,revision"&&[b.jobId,b.requestId,b.leaseToken].every(v=>typeof v==="string"&&UUID.test(v))&&Number.isSafeInteger(b.revision)&&b.revision>=0);
-const PREVIEW_HOST=/^if-sigorta-portal-git-feature-if-auto-[a-z0-9-]+\.vercel\.app$/u;
+const PREVIEW_HOST="if-sigorta-portal-git-feature-if-auto-djamenivan12-ifs.vercel.app";
 function stagingRoot(value,allowedHost){
  try{
   const u=new URL(value);
-  if(typeof allowedHost!=="string"||!PREVIEW_HOST.test(allowedHost)||u.hostname!==allowedHost||
+  if(typeof allowedHost!=="string"||allowedHost!==PREVIEW_HOST||u.hostname!==allowedHost||u.port!==""||
    u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash)return null;
   return u;
  }catch{return null;}

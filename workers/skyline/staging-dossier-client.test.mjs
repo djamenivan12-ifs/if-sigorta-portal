@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {fetchReservedStagingDossier,fetchNextReservedStagingDossier} from "./staging-dossier-client.mjs";
 const secret="a".repeat(64),bypass="b".repeat(40),now=1700000000000,baseUrl="https://if-sigorta-portal-git-feature-if-auto-djamenivan12-ifs.vercel.app";
 const binding={jobId:"11111111-1111-4111-8111-111111111111",requestId:"22222222-2222-4222-8222-222222222222",leaseToken:"33333333-3333-4333-8333-333333333333",revision:4};
-const dossier={passport:"SYNTHETIC123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:2,birthDate:"2000-01-01",firstName:"Synthetic",lastName:"Example",gender:"Erkek",originalNationality:"ZZ",province:"Test Province",district:"Test District",address:"Test Quarter, Test Street, No: 1"};
+const dossier={passport:"SYNTHETIC123",kimlik:"",hasKimlik:false,kimlikExpirationDate:"",startDate:"2027-01-01",durationYears:2,birthDate:"2000-01-01",firstName:"Synthetic",lastName:"Example",gender:"Erkek",originalNationality:"Niger",nationalityCode:"NER",province:"Test Province",district:"Test District",address:"Test Quarter, Test Street, No: 1"};
 const reply=(status,data)=>({status,text:async()=>JSON.stringify(data)});
 const grant={protocol:"if-auto-preview-v1",status:"grant_issued",grant:"signed-grant-token-".padEnd(80,"x"),expiresAt:now+30000,canPurchase:false,canUpload:false};
 const result={protocol:"if-auto-preview-v1",mode:"staging_reserved_dossier",dossier,providerMappingVerified:false,canPurchase:false,canUpload:false};

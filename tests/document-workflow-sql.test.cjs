@@ -414,9 +414,9 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  const refundSql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20260924124540_client_refunds.sql'),'utf8');
  await db.exec(refundSql.slice(refundSql.indexOf('create table public.client_refunds'),refundSql.indexOf('insert into storage.buckets')).replace(/(errcode\s*=\s*)'40001'/gi,"$1'PT409'"));
  await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/if-auto-refund-guard-candidate.sql'),'utf8'));
- await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214120000_if_auto_dossier_grants.sql'),'utf8'));
- await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214130000_if_auto_dossier_grant_lock_order.sql'),'utf8'));
- await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214140000_if_auto_dossier_grant_payment_id_fix.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214110327_if_auto_dossier_grants.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214110727_if_auto_dossier_grant_lock_order.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214110855_if_auto_dossier_grant_payment_id_fix.sql'),'utf8'));
  const currentRevision=Number((await db.query("select revision from if_auto_settings where agent_code='if_auto'")).rows[0].revision);
  await setAuto(admin,true,currentRevision);await ready(true);
  // Durable dossier grants are bound to one live reservation and consumed atomically.

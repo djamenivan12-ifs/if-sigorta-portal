@@ -21,6 +21,7 @@ import { createInterface } from "node:readline/promises";
 import { attachSkylineSafety } from "./adapter.mjs";
 import { isFormUrl,classifyPages } from "./inspection-target.mjs";
 import { describeControls } from "./inspect-controls.mjs";
+import { inspectSkylineNationalityOptions } from "./skyline-nationality-options.mjs";
 import { observeLookupShape } from "./lookup-trigger.mjs";
 import { classifyLookupTransition } from "./lookup-state.mjs";
 import { observeLookupNetwork,createSocketObserver } from "./lookup-network.mjs";
@@ -138,7 +139,11 @@ try{
   if(!isFormUrl(target.url()))throw Error("navigation");
   const fields=await target.locator("input,select,textarea,[role=combobox]").evaluateAll(describeControls);
   if(!isFormUrl(target.url()))throw Error("navigation");
-  if(process.argv.includes("--prepare")){
+  if(process.argv.includes("--nationality-options")){
+   stage="nationality_options_read_only";
+   console.log(JSON.stringify(await inspectSkylineNationalityOptions(target),null,2));
+   await terminal.question("Inspection en lecture seule terminée. Aucun champ rempli et aucun formulaire envoyé. Appuyez sur Entrée pour fermer le navigateur. ");
+  }else if(process.argv.includes("--prepare")){
    stage="supervised_prepare";
    const client=pilotInputs?.client??JSON.parse(await readFile(new URL("./client.local.json",import.meta.url),"utf8"));
    const report=await supervisedPrepare(target,client,async prompt=>(await terminal.question(prompt)).trim(),(field,status)=>{stage="supervised_prepare/"+field;console.log("[IF AUTO] "+field+" : "+status);},(field,info)=>console.log("[WIDGET] "+JSON.stringify({field,...info})));

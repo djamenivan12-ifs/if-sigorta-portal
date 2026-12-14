@@ -18,7 +18,7 @@ export function classifySkylineNationalityOptions(candidates) {
   }
   const options = select.options.filter(option =>
     option && typeof option.label === "string" && option.label.trim() &&
-    typeof option.value === "string" && option.value && option.value === option.value.trim()
+    typeof option.value === "string" && option.value.length > 0
   ).map(option => ({ label: option.label.trim(), value: option.value, disabled: option.disabled === true }));
   if (!options.length) {
     return { status: "blocked", reason: "nationality_options_empty", providerMappingVerified: false, purchasePerformed: false, formSubmitted: false };

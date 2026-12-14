@@ -1,14 +1,15 @@
 // Read-only extraction of Skyline's nationality control. Never fills or submits a form.
 const NATIONALITY_RE = /(nationalit|uyruk|vatandaş|vatandas)/iu;
 
-function cleanOptions(items) {
+function cleanOptions(items, { allowEmptyValue = false } = {}) {
   if (!Array.isArray(items)) return [];
   return items.filter(option =>
     option && typeof option.label === "string" && option.label.trim() &&
-    typeof option.value === "string" && option.value.length > 0
+    typeof option.value === "string" && (allowEmptyValue || option.value.length > 0)
   ).map(option => ({
     label: option.label.trim(),
     value: option.value,
+    valueObserved: option.value.length > 0,
     disabled: option.disabled === true,
   }));
 }
@@ -33,7 +34,7 @@ export function classifySkylineNationalityOptions(candidates) {
   }
 
   const nativeOptions = cleanOptions(control.options);
-  const visibleOptions = cleanOptions(control.visibleOptions);
+  const visibleOptions = cleanOptions(control.visibleOptions, { allowEmptyValue: true });
   const options = nativeOptions.length ? nativeOptions : visibleOptions;
   const controlDetails = {
     controlTag: typeof control.tagName === "string" ? control.tagName : "",
@@ -75,6 +76,7 @@ export function classifySkylineNationalityOptions(candidates) {
 export async function inspectSkylineNationalityOptions(page) {
   const candidates = await page.locator("input,select,textarea,[role='combobox'],[aria-haspopup='listbox']").evaluateAll(elements => {
     const controlSelector = "input,select,textarea,[role='combobox'],[aria-haspopup='listbox']";
+    const nationalityRe = /(nationalit|uyruk|vatandaş|vatandas)/iu;
     const isVisible = element => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -83,7 +85,7 @@ export async function inspectSkylineNationalityOptions(page) {
     };
     const textOf = element => (element?.innerText || element?.textContent || "").trim();
     const labels = Array.from(document.querySelectorAll("label"));
-    const hits = labels.filter(label => NATIONALITY_RE.test(textOf(label)));
+    const hits = labels.filter(label => nationalityRe.test(textOf(label)));
     const found = [];
 
     for (const labelElement of hits) {
@@ -96,7 +98,7 @@ export async function inspectSkylineNationalityOptions(page) {
           else if (local.length > 1) {
             const prioritized = local.filter(item =>
               item.matches("[role='combobox'],[aria-haspopup='listbox']") ||
-              NATIONALITY_RE.test([item.name, item.id, item.getAttribute("aria-label")].join(" "))
+              nationalityRe.test([item.name, item.id, item.getAttribute("aria-label")].join(" "))
             );
             if (prioritized.length === 1) control = prioritized[0];
           }
@@ -113,7 +115,7 @@ export async function inspectSkylineNationalityOptions(page) {
           control.name, control.id, control.getAttribute("aria-label"),
           control.getAttribute("placeholder"), control.getAttribute("aria-labelledby"),
         ].join(" ");
-        if (NATIONALITY_RE.test(descriptor)) found.push({ control, label: "" });
+        if (nationalityRe.test(descriptor)) found.push({ control, label: "" });
       }
     }
 
@@ -129,10 +131,10 @@ export async function inspectSkylineNationalityOptions(page) {
     ].join(",");
     const visibleOptionNodes = Array.from(document.querySelectorAll(optionSelector)).filter(isVisible);
     const visibleOptions = Array.from(new Set(visibleOptionNodes)).map(option => {
-      const rawValue = option.getAttribute("value") ??
-        option.getAttribute("data-value") ??
-        option.getAttribute("data-id") ??
-        option.getAttribute("aria-label") ?? "";
+      const rawValue = option.getAttribute("value") ||
+        option.getAttribute("data-value") ||
+        option.getAttribute("data-id") ||
+        option.getAttribute("aria-label") || "";
       return {
         label: textOf(option),
         value: rawValue,

@@ -25,7 +25,7 @@
     "policy:review": "node review-policy-local.mjs",
     "history:pair-preview": "node inspect-skyline.mjs --history --pair --download",
     "history:pair-check": "node check-policy-pair-local.mjs",
-    "test:bridge": "node --test worker-status.test.mjs && node smoke-worker-bridge.mjs",
+    "test:bridge": "node --test worker-status.test.mjs reserved-dossier-grant.test.mjs staging-dossier-client.test.mjs && node smoke-worker-bridge.mjs",
     "test:next-bridge": "node smoke-next-bridge.mjs",
     "test:db-bridge": "node smoke-next-bridge.mjs --database",
     "test:queue-bridge": "node smoke-next-bridge.mjs --queue",

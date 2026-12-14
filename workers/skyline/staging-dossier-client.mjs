@@ -43,3 +43,28 @@ export async function fetchReservedStagingDossier({baseUrl,allowedHost,secret,bi
   return denied("dossier_not_verified",{grantConsumedPossible:true});
  return {status:"staging_dossier_ready",dossier:d.dossier,providerMappingVerified:false,providerContacted:false,canPurchase:false,canUpload:false,automaticFinalizationAllowed:false,retryAllowed:false};
 }
+
+/**
+ * Claim one IF AUTO staging job and read its immutable dossier. The returned
+ * binding contains a lease token needed by subsequent stages; callers must
+ * keep it in memory and never print it. Any ambiguous claim is not retried.
+ */
+export async function fetchNextReservedStagingDossier({baseUrl,allowedHost,secret,fetcher=fetch,now=Date.now}={}){
+ const root=stagingRoot(baseUrl,allowedHost);
+ if(!root||!validWorkerSecret(secret))return denied("invalid_staging_configuration");
+ let claimResponse;
+ try{claimResponse=await postJson(fetcher,new URL("/api/if-auto/worker/claim",root),secret,{});}
+ catch{return denied("claim_request_uncertain",{reservationMayBeHeld:true});}
+ const c=claimResponse.data;
+ if(claimResponse.status===200&&c?.protocol===PROTOCOL&&c.status==="idle"&&
+  ["gate_closed","queue_empty","candidate_unavailable"].includes(c.reason)&&
+  Number.isSafeInteger(c.revision)&&c.revision>=0&&c.canPurchase===false&&c.canUpload===false)
+  return {status:"idle",reason:c.reason,revision:c.revision,providerContacted:false,canPurchase:false,canUpload:false,automaticFinalizationAllowed:false,retryAllowed:false};
+ const binding={jobId:c?.jobId,requestId:c?.requestId,leaseToken:c?.leaseToken,revision:Number(c?.revision)};
+ if(claimResponse.status!==200||c?.protocol!==PROTOCOL||c.mode!=="staging_reserved_job"||c.status!=="reserved"||
+  c.agentCode!=="if_auto"||c.canPurchase!==false||c.canUpload!==false||!validBinding(binding))
+  return denied("claim_outcome_uncertain",{reservationMayBeHeld:claimResponse.status===200});
+ const dossier=await fetchReservedStagingDossier({baseUrl,allowedHost,secret,binding,fetcher,now});
+ if(dossier.status!=="staging_dossier_ready")return {...dossier,reservationRetained:true};
+ return {...dossier,binding,reservationRetained:true};
+}

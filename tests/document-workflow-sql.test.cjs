@@ -417,6 +417,7 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214110327_if_auto_dossier_grants.sql'),'utf8'));
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214110727_if_auto_dossier_grant_lock_order.sql'),'utf8'));
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214110855_if_auto_dossier_grant_payment_id_fix.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261214150000_if_auto_claim_next_job.sql'),'utf8'));
  const currentRevision=Number((await db.query("select revision from if_auto_settings where agent_code='if_auto'")).rows[0].revision);
  await setAuto(admin,true,currentRevision);await ready(true);
  // Durable dossier grants are bound to one live reservation and consumed atomically.
@@ -443,6 +444,17 @@ const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/document-w
  const oldTimes=(await db.query("select issued_at,expires_at from if_auto_dossier_grants where nonce=$1",[oldNonce])).rows[0];
  assert.equal((await consumeGrant(oldNonce,oldTimes.issued_at,oldTimes.expires_at,renewableRevision,renewableLease.jobId,renewable.id,renewableLease.leaseToken)).rows[0].ok,false);
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from if_auto_dossier_grants'),e=>e.code==='42501');await assert.rejects(()=>db.query("select issue_if_auto_dossier_grant($1,$2,$3,$4,$5,clock_timestamp(),clock_timestamp()+interval '30 seconds')",[crypto.randomUUID(),grantLease.jobId,grantDossier.id,grantLease.leaseToken,grantRevision]),e=>e.code==='42501');await db.exec('reset role');}
+ // A single claim returns only a bound reservation; duplicate calls do not claim the same job.
+ await db.query("update if_auto_jobs set state='released',lease_token=null,released_at=clock_timestamp(),release_reason='claim fixture cleanup' where state='queued'");
+ const claimDossier=await paid();
+ const claimed=(await db.query("select claim_if_auto_next_job() as result")).rows[0].result;
+ assert.equal(claimed.status,'reserved');assert.equal(claimed.agentCode,'if_auto');assert.equal(claimed.requestId,claimDossier.id);
+ assert.equal(Number(claimed.revision),Number((await db.query("select revision from if_auto_settings where agent_code='if_auto'")).rows[0].revision));
+ assert.equal((await db.query("select if_auto_dossier_reservation_current($1,$2,$3,$4) as ok",[claimed.jobId,claimed.requestId,claimed.leaseToken,claimed.revision])).rows[0].ok,true);
+ const noSecondClaim=(await db.query("select claim_if_auto_next_job() as result")).rows[0].result;
+ assert.equal(noSecondClaim.status,'idle');assert.equal(noSecondClaim.reason,'queue_empty');
+ assert.equal((await db.query("select release_if_auto_reservation($1,$2,'claim fixture complete') as ok",[claimed.requestId,claimed.leaseToken])).rows[0].ok,true);
+ for(const role of ['anon','authenticated']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select claim_if_auto_next_job()'),e=>e.code==='42501');await db.exec('reset role');}
  const combined=await seed();
  await db.query("update insurance_requests set assigned_agent_id=null,insurance_start_date='2027-01-01',client_snapshot=$2 where id=$1",[combined.id,JSON.stringify({first_name:'SYNTHETIC',whatsapp_country_code:'+1',whatsapp_number:'2025550188'})]);
  const combinedPay=(await db.query("insert into payments(request_id,payment_method,expected_amount,status,submitted_at) values($1,'bank_transfer',650,'submitted',now()) returning id,submitted_at",[combined.id])).rows[0];

@@ -65,3 +65,16 @@ test("shared policy number is informative, not a rejection",()=>{
  assert.equal(report.checks.distinctPolicyPeriods,true);
  assert.equal(report.valid,true);
 });
+
+test("compatible masked annual PDF permits collection only; conflicts and missing values still stop",async()=>{
+ const bound={...config,policies:config.policies.map(p=>({...p,documentId:"ZX12345678",originalNationality:"Kamerun"}))};
+ const checks={policyNumber:true,insuredName:true,startDate:true,endDate:true,originalNationality:true,documentId:false};
+ for(const scenario of ["compatible","conflict","missing"]){
+  const f=fixture();
+  f.deps.review=async(file,target,{fields=false}={})=>fields?{status:"field_diagnostics_only",checks,candidatePages:[{fields:{documentId:{maskedPresentation:{prefixCompatible:1,prefixIncompatible:scenario==="conflict"?1:0}}}}]}:{status:"manual_review_required",checks:{...checks,startDate:scenario!=="missing"}};
+  const r=await previewPolicyPair(null,bound,async()=>"DEUXPDF",f.deps);
+  assert.equal(r.documentContentVerified,false);assert.equal(r.automaticFinalizationAllowed,false);assert.equal(r.uploadedToIfSigorta,false);
+  if(scenario==="compatible"){assert.equal(r.status,"two_pdfs_pending_field_review");assert.equal(r.downloadedCount,2);assert(r.documents.every(d=>d.maskedIdentityManualReviewRequired===true));}
+  else{assert.equal(r.reason,"year_1_text_review_failed");assert.equal(f.count(),1);}
+ }
+});

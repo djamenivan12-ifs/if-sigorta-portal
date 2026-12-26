@@ -2,7 +2,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseCsv, compare } = require('../exports/compare-data-manifests.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { parseCsv, loadManifest, compare } = require('../exports/compare-data-manifests.cjs');
 
 test('parses quoted CSV fields and escaped quotes', () => {
   const rows = parseCsv('schema_name,table_name,row_count,scope_complete,notes\npublic,clients,12,true,"contains, comma and ""quote"""\n');
@@ -29,4 +32,26 @@ test('detects row count mismatches and incomplete scopes', () => {
 test('flags absent target tables', () => {
   const result = compare(new Map([['public.clients', { count: 1n, complete: true }]]), new Map());
   assert.equal(result[0].status, 'MISSING_TARGET');
+});
+
+test('rejects missing required headers even when manifest has no rows', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'if-manifest-'));
+  const file = path.join(dir, 'bad.csv');
+  try {
+    fs.writeFileSync(file, 'schema_name,table_name,row_count\\n');
+    assert.throws(() => loadManifest(file), /missing required column: scope_complete/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rejects invalid row counts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'if-manifest-'));
+  const file = path.join(dir, 'bad-count.csv');
+  try {
+    fs.writeFileSync(file, 'schema_name,table_name,row_count,scope_complete\\npublic,clients,1.5,true\\n');
+    assert.throws(() => loadManifest(file), /invalid row_count/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

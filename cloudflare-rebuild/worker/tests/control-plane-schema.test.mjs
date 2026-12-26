@@ -60,7 +60,7 @@ test("migration run requires non-empty identifiers and source checksum", () => {
 
 test("migration run details_json must contain valid JSON when present", () => {
   const db = setup();
-  db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status, details_json) VALUES ('run-1','fixture','sha256:fixture','started','{"rows":3}')").run();
+  db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status, details_json) VALUES (?, ?, ?, ?, ?)").run("run-1", "fixture", "sha256:fixture", "started", JSON.stringify({ rows: 3 }));
   assert.throws(() => db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status, details_json) VALUES ('run-2','fixture','sha256:fixture','started','not-json')").run(), /CHECK constraint failed/);
   db.close();
 });

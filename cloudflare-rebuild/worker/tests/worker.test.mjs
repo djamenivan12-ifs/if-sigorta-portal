@@ -59,16 +59,27 @@ test("GET /ready reports dependency failures even when bindings exist", async ()
   assert.deepEqual((await response.json()).checks, { d1Reachable: false, r2Reachable: false });
 });
 
-test("preflight permits an explicitly allowed origin and keeps security headers", async () => {
+test("preflight permits an explicitly allowed origin for GET and keeps security headers", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/anything", {
     method: "OPTIONS",
-    headers: { origin: "https://ifsigorta.com", "access-control-request-method": "POST" },
+    headers: { origin: "https://ifsigorta.com", "access-control-request-method": "GET" },
   }), env);
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://ifsigorta.com");
   assert.equal(response.headers.get("access-control-allow-credentials"), "true");
   assert.equal(response.headers.get("access-control-allow-methods"), "GET, OPTIONS");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("preflight rejects a disallowed requested method even for an allowed origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/anything", {
+    method: "OPTIONS",
+    headers: { origin: "https://ifsigorta.com", "access-control-request-method": "POST" },
+  }), env);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, OPTIONS");
+  assert.equal(response.headers.get("access-control-allow-methods"), "GET, OPTIONS");
+  assert.deepEqual(await response.json(), { error: "method_not_allowed" });
 });
 
 test("preflight rejects an unlisted origin without reflecting it", async () => {

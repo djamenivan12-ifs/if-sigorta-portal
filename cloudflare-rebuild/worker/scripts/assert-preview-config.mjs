@@ -3,20 +3,35 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const defaultConfigPath = fileURLToPath(new URL("../wrangler.toml", import.meta.url));
 
-function quotedValue(config, key) {
-  const line = config.split("\n").map((value) => value.trim()).find((value) => value.startsWith(key + " ="));
-  if (!line) return null;
-  const value = line.slice(line.indexOf("=") + 1).trim();
-  return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : null;
+function quotedValue(config, section, key) {
+  const lines = config.split("\n");
+  let currentSection = "";
+  const matches = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const sectionMatch = line.match(/^\[\[?([^\]]+)\]\]?$/);
+    if (sectionMatch) {
+      currentSection = sectionMatch[1].trim();
+      continue;
+    }
+    if (currentSection !== section || !line || line.startsWith("#")) continue;
+    const assignment = line.match(new RegExp("^" + key + "\\s*=\\s*(.*)$"));
+    if (!assignment) continue;
+    const value = assignment[1].trim();
+    if (!(value.startsWith('"') && value.endsWith('"'))) return null;
+    matches.push(value.slice(1, -1));
+  }
+  // Reject duplicate keys rather than silently trusting whichever appears first.
+  return matches.length === 1 ? matches[0] : null;
 }
 
 export function validatePreviewConfig(config) {
   const errors = [];
-  const appEnv = quotedValue(config, "APP_ENV");
-  const databaseName = quotedValue(config, "database_name");
-  const databaseId = quotedValue(config, "database_id");
-  const bucketName = quotedValue(config, "bucket_name");
-  const origins = quotedValue(config, "ALLOWED_ORIGINS");
+  const appEnv = quotedValue(config, "vars", "APP_ENV");
+  const databaseName = quotedValue(config, "d1_databases", "database_name");
+  const databaseId = quotedValue(config, "d1_databases", "database_id");
+  const bucketName = quotedValue(config, "r2_buckets", "bucket_name");
+  const origins = quotedValue(config, "vars", "ALLOWED_ORIGINS");
 
   if (!/^\[vars\]/m.test(config) || appEnv !== "preview") errors.push("APP_ENV must be preview");
   if (databaseName !== "if-sigorta-preview") errors.push("database_name must be if-sigorta-preview");

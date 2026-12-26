@@ -1,7 +1,5 @@
 -- Synthetic D1/SQLite prototype only. Never apply to production.
 -- This schema is intentionally independent from the live IF Sigorta schema.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS synthetic_requests (
   request_id TEXT PRIMARY KEY,
   status TEXT NOT NULL CHECK (status IN ('awaiting_payment', 'payment_confirmed')),

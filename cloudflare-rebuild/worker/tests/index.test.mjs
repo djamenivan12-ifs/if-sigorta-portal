@@ -53,7 +53,6 @@ test("unknown paths remain not found", async () => {
   assert.equal(response.status, 404);
 });
 
-
 function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = false } = {}) {
   const calls = [];
   return {
@@ -67,7 +66,17 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = fal
           if (fail) throw new Error("synthetic database failure");
           if (query.includes("FROM provinces")) return { results: provinces };
           if (query.includes("FROM districts")) return { results: districts };
-          if (query.includes("FROM neighborhoods")) return { results: neighborhoods };
+          if (query.includes("FROM neighborhoods")) {
+            if (query.includes("AND id > ? ORDER BY id LIMIT ?")) {
+              const [districtId, afterId, requestedLimit] = call.values;
+              const rows = neighborhoods
+                .filter((row) => row.district_id === districtId && row.id > afterId)
+                .sort((a, b) => a.id - b.id)
+                .slice(0, requestedLimit);
+              return { results: rows };
+            }
+            return { results: neighborhoods };
+          }
           return { results: [] };
         },
         async first() {
@@ -116,12 +125,47 @@ test("district catalog binds the validated province ID", async () => {
   assert.deepEqual(DB.calls[0].values, [6]);
 });
 
-test("neighborhood catalog binds the validated district ID", async () => {
-  const DB = mockDb({ neighborhoods: [{ id: 1, district_id: 101, name: "Kızılay" }] });
-  const response = await worker.fetch(new Request("https://worker.test/api/catalog/districts/101/neighborhoods"), { ...env, DB });
+test("neighborhood catalog uses bounded keyset pagination and returns a cursor", async () => {
+  const rows = [
+    { id: 1, district_id: 101, name: "A" },
+    { id: 2, district_id: 101, name: "B" },
+    { id: 3, district_id: 101, name: "C" },
+  ];
+  const DB = mockDb({ neighborhoods: rows });
+  const response = await worker.fetch(new Request("https://worker.test/api/catalog/districts/101/neighborhoods?limit=2"), { ...env, DB });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { data: [{ id: 1, district_id: 101, name: "Kızılay" }] });
-  assert.deepEqual(DB.calls[0].values, [101]);
+  assert.deepEqual(await response.json(), {
+    data: rows.slice(0, 2),
+    pagination: { limit: 2, nextCursor: 2, hasMore: true },
+  });
+  assert.match(DB.calls[0].query, /id > \? ORDER BY id LIMIT \?/);
+  assert.deepEqual(DB.calls[0].values, [101, 0, 3]);
+});
+
+test("neighborhood pagination resumes after cursor and marks final page", async () => {
+  const rows = [
+    { id: 1, district_id: 101, name: "A" },
+    { id: 2, district_id: 101, name: "B" },
+    { id: 3, district_id: 101, name: "C" },
+  ];
+  const DB = mockDb({ neighborhoods: rows });
+  const response = await worker.fetch(new Request("https://worker.test/api/catalog/districts/101/neighborhoods?limit=2&afterId=2"), { ...env, DB });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    data: rows.slice(2),
+    pagination: { limit: 2, nextCursor: null, hasMore: false },
+  });
+  assert.deepEqual(DB.calls[0].values, [101, 2, 3]);
+});
+
+test("neighborhood pagination rejects invalid, unsafe, or excessive limits", async () => {
+  const DB = mockDb();
+  for (const query of ["?limit=0", "?limit=501", "?limit=abc", "?afterId=-1", "?afterId=9007199254740992"]) {
+    const response = await worker.fetch(new Request(`https://worker.test/api/catalog/districts/101/neighborhoods${query}`), { ...env, DB });
+    assert.equal(response.status, 400, query);
+    assert.deepEqual(await response.json(), { error: "invalid_pagination" });
+  }
+  assert.equal(DB.calls.length, 0);
 });
 
 test("catalog refuses unsupported methods before querying D1", async () => {

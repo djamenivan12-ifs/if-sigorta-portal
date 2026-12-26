@@ -165,39 +165,39 @@ test("D1 rate update rolls back actor context, history, and rate when accounting
   }
 });
 
-test("accounting operation idempotency keys are unique while legacy NULL keys remain allowed", () => {
+test("accounting operation idempotency registry enforces unique keys and operation references", () => {
   const db = freshDb();
   try {
-    const insert = db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json, operation_key) VALUES (?, ?, ?, ?, ?, ?)");
+    const insertOperation = db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)");
     const payload = JSON.stringify({ requestId: "req-1" });
     const result = JSON.stringify({ ok: true });
-    insert.run("op-1", "admin:user-42", "payment.verify", payload, result, "payment.verify:req-1:attempt-1");
-    assert.throws(
-      () => insert.run("op-2", "admin:user-42", "payment.verify", payload, result, "payment.verify:req-1:attempt-1"),
-      /UNIQUE constraint failed/i,
-    );
+    insertOperation.run("op-1", "admin:user-42", "payment.verify", payload, result);
+    insertOperation.run("op-2", "admin:user-42", "payment.verify", payload, result);
 
-    // Existing historical operations without a key remain representable.
-    insert.run("op-legacy-1", "admin:user-42", "legacy.action", payload, result, null);
-    insert.run("op-legacy-2", "admin:user-42", "legacy.action", payload, result, null);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operations WHERE operation_key IS NULL").get().n, 2);
+    const link = db.prepare("INSERT INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)");
+    link.run("payment.verify:req-1:attempt-1", "op-1");
+    assert.throws(() => link.run("payment.verify:req-1:attempt-1", "op-2"), /UNIQUE constraint failed/i);
+    assert.throws(() => link.run("payment.verify:req-2:attempt-1", "op-1"), /UNIQUE constraint failed/i);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operation_idempotency").get().n, 1);
     assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0006_accounting_operation_idempotency").n, 1);
+
+    // Existing historical accounting operations do not need registry entries.
+    assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operations").get().n, 2);
   } finally {
     db.close();
   }
 });
 
-test("accounting operation idempotency key rejects blank and overlong values", () => {
+test("accounting operation idempotency registry rejects blank and overlong keys", () => {
   const db = freshDb();
   try {
-    const insert = db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json, operation_key) VALUES (?, ?, ?, ?, ?, ?)");
-    const payload = JSON.stringify({});
-    const result = JSON.stringify({});
-    assert.throws(() => insert.run("op-blank", "admin:user-42", "action", payload, result, "   "), /CHECK constraint failed/i);
-    assert.throws(() => insert.run("op-long", "admin:user-42", "action", payload, result, "x".repeat(201)), /CHECK constraint failed/i);
-    assert.doesNotThrow(() => insert.run("op-valid", "admin:user-42", "action", payload, result, "refund.void:req-1:refund-1"));
+    db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)")
+      .run("op-valid", "admin:user-42", "action", JSON.stringify({}), JSON.stringify({}));
+    const link = db.prepare("INSERT INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)");
+    assert.throws(() => link.run("   ", "op-valid"), /CHECK constraint failed/i);
+    assert.throws(() => link.run("x".repeat(201), "op-valid"), /CHECK constraint failed/i);
+    assert.doesNotThrow(() => link.run("refund.void:req-1:refund-1", "op-valid"));
   } finally {
     db.close();
   }
 });
-

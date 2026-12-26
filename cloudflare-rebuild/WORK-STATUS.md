@@ -96,3 +96,6 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 
 
 - 2026-12-27: Reviewed all 25 source SQL migration files on `develop` and added `SOURCE-MIGRATION-COVERAGE-REVIEW-2026-12-27.md` (commit `14e4510338bb160bab50859d275b00d2d88e367d`). The inventory documents each migration's effective behavior, later migrations that supersede/extend earlier routines, ordering dependencies, and which contracts still need executable D1 equivalents. It explicitly distinguishes source review from proof of production deployment. No production writes, customer-row export, Cloudflare deployment, D1 import, or DNS changes.
+
+
+- 2026-12-27: Expanded `cloudflare-rebuild/worker/tests/index.test.mjs` from 6 to 15 regression cases. New cases cover readiness requiring both D1/R2, parameter-bound province/district/neighborhood reads, method rejection, missing D1, generic database failure responses, response security headers, and unsafe numeric IDs. Local Node test run on Node v22.16.0 passed 15/15 against the Worker source/test harness; this is local unit evidence, not a Cloudflare runtime or deployed-D1 test. GitHub Actions has not yet returned a run for these API-created commits. No deployment, production writes, or DNS changes.

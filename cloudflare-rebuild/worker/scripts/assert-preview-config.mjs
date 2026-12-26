@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const defaultConfigPath = fileURLToPath(new URL("../wrangler.toml", import.meta.url));
 
 function quotedValue(config, key) {
-  const escapedKey = key.replace(/[.*+?^$\u007b\u007d()|[\]\\]/g, "\\$&");
-  return config.match(new RegExp("^" + escapedKey + "\\s*=\\s*\\"([^\\"]*)\\"\\s*$", "m"))?.[1] ?? null;
+  const line = config.split("\n").map((value) => value.trim()).find((value) => value.startsWith(key + " ="));
+  if (!line) return null;
+  const value = line.slice(line.indexOf("=") + 1).trim();
+  return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : null;
 }
 
 export function validatePreviewConfig(config) {
@@ -29,7 +31,7 @@ export function validatePreviewConfig(config) {
   return { ok: errors.length === 0, errors };
 }
 
-if (process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const configPath = process.argv[2] ?? defaultConfigPath;
   try {
     const result = validatePreviewConfig(readFileSync(configPath, "utf8"));

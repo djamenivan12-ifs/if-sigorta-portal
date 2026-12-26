@@ -13,12 +13,14 @@
 - Read-only SQL supplement to inventory foreign keys, enum values, extensions, exclusion constraints, sequences and aggregate Auth counts; it is designed to export metadata/counts, not individual customer records.
 - Source export runbook covering schema-only export, local/private handling, consistent snapshots, storage reconciliation, and stop conditions before D1 design.
 - Local CSV manifest reconciliation utility and tests to compare source/target table row counts, missing tables, and incomplete inventory scopes. The utility rejects malformed row counts and ambiguous `scope_complete` values instead of silently accepting them.
-- Worker unit tests for health/readiness, missing bindings, CORS, unknown routes, unsupported methods, and cache headers.
+- Worker unit tests for health/readiness, missing bindings, D1/R2 readiness probes, CORS, unknown routes, unsupported methods, and cache headers.
+- First-pass source route behavior map for public request creation/tracking, admin status/payment workflow, refunds, and WhatsApp payment reminders; this documents source behavior for parity and does not implement those routes.
 - GitHub Actions workflow to run Worker unit tests with Node.js 24.
 - Empty CSV templates for data inventory, storage objects, application/database relationships, authentication inventory, and migration validation evidence; they contain headers only, no production data.
 
 ## Validation evidence
-- Dedicated GitHub Actions workflow **Cloudflare rebuild worker tests** passed on commit `adbb1bb7ddcdc2751d6060a503a7f75bccaa314a`: run 13 (`51975502320`). This includes the manifest reconciliation regression tests and new assertions for security headers.
+- Dedicated GitHub Actions workflow **Cloudflare rebuild worker tests** passed on commit `d628c012adda983fd1c74e5b44305b42397cef8e`: run `51979799781`. The suite now covers D1/R2 readiness probes, unavailable bindings, CORS, 404/405 handling, and security/cache headers.
+- Repository-wide **Code checks** passed on commit `d628c012adda983fd1c74e5b44305b42397cef8e`: run `51979799833`.
 - Repository-wide **Code checks** passed on the same commit: run 623 (`51975502380`).
 - Worker baseline now sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and a restrictive `Permissions-Policy`; tests assert these headers on relevant responses.
 - Four checked-in schema fixtures were parsed: 16 represented tables and 170 distinct table/column pairs, with no declared type/format conflicts or required-property omissions in those fixtures. This is partial fixture coverage, not the complete production schema.

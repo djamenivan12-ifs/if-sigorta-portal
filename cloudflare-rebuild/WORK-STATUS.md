@@ -50,3 +50,6 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 
 - Captured verbose column/type/PK/FK metadata for all 44 production public tables in `PRODUCTION-PUBLIC-SCHEMA-COLUMNS-2026-12-26.md` and generated public TypeScript schema types in `exports/production-public-database.types.md`.
 - Recorded active production Edge Functions and Supabase Advisor warnings in `PRODUCTION-SECURITY-AND-RUNTIME-INVENTORY-2026-12-26.md`. Function platform JWT verification is disabled for all three listed functions; code-level guards still need inspection. No production settings changed.
+
+- Completed read-only audit of 22 production public-schema RLS policies, 10 non-internal triggers, and three deployed Edge Functions. Documented public-read versus service-role policies, trigger invariants, guarded document cleanup, cancelled archive verification, and PostgreSQL-only index behavior in `PRODUCTION-RLS-TRIGGERS-EDGE-AUDIT-2026-12-26.md`.
+- `if-retention-cleanup` is currently a no-op returning HTTP 410; do not assume the old retention job is running. Two other Edge Functions rely on one-time token RPC checks because platform JWT verification is disabled. Exact RPC/trigger function bodies and Storage policy/object metadata remain to be audited before domain D1 schema implementation.

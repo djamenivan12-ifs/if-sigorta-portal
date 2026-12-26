@@ -87,3 +87,6 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 - The preceding Worker run **52011487794** (run 20) failed on commit `fb190d0318d3f46570834c114cf8b8fe0633d139`; this was not treated as a passing result. The later run 22 is the current passing Worker suite evidence.
 - Repository-wide Code checks run **52011703210** was still in progress when last inspected; do not describe it as passed until its final conclusion is confirmed.
 - The Worker suite is still baseline/security coverage only. It does not imply production API parity, complete D1 schema, authentication compatibility, or migration readiness.
+
+
+- 2026-12-27: Added `D1-BUSINESS-CONSTRAINT-PARITY-MATRIX-2026-12-27.md` (commit `b425632fdaf0ff492af83ccf78e1157be280d0f6`). It converts verified production audit findings into explicit D1/Worker invariants and acceptance tests for request status/deduplication/privacy, payments/refunds, policies/documents/renewals, pricing range concurrency, accounting idempotency, bank-setting compare-and-swap, notification leases, archive/retention, and server-verified authorization. This is deliberately a design/test matrix, not guessed executable schema. It reiterates the required consistent export and migration-ledger reconciliation gates. No production writes, Cloudflare deployment, data import, or DNS changes.

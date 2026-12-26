@@ -135,3 +135,33 @@ test("D1 rate history captures the trusted actor from the transaction context", 
     db.close();
   }
 });
+
+test("D1 rate update rolls back actor context, history, and rate when accounting audit fails", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
+    insertRate(db, { id: "rate-rollback", minAge: 0, maxAge: 17, costMinor: 12500 });
+
+    db.exec("BEGIN");
+    try {
+      db.prepare("UPDATE accounting_rate_actor_context SET actor = ? WHERE singleton_id = 1").run("admin:user-42");
+      db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-rollback");
+      // Invalid JSON forces the audit insert to fail after the trigger has written history.
+      db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)")
+        .run("op-invalid", "admin:user-42", "insurance_cost_rate.update", "{invalid", JSON.stringify({ updated: true }));
+      db.prepare("UPDATE accounting_rate_actor_context SET actor = NULL WHERE singleton_id = 1").run();
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      assert.match(String(error), /CHECK constraint failed/i);
+    }
+
+    assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rates WHERE id = ?").get("rate-rollback").real_cost_minor, 12500);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rollback").n, 0);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operations WHERE id = ?").get("op-invalid").n, 0);
+    assert.equal(db.prepare("SELECT actor FROM accounting_rate_actor_context WHERE singleton_id = 1").get().actor, null);
+  } finally {
+    db.close();
+  }
+});
+

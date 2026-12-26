@@ -14,8 +14,9 @@
 
 ## Validation evidence
 - Four checked-in schema fixtures were fetched from `develop` and parsed: 16 represented tables, 170 distinct table/column pairs, no declared type/format conflicts, and no required-property omissions in the fixtures.
-- The fixture validation script is committed but has not yet been executed from a local checkout of this branch.
-- Worker unit tests and CI workflow have been committed, but no successful workflow run has been observed yet.
+- The fixture validation script is committed; it has not yet been confirmed as executed successfully in CI or from a local checkout.
+- Worker unit tests have passed in GitHub Actions (7 tests in the dedicated Worker workflow, run 51959239169).
+- The repository-wide `Code checks` workflow failed on the earlier commit because ESLint rejected three CommonJS `require()` imports in the schema validator. A targeted ESLint directive was committed afterward; the full workflow has not yet been confirmed green on that fix.
 - The Worker itself has not yet been type-checked, run locally, or deployed to Cloudflare preview.
 
 ## Not implemented yet

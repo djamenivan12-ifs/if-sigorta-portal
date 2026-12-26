@@ -36,12 +36,13 @@ test("GET /ready succeeds only after D1 query and R2 list both succeed", async (
     ...env,
     DB: { prepare: (query) => {
       if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
-      assert.equal(query, "SELECT id FROM schema_migrations WHERE id = ?");
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?)");
       return {
-        bind: (id) => ({ first: async () => {
-          assert.equal(id, "0002_address_catalog");
-          return { id };
-        } }),
+        bind: (...ids) => ({ all: async () => ({
+          results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation", "0004_rate_change_history_trigger"]
+            .filter((id) => ids.includes(id))
+            .map((id) => ({ id })),
+        }) }),
       };
     } },
     DOCUMENTS: { list: async ({ limit }) => {
@@ -60,8 +61,12 @@ test("GET /ready remains unavailable when D1 is reachable but the required catal
     ...env,
     DB: { prepare: (query) => {
       if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
-      assert.equal(query, "SELECT id FROM schema_migrations WHERE id = ?");
-      return { bind: () => ({ first: async () => null }) };
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?)");
+      return { bind: (...ids) => ({ all: async () => ({
+        results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation"]
+          .filter((id) => ids.includes(id))
+          .map((id) => ({ id })),
+      }) }) };
     } },
     DOCUMENTS: { list: async () => ({ objects: [] }) },
   };

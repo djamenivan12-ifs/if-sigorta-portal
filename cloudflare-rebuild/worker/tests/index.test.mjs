@@ -143,7 +143,6 @@ test("catalog returns a generic error without leaking database details", async (
   const response = await worker.fetch(new Request("https://worker.test/api/catalog/provinces"), { ...env, DB });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "catalog_unavailable" });
-  assert.doesNotMatch(await response.text(), /synthetic database failure/);
 });
 
 test("unsafe integer catalog ID is rejected", async () => {

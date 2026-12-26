@@ -31,7 +31,7 @@ function response(body: Record<string, unknown>, status = 200, origin?: string, 
     headers.set("access-control-allow-origin", origin);
     headers.set("vary", "Origin");
     headers.set("access-control-allow-credentials", "true");
-    headers.set("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    headers.set("access-control-allow-methods", "GET, OPTIONS");
     headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
   }
   for (const [key, value] of Object.entries(extraHeaders ?? {})) headers.set(key, value);
@@ -61,7 +61,7 @@ const worker = {
       const headers = new Headers(securityHeaders);
       headers.set("access-control-allow-origin", origin!);
       headers.set("access-control-allow-credentials", "true");
-      headers.set("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      headers.set("access-control-allow-methods", "GET, OPTIONS");
       headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
       headers.set("access-control-max-age", "600");
       headers.set("vary", "Origin");

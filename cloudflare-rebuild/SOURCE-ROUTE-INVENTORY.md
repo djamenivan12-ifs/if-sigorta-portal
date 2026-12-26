@@ -4,8 +4,8 @@ Generated from the `develop` Git tree on 2026-12-26. This is a path inventory on
 
 ## Scope snapshot
 
-- API route files found: 62
-- Supabase migration files found: 29
+- API route files found: 66
+- Supabase migration files found: 25
 - Source branch: `develop`
 - Cloudflare rebuild branch: `rebuild/cloudflare-first`
 - Production safety: source-only inspection; no production database or storage changes.
@@ -90,7 +90,7 @@ Generated from the `develop` Git tree on 2026-12-26. This is a path inventory on
 
 ## Supabase migration filenames
 
-These migrations must be read and mapped to D1 behavior before schema design is considered complete.
+These 25 migrations must be read and mapped to D1 behavior before schema design is considered complete.
 
 - `202609130001_accounting_integrity.sql`
 - `202609170001_withdrawals_skyline.sql`
@@ -121,7 +121,7 @@ These migrations must be read and mapped to D1 behavior before schema design is 
 ## Next verification steps
 
 1. Read every source route and its imported helpers; record method, auth/role checks, D1-relevant queries, storage operations, notification side effects and response shape.
-2. Read the 25 migration files listed above; identify tables, indexes, constraints, triggers, functions and cron behavior. (The tree scan counted 29 migration paths overall; this explicit list is the domain set surfaced in the source inventory output and must be reconciled against the live tree before final schema planning.)
+2. Read the 25 migration files listed above; identify tables, indexes, constraints, triggers, functions and cron behavior.
 3. Obtain an approved, read-only production export and reconcile row counts, relationships, storage object metadata and auth users. Do not put secrets or personal data into Git.
 4. Implement route parity in preview, then test each path and negative authorization cases before any production cutover.
 5. Keep production on its current backend until rollback, DNS, auth/session, storage and financial reconciliation plans are approved.

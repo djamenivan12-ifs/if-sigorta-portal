@@ -23,7 +23,8 @@
     "test:template-setup": "node --test tests/whatsapp-template-setup.test.cjs",
     "test:partner-bulk-prices": "node tests/partner-bulk-prices-sql.test.cjs && node --test tests/partner-bulk-prices-api.test.cjs",
     "test:request-period-db": "node tests/request-period-dedup-sql.test.cjs",
-    "test:cancelled-archives": "node tests/cancelled-archives-sql.test.cjs && node --test tests/cancelled-archives.test.cjs"
+    "test:cancelled-archives": "node tests/cancelled-archives-sql.test.cjs && node --test tests/cancelled-archives.test.cjs",
+    "test:worker": "node --experimental-strip-types --test cloudflare-rebuild/worker/tests/*.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

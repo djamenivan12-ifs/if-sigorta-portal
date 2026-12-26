@@ -81,6 +81,7 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = fal
         },
         async first() {
           if (fail) throw new Error("synthetic database failure");
+          if (query.includes("FROM schema_migrations")) return { id: call.values[0] };
           return { ok: 1 };
         },
       };
@@ -91,7 +92,7 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = fal
 test("ready fails closed when D1 and R2 bindings are missing", async () => {
   const response = await worker.fetch(new Request("https://worker.test/ready"), env);
   assert.equal(response.status, 503);
-  assert.deepEqual((await response.json()).checks, { d1Reachable: false, r2Reachable: false });
+  assert.deepEqual((await response.json()).checks, { d1Reachable: false, schemaReady: false, r2Reachable: false });
 });
 
 test("ready succeeds only when D1 and R2 probes both succeed", async () => {
@@ -104,6 +105,8 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
   assert.equal((await response.json()).ok, true);
   assert.equal(r2Probed, true);
   assert.equal(DB.calls[0].query, "SELECT 1 AS ok");
+  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id = ?");
+  assert.deepEqual((await response.clone().json()).checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
 });
 
 test("public province catalog uses a parameterized D1 read and returns rows", async () => {

@@ -67,6 +67,7 @@ test("preflight permits an explicitly allowed origin and keeps security headers"
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://ifsigorta.com");
   assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+  assert.equal(response.headers.get("access-control-allow-methods"), "GET, OPTIONS");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
 

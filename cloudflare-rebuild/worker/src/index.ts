@@ -1,0 +1,68 @@
+export interface Env {
+  APP_ENV: string;
+  ALLOWED_ORIGINS: string;
+  DB?: D1Database;
+  DOCUMENTS?: R2Bucket;
+}
+
+const jsonHeaders = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+
+function response(body: Record<string, unknown>, status = 200, origin?: string, allowed = false): Response {
+  const headers = new Headers(jsonHeaders);
+  if (origin && allowed) {
+    headers.set("access-control-allow-origin", origin);
+    headers.set("vary", "Origin");
+    headers.set("access-control-allow-credentials", "true");
+    headers.set("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
+  }
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+function isOriginAllowed(origin: string | null, env: Env): boolean {
+  if (!origin) return false;
+  return env.ALLOWED_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean).includes(origin);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const origin = request.headers.get("origin");
+    const allowed = isOriginAllowed(origin, env);
+
+    if (request.method === "OPTIONS") {
+      if (!allowed) return response({ error: "origin_not_allowed" }, 403);
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": origin!,
+          "access-control-allow-credentials": "true",
+          "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+          "access-control-allow-headers": "content-type,authorization,x-request-id",
+          "access-control-max-age": "600",
+          "vary": "Origin",
+        },
+      });
+    }
+
+    if (url.pathname === "/health" && request.method === "GET") {
+      return response({
+        ok: true,
+        service: "if-sigorta-api",
+        environment: env.APP_ENV || "unknown",
+        timestamp: new Date().toISOString(),
+      }, 200, origin ?? undefined, allowed);
+    }
+
+    if (url.pathname === "/ready" && request.method === "GET") {
+      const checks = {
+        d1Configured: Boolean(env.DB),
+        r2Configured: Boolean(env.DOCUMENTS),
+      };
+      const ready = checks.d1Configured && checks.r2Configured;
+      return response({ ok: ready, service: "if-sigorta-api", checks }, ready ? 200 : 503, origin ?? undefined, allowed);
+    }
+
+    return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
+  },
+} satisfies ExportedHandler<Env>;

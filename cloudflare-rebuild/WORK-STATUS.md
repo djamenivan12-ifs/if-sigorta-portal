@@ -11,7 +11,7 @@
 - Written inventories for API scope, current auth behavior, D1 domain groups and migration prerequisites.
 - Read-only SQL supplement to inventory foreign keys, enum values, extensions, exclusion constraints, sequences and aggregate Auth counts; it is designed to export metadata/counts, not individual customer records.
 - Source export runbook covering schema-only export, local/private handling, consistent snapshots, storage reconciliation, and stop conditions before D1 design.
-- Local CSV manifest reconciliation utility and tests to compare source/target table row counts, missing tables, and incomplete inventory scopes. GitHub Actions now includes the reconciliation tests.
+- Local CSV manifest reconciliation utility and tests to compare source/target table row counts, missing tables, and incomplete inventory scopes. The utility now rejects ambiguous `scope_complete` values instead of silently interpreting them as incomplete; a regression test covers this case. GitHub Actions includes the reconciliation tests, but the latest commit's workflow result is not yet available.
 - Worker unit tests for health/readiness, missing bindings, CORS, unknown routes, unsupported methods, and cache headers.
 - GitHub Actions workflow to run the Worker unit tests with Node.js 24.
 - Empty CSV templates for data inventory, storage objects, application/database relationships, authentication inventory, and migration validation evidence; they contain headers only, no production data.

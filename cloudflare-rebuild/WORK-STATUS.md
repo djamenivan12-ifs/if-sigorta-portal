@@ -11,13 +11,13 @@
 - Written inventories for API scope, current auth behavior, D1 domain groups and migration prerequisites.
 - Worker unit tests for health/readiness, missing bindings, CORS, unknown routes, unsupported methods, and cache headers.
 - GitHub Actions workflow to run the Worker unit tests with Node.js 24.
+- Empty CSV templates for data inventory, storage objects, and application/database relationships; they contain headers only, no production data.
 
 ## Validation evidence
-- Four checked-in schema fixtures were fetched from `develop` and parsed: 16 represented tables, 170 distinct table/column pairs, no declared type/format conflicts, and no required-property omissions in the fixtures.
-- The fixture validation script is committed; it has not yet been confirmed as executed successfully in CI or from a local checkout.
-- Worker unit tests have passed in GitHub Actions (7 tests in the dedicated Worker workflow, run 51959239169).
-- The repository-wide `Code checks` workflow failed on the earlier commit because ESLint rejected three CommonJS `require()` imports in the schema validator. A targeted ESLint directive was committed afterward; the full workflow has not yet been confirmed green on that fix.
-- The Worker itself has not yet been type-checked, run locally, or deployed to Cloudflare preview.
+- Four checked-in schema fixtures were fetched from `develop` and parsed: 16 represented tables, 170 distinct table/column pairs, no declared type/format conflicts, and no required-property omissions in the fixtures. This is partial fixture coverage, not the complete production schema.
+- Worker unit tests passed in GitHub Actions (7 tests; dedicated workflow run 3, commit `6d21e481`).
+- The repository-wide `Code checks` workflow passed on commit `6d21e481` (run 593), including lint, typecheck, and the existing project test suite.
+- The Worker TypeScript entrypoint was adjusted to avoid depending on Cloudflare global type declarations in the repository-wide TypeScript configuration. Cloudflare binding types still need to be restored/validated in the Worker-specific toolchain before implementation expands.
 
 ## Not implemented yet
 - Complete production schema parity or executable domain migrations.
@@ -25,6 +25,9 @@
 - R2 object copy, reconciliation, private signed-download routes, and restore test.
 - Public request, tracking, partner, admin, accounting, payments, refunds, notification, and Skyline APIs.
 - Production data export/import, reconciliation, preview regression, verification, or DNS/deployment cutover.
+
+## Next blocking input
+A complete, verified, read-only export of the source schema and data inventory is still required to build safe D1 migrations. The CSV templates under `cloudflare-rebuild/templates/` are blank inventory forms, not evidence of an export.
 
 ## Safety
 No production environment, database, storage, credentials, DNS, or deployment was changed. The current site still depends on its existing backend. Do not represent the Cloudflare rebuild as live or complete.

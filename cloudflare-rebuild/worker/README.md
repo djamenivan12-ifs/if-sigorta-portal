@@ -9,12 +9,16 @@ This Worker is deliberately limited to health/readiness endpoints. It does not y
 - Keeps production resources and credentials out of source control.
 
 ## Local validation
-Install Wrangler in this isolated folder or invoke it through a pinned project toolchain, then run:
+Use Node.js 24+ for the built-in test runner and TypeScript type stripping. From the repository root:
+- `node --test cloudflare-rebuild/worker/tests/*.test.mjs`
+- Install Wrangler in this isolated folder or invoke it through a pinned project toolchain.
 - `wrangler types`
 - `wrangler d1 migrations apply if-sigorta-preview --local`
 - `wrangler dev`
 - `GET /health` should return 200.
 - `GET /ready` returns 503 until both bindings are configured.
+
+The automated tests cover health/readiness, missing bindings, allowed and rejected CORS preflights, unknown routes, unsupported methods, and cache headers. They do not replace a Wrangler runtime test.
 
 ## Before preview deployment
 1. Create a separate preview D1 database and R2 bucket in the intended Cloudflare account.

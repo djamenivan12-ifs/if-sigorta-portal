@@ -29,3 +29,5 @@ CREATE TABLE IF NOT EXISTS neighborhoods (
 );
 CREATE INDEX IF NOT EXISTS neighborhoods_district_name_idx
   ON neighborhoods(district_id, name COLLATE NOCASE, id);
+
+INSERT OR IGNORE INTO schema_migrations(id) VALUES ('0002_address_catalog');

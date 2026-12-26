@@ -47,3 +47,6 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 
 - Read-only Supabase production metadata inventory completed: 44 public tables and migration ledger of 16 entries; recorded row-count metadata only, no business-row contents. Found migration-version/name differences versus the repository's tracked 25 SQL files, plus two production cleanup migrations not in the earlier list. This is a reconciliation blocker, not proof of data loss or migration drift.
 - Added `PRODUCTION-READONLY-INVENTORY-2026-12-26.md`. No production writes, exports of personal data, Cloudflare deployments, DNS changes, or D1 domain schema changes were performed.
+
+- Captured verbose column/type/PK/FK metadata for all 44 production public tables in `PRODUCTION-PUBLIC-SCHEMA-COLUMNS-2026-12-26.md` and generated public TypeScript schema types in `exports/production-public-database.types.md`.
+- Recorded active production Edge Functions and Supabase Advisor warnings in `PRODUCTION-SECURITY-AND-RUNTIME-INVENTORY-2026-12-26.md`. Function platform JWT verification is disabled for all three listed functions; code-level guards still need inspection. No production settings changed.

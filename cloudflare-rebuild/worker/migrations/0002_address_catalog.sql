@@ -15,8 +15,7 @@ CREATE TABLE IF NOT EXISTS districts (
   external_id INTEGER,
   province_id INTEGER NOT NULL REFERENCES provinces(id) ON UPDATE CASCADE ON DELETE RESTRICT,
   name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  UNIQUE (province_id, name)
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS districts_province_name_idx
   ON districts(province_id, name COLLATE NOCASE, id);
@@ -26,8 +25,7 @@ CREATE TABLE IF NOT EXISTS neighborhoods (
   external_id INTEGER,
   district_id INTEGER NOT NULL REFERENCES districts(id) ON UPDATE CASCADE ON DELETE RESTRICT,
   name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  UNIQUE (district_id, name)
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS neighborhoods_district_name_idx
   ON neighborhoods(district_id, name COLLATE NOCASE, id);

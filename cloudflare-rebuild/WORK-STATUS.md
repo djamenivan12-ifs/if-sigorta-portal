@@ -143,3 +143,4 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 - Validation still required: complete source/target count manifest from a consistent snapshot, Auth role/session inventory, Storage object metadata and checksums, full indexes/triggers/functions/policies, a private R2 copy/restore rehearsal, and end-to-end business workflow parity.
 - No production writes, Cloudflare resources, DNS, deployments, or cutover actions were performed.
 
+- Added `PRODUCTION-MIGRATION-LEDGER-RECONCILIATION-2026-12-27.md`: the production ledger has 16 entries versus 25 tracked migration files; 13 names overlap, three production-only migrations are not tracked, and 12 tracked migrations are absent from the production ledger. This is an unresolved source-of-truth discrepancy, not proof of data loss or drift. Each migration's live effect must be verified before D1 business schema generation.

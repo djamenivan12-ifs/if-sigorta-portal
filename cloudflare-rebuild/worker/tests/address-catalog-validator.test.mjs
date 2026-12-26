@@ -88,3 +88,25 @@ test("address catalog validator rejects string and boolean identifiers instead o
   assert.ok(result.errors.some((error) => error.includes("provinces[0] has an invalid external_id")));
   assert.ok(result.errors.some((error) => error.includes("districts[0] references missing province_id=6")));
 });
+
+test("address catalog validator reports malformed parent rows without throwing", () => {
+  const data = {
+    provinces: [null, { id: 6, name: "Ankara" }],
+    districts: [{ id: 12, province_id: 6, name: "Çankaya" }],
+    neighborhoods: [{ id: 33, district_id: 12, name: "Kızılay" }],
+  };
+  const result = validateAddressCatalog(data, { enforceExpectedCounts: false });
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some((error) => error.includes("provinces[0] must be an object")));
+});
+
+test("address catalog validator rejects non-object child rows without throwing", () => {
+  const data = {
+    provinces: [{ id: 6, name: "Ankara" }],
+    districts: [null, { id: 12, province_id: 6, name: "Çankaya" }],
+    neighborhoods: [{ id: 33, district_id: 12, name: "Kızılay" }],
+  };
+  const result = validateAddressCatalog(data, { enforceExpectedCounts: false });
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some((error) => error.includes("districts[0] must be an object")));
+});

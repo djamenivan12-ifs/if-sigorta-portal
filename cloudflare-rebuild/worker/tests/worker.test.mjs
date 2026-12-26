@@ -227,8 +227,11 @@ test("neighborhood catalog endpoint binds the district ID", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/api/catalog/districts/12/neighborhoods"), configured);
   assert.equal(response.status, 200);
   assert.match(querySeen, /WHERE district_id = \?/);
-  assert.deepEqual(bound, [12]);
-  assert.deepEqual(await response.json(), { data: [{ id: 33, district_id: 12, name: "Kızılay" }] });
+  assert.deepEqual(bound, [12, 0, 201]);
+  assert.deepEqual(await response.json(), {
+    data: [{ id: 33, district_id: 12, name: "Kızılay" }],
+    pagination: { limit: 200, nextCursor: null, hasMore: false },
+  });
 });
 
 test("catalog routes reject write methods and do not touch D1", async () => {

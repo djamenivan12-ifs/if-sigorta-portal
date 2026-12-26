@@ -68,6 +68,22 @@ const worker = {
           { allow: "GET, OPTIONS" },
         );
       }
+      const requestedHeaders = request.headers.get("access-control-request-headers");
+      const allowedHeaders = new Set(["content-type", "authorization", "x-request-id"]);
+      if (requestedHeaders) {
+        const hasDisallowedHeader = requestedHeaders
+          .split(",")
+          .map((header) => header.trim().toLowerCase())
+          .some((header) => !header || !allowedHeaders.has(header));
+        if (hasDisallowedHeader) {
+          return response(
+            { error: "headers_not_allowed" },
+            403,
+            origin ?? undefined,
+            allowed,
+          );
+        }
+      }
       const headers = new Headers(securityHeaders);
       headers.set("access-control-allow-origin", origin!);
       headers.set("access-control-allow-credentials", "true");

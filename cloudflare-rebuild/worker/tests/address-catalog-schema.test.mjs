@@ -35,7 +35,8 @@ test("address catalog migration is recorded in the shared migration ledger", () 
   assert.deepEqual(ids, ["0001_control_plane", "0002_address_catalog"]);
   db.close();
 });
-\ntest("a valid province-district-neighborhood hierarchy is accepted", () => {
+
+test("a valid province-district-neighborhood hierarchy is accepted", () => {
   const db = setup();
   seedHierarchy(db);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM provinces").get().n, 1);

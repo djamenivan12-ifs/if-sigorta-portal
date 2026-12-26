@@ -131,3 +131,15 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 - 2026-12-27: Read-only live catalog recheck for request/payment/refund/policy/document/outbox invariants completed. Added `PRODUCTION-BUSINESS-INVARIANT-RECHECK-2026-12-27.md` (commit `fd43c1f5d7b20cbbc0cdf1a69c83f7e20e0d058b`). Captured production constraints, partial/unique indexes and lifecycle triggers for priority parity work; no business rows or document bytes were read. Confirmed repository-wide Code checks run `52021699628` completed successfully, including `npm run check` and `npm run build`, on commit `e745ebd8f48063eed13033ecf2fac87a6edbc1ea`. The 93/93 Worker result remains tied to its earlier tested commit, not this documentation-only commit.
 
 - 2026-12-27: Hardened preview Worker CORS by changing advertised methods from all common mutation verbs to `GET, OPTIONS`, matching the routes actually implemented at this stage. Added a regression assertion for the preflight response. Commits: `fae2d6c16eb7da6722b934056b3306193aea3a8b` (Worker) and `b4f054c3316e82e5e6acd4c23da3b69671a734ff` (test). Worker workflow run `52022185641` passed on `b4f054c3316e82e5e6acd4c23da3b69671a734ff`; repository-wide Code checks on that commit were still running at the last query.
+
+## Fresh production metadata baseline — 2026-12-27
+
+- Refreshed the connected production Supabase metadata using read-only table and migration listings; no business-row contents were queried and no production settings or data were changed.
+- Added `PRODUCTION-SCHEMA-BASELINE-2026-12-27.md`: 44 public tables, 345 columns, primary keys, outgoing foreign keys, check/default metadata where exposed, RLS flags, provider-reported row-count estimates, and the 16-entry production migration ledger.
+- Added machine-readable `exports/production-schema-metadata-2026-12-27.json` with the same metadata for deterministic schema review tooling. It contains metadata only, not customer records, auth secrets, storage object keys, or document contents.
+- The baseline confirms 44/44 public tables report RLS enabled, but that does not carry over to D1: Worker-side authorization and ownership checks must be designed and tested explicitly.
+- The reported counts remain approximate provider metadata, not a consistent snapshot or a migration manifest. Do not use them as cutover evidence.
+- The production ledger has 16 entries. Reconcile these by migration name and SQL semantics against the tracked migration files before generating business D1 migrations; do not assume filename/timestamp parity.
+- Validation still required: complete source/target count manifest from a consistent snapshot, Auth role/session inventory, Storage object metadata and checksums, full indexes/triggers/functions/policies, a private R2 copy/restore rehearsal, and end-to-end business workflow parity.
+- No production writes, Cloudflare resources, DNS, deployments, or cutover actions were performed.
+

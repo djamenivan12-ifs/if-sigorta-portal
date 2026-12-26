@@ -115,3 +115,46 @@ test("GET-only readiness endpoint rejects mutation methods", async () => {
   assert.equal(response.status, 405);
   assert.equal(response.headers.get("allow"), "GET, OPTIONS");
 });
+
+
+test("catalog endpoints use bound IDs and return only queried records", async () => {
+  const calls = [];
+  const configured = {
+    ...env,
+    DB: {
+      prepare: (query) => {
+        calls.push({ query, bound: [] });
+        const call = calls[calls.length - 1];
+        return {
+          bind: (...values) => { call.bound = values; return { all: async () => ({ results: [{ id: 7, province_id: 3, name: "Çankaya" }] }) }; },
+          all: async () => ({ results: [{ id: 3, name: "Ankara" }] }),
+        };
+      },
+    },
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/api/catalog/provinces/3/districts"), configured);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: [{ id: 7, province_id: 3, name: "Çankaya" }] });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].query, /WHERE province_id = \?/);
+  assert.deepEqual(calls[0].bound, [3]);
+});
+
+test("catalog endpoint rejects zero and unsafe integer IDs before querying D1", async () => {
+  let queried = false;
+  const configured = { ...env, DB: { prepare: () => { queried = true; throw new Error("should not query"); } } };
+  for (const path of ["/api/catalog/provinces/0/districts", "/api/catalog/provinces/9007199254740992/districts"]) {
+    const response = await worker.fetch(new Request("https://api.example.test" + path), configured);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid_id" });
+  }
+  assert.equal(queried, false);
+});
+
+test("catalog endpoint fails closed with a generic response when D1 errors", async () => {
+  const configured = { ...env, DB: { prepare: () => ({ all: async () => { throw new Error("private database detail"); } }) } };
+  const response = await worker.fetch(new Request("https://api.example.test/api/catalog/provinces"), configured);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "catalog_unavailable" });
+  assert.doesNotMatch(await response.text(), /private database detail/);
+});

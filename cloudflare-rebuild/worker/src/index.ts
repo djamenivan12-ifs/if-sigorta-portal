@@ -1,8 +1,10 @@
 export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
-  DB?: D1Database;
-  DOCUMENTS?: R2Bucket;
+  // The readiness endpoint only verifies that bindings exist; business routes will
+  // add the concrete Cloudflare binding types when they are implemented.
+  DB?: unknown;
+  DOCUMENTS?: unknown;
 }
 
 const jsonHeaders = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
@@ -24,7 +26,7 @@ function isOriginAllowed(origin: string | null, env: Env): boolean {
   return env.ALLOWED_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean).includes(origin);
 }
 
-export default {
+const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get("origin");
@@ -65,4 +67,6 @@ export default {
 
     return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
   },
-} satisfies ExportedHandler<Env>;
+};
+
+export default worker;

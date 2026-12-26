@@ -24,4 +24,4 @@ jobs:
         with:
           node-version: "24"
       - name: Run Worker unit tests
-        run: node --test cloudflare-rebuild/worker/tests/*.test.mjs cloudflare-rebuild/worker/tests/*.test.cjs
+        run: node --experimental-strip-types --test cloudflare-rebuild/worker/tests/*.test.mjs cloudflare-rebuild/worker/tests/*.test.cjs

@@ -58,6 +58,16 @@ const worker = {
 
     if (request.method === "OPTIONS") {
       if (!allowed) return response({ error: "origin_not_allowed" }, 403);
+      const requestedMethod = request.headers.get("access-control-request-method");
+      if (requestedMethod && !["GET", "OPTIONS"].includes(requestedMethod.toUpperCase())) {
+        return response(
+          { error: "method_not_allowed" },
+          405,
+          origin ?? undefined,
+          allowed,
+          { allow: "GET, OPTIONS" },
+        );
+      }
       const headers = new Headers(securityHeaders);
       headers.set("access-control-allow-origin", origin!);
       headers.set("access-control-allow-credentials", "true");

@@ -55,3 +55,14 @@ test('rejects invalid row counts', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('rejects ambiguous completeness flags instead of treating them as false', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'if-manifest-'));
+  const file = path.join(dir, 'bad-scope.csv');
+  try {
+    fs.writeFileSync(file, 'schema_name,table_name,row_count,scope_complete\\npublic,clients,1,yes\\n');
+    assert.throws(() => loadManifest(file), /invalid scope_complete/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

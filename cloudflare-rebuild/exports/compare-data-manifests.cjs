@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+/* eslint-disable @typescript-eslint/no-require-imports */
 
 // Compare two reviewed data-manifest CSV files. No database connection is made.
 // The manifests must contain metadata only; never pass raw customer exports here.
@@ -38,12 +39,14 @@ function parseCsv(text) {
 }
 
 function loadManifest(file) {
-  const rows = parseCsv(fs.readFileSync(file, 'utf8'));
+  const raw = fs.readFileSync(file, 'utf8');
+  const headerRow = parseCsv(raw.slice(0, raw.indexOf('\n') < 0 ? raw.length : raw.indexOf('\n') + 1));
+  // Parse header names independently so required columns are checked even for empty manifests.
+  const headers = raw.split(/\r?\n/, 1)[0].split(',').map(h => h.trim());
   for (const h of ['schema_name', 'table_name', 'row_count', 'scope_complete']) {
-    if (!rows.length && !fs.readFileSync(file, 'utf8').split(/\r?\n/, 1)[0].split(',').includes(h)) {
-      throw new Error(`${path.basename(file)} is missing required column: ${h}`);
-    }
+    if (!headers.includes(h)) throw new Error(`${path.basename(file)} is missing required column: ${h}`);
   }
+  const rows = parseCsv(raw);
   const map = new Map();
   for (const r of rows) {
     const key = `${r.schema_name}.${r.table_name}`;

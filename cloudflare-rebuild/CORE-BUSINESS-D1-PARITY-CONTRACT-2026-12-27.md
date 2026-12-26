@@ -26,6 +26,7 @@ Status: design contract based on live read-only PostgreSQL catalog inspection. T
 ### Accounting rates
 - Cost rate values are non-negative, rounded to cents, ages are bounded and ordered, and duration is 1 or 2 years.
 - Updates that change key rate values append the old values to the accounting rate history with actor and timestamp.
+- Production trigger scope is specifically changes to `min_age`, `max_age`, `real_cost`, `effective_from`, or `is_active`; insurer/duration-only changes do not independently create a history row. The trigger reads `app.accounting_actor` for `changed_by`. D1 migration `0004` now mirrors that field-change scope, but its trigger writes `changed_by = NULL`; trusted Worker service logging remains a known parity gap until actor audit and the rate mutation are committed atomically.
 - Established nationality rate rows are immutable; a new effective grid must be inserted rather than editing an old row.
 - The current nationality-rate table is constrained to nationality code `CG`; do not broaden this rule based on UI labels alone.
 

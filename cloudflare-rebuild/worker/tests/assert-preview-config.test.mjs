@@ -42,3 +42,20 @@ test("preflight rejects wildcard browser origins", () => {
   assert.equal(result.ok, false);
   assert.ok(result.errors.includes("ALLOWED_ORIGINS must be the exact approved origin list"));
 });
+
+test("preflight ignores similarly named keys outside their required Wrangler sections", () => {
+  const readyConfig = config.replace(
+    'REPLACE_WITH_PREVIEW_D1_DATABASE_ID',
+    "12345678-abcd-1234-abcd-1234567890ab",
+  ) + '\n[unrelated]\ndatabase_id = "production-should-not-be-used"\n';
+  assert.deepEqual(validatePreviewConfig(readyConfig), { ok: true, errors: [] });
+});
+
+test("preflight rejects duplicate D1 binding keys instead of trusting the first value", () => {
+  const readyConfig = config
+    .replace('REPLACE_WITH_PREVIEW_D1_DATABASE_ID', "12345678-abcd-1234-abcd-1234567890ab")
+    .replace('database_id = "12345678-abcd-1234-abcd-1234567890ab"', 'database_id = "12345678-abcd-1234-abcd-1234567890ab"\ndatabase_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"');
+  const result = validatePreviewConfig(readyConfig);
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.includes("database_id must be a real preview D1 UUID; placeholder configuration is not deployable"));
+});

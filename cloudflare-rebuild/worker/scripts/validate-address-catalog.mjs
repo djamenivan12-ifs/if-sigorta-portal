@@ -20,7 +20,9 @@ export const EXPECTED_COUNTS = Object.freeze({
 });
 
 function isPositiveInteger(value) {
-  return Number.isSafeInteger(Number(value)) && Number(value) > 0;
+  // JSON exports must preserve PostgreSQL integer values as JSON numbers.
+  // Do not silently coerce strings, booleans, or other values during import validation.
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function checkRows(rows, table, idField, parentTable, parentField, errors, { uniqueNames = false } = {}) {

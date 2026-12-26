@@ -75,3 +75,16 @@ test("address catalog validator allows null external IDs and rejects malformed n
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((error) => error.includes("districts[0] has an invalid external_id")));
 });
+
+test("address catalog validator rejects string and boolean identifiers instead of coercing them", () => {
+  const data = {
+    provinces: [{ id: "6", external_id: true, name: "Ankara" }],
+    districts: [{ id: 12, province_id: "6", name: "Çankaya" }],
+    neighborhoods: [{ id: 33, district_id: 12, name: "Kızılay" }],
+  };
+  const result = validateAddressCatalog(data, { enforceExpectedCounts: false });
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some((error) => error.includes("provinces[0] has an invalid id")));
+  assert.ok(result.errors.some((error) => error.includes("provinces[0] has an invalid external_id")));
+  assert.ok(result.errors.some((error) => error.includes("districts[0] references missing province_id=6")));
+});

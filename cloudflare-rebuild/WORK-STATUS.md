@@ -15,6 +15,7 @@
 - Local CSV manifest reconciliation utility and tests to compare source/target table row counts, missing tables, and incomplete inventory scopes. The utility rejects malformed row counts and ambiguous `scope_complete` values instead of silently accepting them.
 - Worker unit tests for health/readiness, missing bindings, D1/R2 readiness probes, CORS, unknown routes, unsupported methods, and cache headers.
 - First-pass source route behavior map for public request creation/tracking, admin status/payment workflow, refunds, and WhatsApp payment reminders; this documents source behavior for parity and does not implement those routes.
+- Database migration contract matrix grounded in reviewed PostgreSQL SQL for accounting rate integrity, atomic price grids/payment decisions, document workflows/outbox, assignment, refunds, request deduplication, reminders, cancelled archives, and delivery callbacks.
 - GitHub Actions workflow to run Worker unit tests with Node.js 24.
 - Empty CSV templates for data inventory, storage objects, application/database relationships, authentication inventory, and migration validation evidence; they contain headers only, no production data.
 
@@ -29,6 +30,7 @@
 
 ## Not implemented yet
 - Complete production schema parity or executable domain migrations.
+- Verified production migration history and export/reconciliation of source tables, auth users, and storage objects.
 - Auth migration and account/password/session compatibility.
 - R2 object copy, reconciliation, private signed-download routes, and restore test.
 - Public request, tracking, partner, admin, accounting, payments, refunds, notification, and Skyline APIs.

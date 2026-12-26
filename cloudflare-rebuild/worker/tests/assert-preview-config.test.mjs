@@ -76,7 +76,7 @@ test("preflight rejects production routing and disabled workers.dev preview", ()
     'REPLACE_WITH_PREVIEW_D1_DATABASE_ID',
     "12345678-abcd-1234-abcd-1234567890ab",
   );
-  const routedConfig = validId + '\nroute = "ifsigorta.com/*"\n';
+  const routedConfig = validId + '\n[[routes]]\npattern = "ifsigorta.com/*"\n';
   const routeResult = validatePreviewConfig(routedConfig);
   assert.equal(routeResult.ok, false);
   assert.ok(routeResult.errors.includes("preview config must not define production routes or environments"));

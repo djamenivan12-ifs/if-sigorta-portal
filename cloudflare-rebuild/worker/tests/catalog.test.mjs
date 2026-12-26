@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.ts";
+
+const env = { APP_ENV: "test", ALLOWED_ORIGINS: "https://ifsigorta.com" };
+
+function catalogEnv(rowsByQuery) {
+  const calls = [];
+  return {
+    calls,
+    DB: {
+      prepare(query) {
+        return {
+          bind(...values) {
+            calls.push({ query, values });
+            return this;
+          },
+          async all() {
+            calls.push({ query, values: [] });
+            return { results: rowsByQuery[query] ?? [] };
+          },
+          async first() { return null; },
+        };
+      },
+    },
+  };
+}
+
+test("GET provinces returns only public address-catalog fields", async () => {
+  const query = "SELECT id, name FROM provinces ORDER BY name COLLATE NOCASE, id";
+  const configured = { ...env, ...catalogEnv({ [query]: [{ id: 6, name: "Ankara" }] }) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces"), configured);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: [{ id: 6, name: "Ankara" }] });
+});
+
+test("district lookup binds province ID instead of interpolating it into SQL", async () => {
+  const query = "SELECT id, province_id, name FROM districts WHERE province_id = ? ORDER BY name COLLATE NOCASE, id";
+  const configured = { ...env, ...catalogEnv({ [query]: [{ id: 12, province_id: 6, name: "Çankaya" }] }) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces/6/districts"), configured);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: [{ id: 12, province_id: 6, name: "Çankaya" }] });
+  assert.ok(configured.calls.some((call) => call.query === query && call.values[0] === 6));
+});
+
+test("invalid catalog IDs are rejected", async () => {
+  const configured = { ...env, ...catalogEnv({}) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces/0/districts"), configured);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_id" });
+});
+
+test("catalog routes fail closed if D1 is not configured", async () => {
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces"), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "service_unavailable" });
+});
+
+test("catalog route only accepts GET", async () => {
+  const configured = { ...env, ...catalogEnv({}) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces", { method: "POST" }), configured);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, OPTIONS");
+});
+
+test("catalog SQL failures return a generic error without leaking database details", async () => {
+  const configured = {
+    ...env,
+    DB: { prepare: () => ({ bind() { return this; }, all: async () => { throw new Error("private database detail"); }, first: async () => null }) },
+  };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces"), configured);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "catalog_unavailable" });
+});

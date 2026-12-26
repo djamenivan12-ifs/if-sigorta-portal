@@ -1,0 +1,8 @@
+{
+  "name": "if-sigorta-cloudflare-worker",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  }
+}

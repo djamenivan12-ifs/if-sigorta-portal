@@ -64,3 +64,51 @@ test("migration run details_json must contain valid JSON when present", () => {
   assert.throws(() => db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status, details_json) VALUES ('run-2','fixture','sha256:fixture','started','not-json')").run(), /CHECK constraint failed/);
   db.close();
 });
+
+
+const addressMigration = readFileSync(join(import.meta.dirname, "../migrations/0002_address_catalog.sql"), "utf8");
+
+function setupWithAddressCatalog() {
+  const db = setup();
+  db.exec(addressMigration);
+  return db;
+}
+
+test("address catalog migration creates indexed tables and is idempotent", () => {
+  const db = setupWithAddressCatalog();
+  db.exec(addressMigration);
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('provinces','districts','neighborhoods') ORDER BY name").all();
+  assert.deepEqual(tables.map((row) => row.name), ["districts", "neighborhoods", "provinces"]);
+  const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('provinces_name_idx','districts_province_name_idx','neighborhoods_district_name_idx') ORDER BY name").all();
+  assert.deepEqual(indexes.map((row) => row.name), ["districts_province_name_idx", "neighborhoods_district_name_idx", "provinces_name_idx"]);
+  db.close();
+});
+
+test("address catalog enforces parent-child foreign keys and safe delete behavior", () => {
+  const db = setupWithAddressCatalog();
+  assert.throws(() => db.prepare("INSERT INTO districts(id, province_id, name) VALUES (1, 999, 'Missing parent')").run(), /FOREIGN KEY constraint failed/);
+  db.prepare("INSERT INTO provinces(id, name) VALUES (1, 'Ankara')").run();
+  db.prepare("INSERT INTO districts(id, province_id, name) VALUES (2, 1, 'Çankaya')").run();
+  db.prepare("INSERT INTO neighborhoods(id, district_id, name) VALUES (3, 2, 'Kızılay')").run();
+  assert.throws(() => db.prepare("DELETE FROM provinces WHERE id = 1").run(), /FOREIGN KEY constraint failed/);
+  assert.throws(() => db.prepare("DELETE FROM districts WHERE id = 2").run(), /FOREIGN KEY constraint failed/);
+  db.close();
+});
+
+test("address catalog rejects blank and duplicate unique values", () => {
+  const db = setupWithAddressCatalog();
+  assert.throws(() => db.prepare("INSERT INTO provinces(id, name) VALUES (1, '   ')").run(), /CHECK constraint failed/);
+  db.prepare("INSERT INTO provinces(id, external_id, name) VALUES (1, 100, 'Ankara')").run();
+  assert.throws(() => db.prepare("INSERT INTO provinces(id, external_id, name) VALUES (2, 101, 'Ankara')").run(), /UNIQUE constraint failed/);
+  assert.throws(() => db.prepare("INSERT INTO provinces(id, external_id, name) VALUES (3, 100, 'İzmir')").run(), /UNIQUE constraint failed/);
+  db.close();
+});
+
+test("address catalog updates parent keys through the declared cascade", () => {
+  const db = setupWithAddressCatalog();
+  db.prepare("INSERT INTO provinces(id, name) VALUES (1, 'Ankara')").run();
+  db.prepare("INSERT INTO districts(id, province_id, name) VALUES (2, 1, 'Çankaya')").run();
+  db.prepare("UPDATE provinces SET id = 10 WHERE id = 1").run();
+  assert.equal(db.prepare("SELECT province_id FROM districts WHERE id = 2").get().province_id, 10);
+  db.close();
+});

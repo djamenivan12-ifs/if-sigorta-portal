@@ -45,8 +45,7 @@ export function validatePreviewConfig(config) {
     errors.push("workers_dev must be true for isolated preview deployment");
   }
   if (/^\s*(?:route|routes|custom_domain)\s*=/im.test(config) ||
-      /^\s*\[routes\]\s*$/im.test(config) ||
-      /^\s*\[env\.production\]\s*$/im.test(config)) {
+      /^\s*\[+\s*(?:routes|env\.production(?:\.routes)?)\s*\]+\s*$/im.test(config)) {
     errors.push("preview config must not define production routes or environments");
   }
   if (databaseBinding !== "DB") errors.push("D1 binding must be DB");

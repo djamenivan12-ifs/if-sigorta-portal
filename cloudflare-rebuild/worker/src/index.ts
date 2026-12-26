@@ -44,6 +44,13 @@ const worker = {
     const origin = request.headers.get("origin");
     const allowed = isOriginAllowed(origin, env);
 
+    // Reject explicitly supplied browser origins that are not allowlisted.
+    // Requests without an Origin header remain valid for server-to-server
+    // health checks and non-browser clients; they receive no CORS permission.
+    if (origin && !allowed) {
+      return response({ error: "origin_not_allowed" }, 403);
+    }
+
     if (request.method === "OPTIONS") {
       if (!allowed) return response({ error: "origin_not_allowed" }, 403);
       const headers = new Headers(securityHeaders);

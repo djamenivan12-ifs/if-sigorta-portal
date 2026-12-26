@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+const controlPlaneMigration = readFileSync(join(import.meta.dirname, "../migrations/0001_control_plane.sql"), "utf8");
 const migration = readFileSync(join(import.meta.dirname, "../migrations/0002_address_catalog.sql"), "utf8");
 
 function setup() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
+  db.exec(controlPlaneMigration);
   db.exec(migration);
   return db;
 }
@@ -26,7 +28,14 @@ test("address catalog migration creates the three related tables", () => {
   db.close();
 });
 
-test("a valid province-district-neighborhood hierarchy is accepted", () => {
+
+test("address catalog migration is recorded in the shared migration ledger", () => {
+  const db = setup();
+  const ids = db.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id);
+  assert.deepEqual(ids, ["0001_control_plane", "0002_address_catalog"]);
+  db.close();
+});
+\ntest("a valid province-district-neighborhood hierarchy is accepted", () => {
   const db = setup();
   seedHierarchy(db);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM provinces").get().n, 1);

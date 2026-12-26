@@ -38,7 +38,7 @@ test('rejects missing required headers even when manifest has no rows', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'if-manifest-'));
   const file = path.join(dir, 'bad.csv');
   try {
-    fs.writeFileSync(file, 'schema_name,table_name,row_count\\n');
+    fs.writeFileSync(file, 'schema_name,table_name,row_count\n');
     assert.throws(() => loadManifest(file), /missing required column: scope_complete/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -49,7 +49,7 @@ test('rejects invalid row counts', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'if-manifest-'));
   const file = path.join(dir, 'bad-count.csv');
   try {
-    fs.writeFileSync(file, 'schema_name,table_name,row_count,scope_complete\\npublic,clients,1.5,true\\n');
+    fs.writeFileSync(file, 'schema_name,table_name,row_count,scope_complete\npublic,clients,1.5,true\n');
     assert.throws(() => loadManifest(file), /invalid row_count/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

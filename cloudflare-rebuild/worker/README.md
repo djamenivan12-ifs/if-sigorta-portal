@@ -20,6 +20,17 @@ Use Node.js 24+ for the built-in test runner and TypeScript type stripping. From
 
 The automated tests cover health/readiness, missing bindings, allowed and rejected CORS preflights, unknown routes, unsupported methods, and cache headers. They do not replace a Wrangler runtime test.
 
+### Neighborhood catalog pagination
+
+The neighborhood endpoint uses bounded keyset pagination because a single district may contain many thousands of rows:
+
+- `GET /api/catalog/districts/{districtId}/neighborhoods` returns up to 200 rows by default.
+- Optional `limit` accepts integers from 1 through 500.
+- Optional `afterId` is an exclusive numeric ID cursor; use the returned `pagination.nextCursor` for the next page.
+- Response shape: `{ data: [...], pagination: { limit, nextCursor, hasMore } }`.
+- Ordering is by stable numeric ID to keep cursor traversal deterministic; SQL values are bound parameters, not interpolated into query text.
+- Invalid, unsafe, or excessive pagination parameters return HTTP 400. This endpoint is new and remains preview-only; consumers should use the pagination object rather than assume all neighborhoods arrive in one response.
+
 ## Address catalog preparation (preview only)
 
 When a complete, approved address-catalog JSON export is available, validate it and generate an insert-only SQL file:

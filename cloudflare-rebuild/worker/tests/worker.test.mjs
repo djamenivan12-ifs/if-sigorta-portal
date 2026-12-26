@@ -59,13 +59,15 @@ test("preflight rejects an unlisted origin without reflecting it", async () => {
   assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
 });
 
-test("unknown routes and unsupported methods fail closed", async () => {
+test("unknown routes return 404, while known routes reject unsupported methods with 405", async () => {
   const unknown = await worker.fetch(new Request("https://api.example.test/not-built"), env);
   assert.equal(unknown.status, 404);
   assert.deepEqual(await unknown.json(), { error: "not_found" });
 
   const unsupported = await worker.fetch(new Request("https://api.example.test/health", { method: "POST" }), env);
-  assert.equal(unsupported.status, 404);
+  assert.equal(unsupported.status, 405);
+  assert.equal(unsupported.headers.get("allow"), "GET, OPTIONS");
+  assert.deepEqual(await unsupported.json(), { error: "method_not_allowed" });
 });
 
 test("health response never grants CORS to an unlisted origin", async () => {

@@ -22,12 +22,14 @@ function isPositiveInteger(value) {
   return Number.isSafeInteger(Number(value)) && Number(value) > 0;
 }
 
-function checkRows(rows, table, idField, parentTable, parentField, errors) {
+function checkRows(rows, table, idField, parentTable, parentField, errors, { uniqueNames = false } = {}) {
   if (!Array.isArray(rows)) {
     errors.push(`Missing or invalid array: ${table}`);
     return;
   }
   const seenIds = new Set();
+  const seenExternalIds = new Set();
+  const seenNames = new Set();
   const parentIds = parentTable ? new Set(parentTable.map((row) => Number(row.id))) : null;
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
@@ -40,7 +42,15 @@ function checkRows(rows, table, idField, parentTable, parentField, errors) {
     const id = Number(row[idField]);
     if (isPositiveInteger(id) && seenIds.has(id)) errors.push(`${table} has duplicate id ${id}`);
     if (isPositiveInteger(id)) seenIds.add(id);
+    if (row.external_id !== undefined && row.external_id !== null) {
+      if (!isPositiveInteger(row.external_id)) errors.push(`${label} has an invalid external_id`);
+      const externalId = Number(row.external_id);
+      if (isPositiveInteger(externalId) && seenExternalIds.has(externalId)) errors.push(`${table} has duplicate external_id ${externalId}`);
+      if (isPositiveInteger(externalId)) seenExternalIds.add(externalId);
+    }
     if (typeof row.name !== "string" || !row.name.trim()) errors.push(`${label} has an empty name`);
+    else if (uniqueNames && seenNames.has(row.name)) errors.push(`${table} has duplicate name ${JSON.stringify(row.name)}`);
+    if (typeof row.name === "string" && row.name.trim() && uniqueNames) seenNames.add(row.name);
     if (parentTable) {
       const parentId = Number(row[parentField]);
       if (!isPositiveInteger(row[parentField]) || !parentIds.has(parentId)) {
@@ -64,7 +74,7 @@ export function validateAddressCatalog(data, { enforceExpectedCounts = true } = 
   if (errors.some((error) => error.startsWith("Missing or invalid array:"))) {
     return { ok: false, errors, counts: {} };
   }
-  checkRows(data.provinces, "provinces", "id", null, null, errors);
+  checkRows(data.provinces, "provinces", "id", null, null, errors, { uniqueNames: true });
   checkRows(data.districts, "districts", "id", data.provinces, "province_id", errors);
   checkRows(data.neighborhoods, "neighborhoods", "id", data.districts, "district_id", errors);
   return {

@@ -80,3 +80,10 @@ No production environment, database, storage, credentials, DNS, or deployment wa
 - 2026-12-27: Committed Worker CORS hardening (`eff54bd6df40709905a9535cce5bc60183d803e3`): explicitly supplied origins outside `ALLOWED_ORIGINS` now receive 403; requests without Origin remain allowed for server-to-server health checks. Rechecked deployed migration ledger (16 records) and live public table/relationship metadata (44 tables; all RLS enabled). Report: `CLOUDFLARE-WORKER-HARDENING-AND-SCHEMA-RECHECK-2026-12-27.md` (commit `b2b7f21c26837ab60f5d580b64b0968638271b17`). No deployment or production changes. Next: add a Worker-native test harness, then D1 migrations translated from verified metadata and source SQL.
 
 - 2026-12-27: Added Worker-native regression tests at `cloudflare-rebuild/worker/tests/index.test.mjs` for no-Origin health checks, allowlisted CORS, disallowed-origin 403, OPTIONS preflight, and unknown paths (commit `8acdb90a6de690350450baa588cd5ee22bae2777`). Added root command `npm run test:worker` using Node's TypeScript stripping support (commit `c73bdba322dbbe2d0be6ba99031ce1e9eb1538ea`). Tests have been authored but cannot be truthfully marked passing until run in a checkout with the project's configured Node runtime. No deployment or production changes.
+
+## Latest verified CI — 2026-12-27
+
+- Worker test run **52011703219** (run 22) completed successfully on commit `e13fe85e817e2e37d508c56594970621c1b86f9f`. The job's test step passed after the strict-origin regression assertions were aligned and expanded.
+- The preceding Worker run **52011487794** (run 20) failed on commit `fb190d0318d3f46570834c114cf8b8fe0633d139`; this was not treated as a passing result. The later run 22 is the current passing Worker suite evidence.
+- Repository-wide Code checks run **52011703210** was still in progress when last inspected; do not describe it as passed until its final conclusion is confirmed.
+- The Worker suite is still baseline/security coverage only. It does not imply production API parity, complete D1 schema, authentication compatibility, or migration readiness.

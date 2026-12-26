@@ -41,6 +41,14 @@ export function validatePreviewConfig(config) {
   const origins = quotedValue(config, "vars", "ALLOWED_ORIGINS");
 
   if (!/^\[vars\]/m.test(config) || appEnv !== "preview") errors.push("APP_ENV must be preview");
+  if (!/^\s*workers_dev\s*=\s*true\s*$/im.test(config)) {
+    errors.push("workers_dev must be true for isolated preview deployment");
+  }
+  if (/^\s*(?:route|routes|custom_domain)\s*=/im.test(config) ||
+      /^\s*\[routes\]\s*$/im.test(config) ||
+      /^\s*\[env\.production\]\s*$/im.test(config)) {
+    errors.push("preview config must not define production routes or environments");
+  }
   if (databaseBinding !== "DB") errors.push("D1 binding must be DB");
   if (databaseName !== "if-sigorta-preview") errors.push("database_name must be if-sigorta-preview");
   if (!databaseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(databaseId)) {

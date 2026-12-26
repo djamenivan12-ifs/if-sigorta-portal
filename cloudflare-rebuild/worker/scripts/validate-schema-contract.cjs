@@ -33,21 +33,19 @@ for (const name of fixtureNames) {
     if (!merged.has(table)) merged.set(table, new Map());
     const columns = merged.get(table);
     for (const [column, property] of Object.entries(definition.properties)) {
-      const signature = JSON.stringify({
-        format: property.format ?? null,
-        type: property.type ?? null,
-      });
-      if (!columns.has(column)) columns.set(column, new Set());
-      columns.get(column).add(signature);
+      if (!columns.has(column)) columns.set(column, { format: new Set(), type: new Set() });
+      const record = columns.get(column);
+      if (typeof property.format === "string") record.format.add(property.format);
+      if (typeof property.type === "string") record.type.add(property.type);
     }
   }
 }
 
 const conflicts = [];
 for (const [table, columns] of merged) {
-  for (const [column, signatures] of columns) {
-    if (signatures.size > 1) {
-      conflicts.push({ table, column, signatures: [...signatures] });
+  for (const [column, attributes] of columns) {
+    for (const [attribute, values] of Object.entries(attributes)) {
+      if (values.size > 1) conflicts.push({ table, column, attribute, values: [...values] });
     }
   }
 }

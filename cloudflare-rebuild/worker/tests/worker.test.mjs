@@ -82,6 +82,29 @@ test("preflight rejects a disallowed requested method even for an allowed origin
   assert.deepEqual(await response.json(), { error: "method_not_allowed" });
 });
 
+test("preflight accepts only explicitly allowlisted request headers", async () => {
+  const accepted = await worker.fetch(new Request("https://api.example.test/anything", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://ifsigorta.com",
+      "access-control-request-method": "GET",
+      "access-control-request-headers": "Content-Type, Authorization, X-Request-Id",
+    },
+  }), env);
+  assert.equal(accepted.status, 204);
+
+  const rejected = await worker.fetch(new Request("https://api.example.test/anything", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://ifsigorta.com",
+      "access-control-request-method": "GET",
+      "access-control-request-headers": "content-type, x-unapproved-header",
+    },
+  }), env);
+  assert.equal(rejected.status, 403);
+  assert.deepEqual(await rejected.json(), { error: "headers_not_allowed" });
+});
+
 test("preflight rejects an unlisted origin without reflecting it", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/anything", {
     method: "OPTIONS",

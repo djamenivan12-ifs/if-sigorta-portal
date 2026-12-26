@@ -9,10 +9,13 @@
 - Non-destructive schema fixture contract validator for four checked-in fixtures.
 - API route parity checklist with security, data, accounting, notification and IF AUTO acceptance criteria.
 - Written inventories for API scope, current auth behavior, D1 domain groups and migration prerequisites.
+- Worker unit tests for health/readiness, missing bindings, CORS, unknown routes, unsupported methods, and cache headers.
+- GitHub Actions workflow to run the Worker unit tests with Node.js 24.
 
 ## Validation evidence
 - Four checked-in schema fixtures were fetched from `develop` and parsed: 16 represented tables, 170 distinct table/column pairs, no declared type/format conflicts, and no required-property omissions in the fixtures.
 - The fixture validation script is committed but has not yet been executed from a local checkout of this branch.
+- Worker unit tests and CI workflow have been committed, but no successful workflow run has been observed yet.
 - The Worker itself has not yet been type-checked, run locally, or deployed to Cloudflare preview.
 
 ## Not implemented yet

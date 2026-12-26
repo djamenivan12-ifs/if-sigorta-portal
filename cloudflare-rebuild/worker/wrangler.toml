@@ -1,0 +1,21 @@
+name = "if-sigorta-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+workers_dev = true
+
+[vars]
+APP_ENV = "preview"
+ALLOWED_ORIGINS = "https://ifsigorta.com,https://www.ifsigorta.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "if-sigorta-preview"
+database_id = "REPLACE_WITH_PREVIEW_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "if-sigorta-preview-documents"
+
+# Do not add production identifiers or secrets to this file.
+# Configure secrets with: wrangler secret put <NAME>

@@ -1,5 +1,10 @@
+interface D1StatementLike {
+  bind(...values: unknown[]): D1StatementLike;
+  first<T = unknown>(): Promise<T | null>;
+  all<T = unknown>(): Promise<{ results: T[] }>;
+}
 interface D1DatabaseLike {
-  prepare(query: string): { first<T = unknown>(): Promise<T | null> };
+  prepare(query: string): D1StatementLike;
 }
 interface R2BucketLike {
   list(options?: { limit?: number }): Promise<unknown>;
@@ -61,6 +66,50 @@ const worker = {
       headers.set("access-control-max-age", "600");
       headers.set("vary", "Origin");
       return new Response(null, { status: 204, headers });
+    }
+
+    if (url.pathname === "/api/catalog/provinces" ||
+        /^\/api\/catalog\/provinces\/\d+\/districts$/.test(url.pathname) ||
+        /^\/api\/catalog\/districts\/\d+\/neighborhoods$/.test(url.pathname)) {
+      if (request.method !== "GET") {
+        return response({ error: "method_not_allowed" }, 405, origin ?? undefined, allowed, { allow: "GET, OPTIONS" });
+      }
+      if (!env.DB) return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+
+      try {
+        if (url.pathname === "/api/catalog/provinces") {
+          const result = await env.DB.prepare(
+            "SELECT id, name FROM provinces ORDER BY name COLLATE NOCASE, id"
+          ).all<{ id: number; name: string }>();
+          return response({ data: result.results }, 200, origin ?? undefined, allowed);
+        }
+
+        const districtMatch = url.pathname.match(/^\/api\/catalog\/provinces\/(\d+)\/districts$/);
+        if (districtMatch) {
+          const provinceId = Number(districtMatch[1]);
+          if (!Number.isSafeInteger(provinceId) || provinceId < 1) {
+            return response({ error: "invalid_id" }, 400, origin ?? undefined, allowed);
+          }
+          const result = await env.DB.prepare(
+            "SELECT id, province_id, name FROM districts WHERE province_id = ? ORDER BY name COLLATE NOCASE, id"
+          ).bind(provinceId).all<{ id: number; province_id: number; name: string }>();
+          return response({ data: result.results }, 200, origin ?? undefined, allowed);
+        }
+
+        const neighborhoodMatch = url.pathname.match(/^\/api\/catalog\/districts\/(\d+)\/neighborhoods$/);
+        if (neighborhoodMatch) {
+          const districtId = Number(neighborhoodMatch[1]);
+          if (!Number.isSafeInteger(districtId) || districtId < 1) {
+            return response({ error: "invalid_id" }, 400, origin ?? undefined, allowed);
+          }
+          const result = await env.DB.prepare(
+            "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? ORDER BY name COLLATE NOCASE, id"
+          ).bind(districtId).all<{ id: number; district_id: number; name: string }>();
+          return response({ data: result.results }, 200, origin ?? undefined, allowed);
+        }
+      } catch {
+        return response({ error: "catalog_unavailable" }, 503, origin ?? undefined, allowed);
+      }
     }
 
     if (url.pathname === "/health" || url.pathname === "/ready") {

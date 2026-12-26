@@ -91,10 +91,11 @@ test("unknown routes return 404, while known routes reject unsupported methods w
   assert.deepEqual(await unsupported.json(), { error: "method_not_allowed" });
 });
 
-test("health response never grants CORS to an unlisted origin", async () => {
+test("health rejects an explicitly supplied unlisted origin", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/health", {
     headers: { origin: "https://evil.example" },
   }), env);
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 403);
   assert.equal(response.headers.get("access-control-allow-origin"), null);
+  assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
 });

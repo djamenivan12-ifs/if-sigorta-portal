@@ -59,3 +59,14 @@ test("preflight rejects duplicate D1 binding keys instead of trusting the first 
   assert.equal(result.ok, false);
   assert.ok(result.errors.includes("database_id must be a real preview D1 UUID; placeholder configuration is not deployable"));
 });
+
+test("preflight rejects renamed D1 and R2 bindings", () => {
+  const unsafeConfig = config
+    .replace('binding = "DB"', 'binding = "OTHER_DB"')
+    .replace('binding = "DOCUMENTS"', 'binding = "PUBLIC_DOCUMENTS"')
+    .replace('REPLACE_WITH_PREVIEW_D1_DATABASE_ID', "12345678-abcd-1234-abcd-1234567890ab");
+  const result = validatePreviewConfig(unsafeConfig);
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.includes("D1 binding must be DB"));
+  assert.ok(result.errors.includes("R2 binding must be DOCUMENTS"));
+});

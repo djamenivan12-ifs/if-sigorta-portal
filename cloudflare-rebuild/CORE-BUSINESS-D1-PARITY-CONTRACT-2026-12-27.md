@@ -42,8 +42,8 @@ Status: design contract based on live read-only PostgreSQL catalog inspection. T
 
 ### Accounting operation idempotency — migration 0006
 
-- D1 migration `0006_accounting_operation_idempotency` adds nullable `operation_key` and a partial unique index for non-NULL keys. Nullable values preserve compatibility with historical rows.
-- New mutation handlers must derive a stable key from the operation type and target resource, scope it to the authenticated actor/tenant where appropriate, and write it in the same transaction as the state change and audit result.
+- D1 migration `0006_accounting_operation_idempotency` creates a separate `accounting_operation_idempotency` registry with a unique operation key and a unique foreign-key reference to the corresponding accounting operation. Existing historical operations remain valid without registry entries, and the migration is safely re-applicable.
+- New mutation handlers must derive a stable key from the operation type and target resource, scope it to the authenticated actor/tenant where appropriate, and insert the registry row in the same transaction as the state change and accounting operation.
 - A duplicate key must not repeat side effects. The handler must load and return the prior recorded outcome only after verifying that the repeated request is semantically identical; mismatched reuse must fail closed.
 - Never trust a client-provided actor identity. Treat an idempotency key as a retry control, not as authorization.
 - The schema and constraints have SQLite regression tests only. No payment/refund route uses this key yet, and D1 production semantics remain unverified until a preview database is provisioned.

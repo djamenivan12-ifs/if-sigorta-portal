@@ -44,3 +44,6 @@ A complete, verified, read-only export of the source schema and data inventory i
 No production environment, database, storage, credentials, DNS, or deployment was changed. The current site still depends on its existing backend. Do not represent the Cloudflare rebuild as live or complete.
 
 - Added provisional entity/relationship inventory covering request, client, partner, insurer, accounting, payments, pricing, documents/R2, notifications, drafts, refunds, renewal, and archive objects. Explicitly marked missing initial schema baseline and production-export blockers; no executable domain D1 schema generated from guesses.
+
+- Read-only Supabase production metadata inventory completed: 44 public tables and migration ledger of 16 entries; recorded row-count metadata only, no business-row contents. Found migration-version/name differences versus the repository's tracked 25 SQL files, plus two production cleanup migrations not in the earlier list. This is a reconciliation blocker, not proof of data loss or migration drift.
+- Added `PRODUCTION-READONLY-INVENTORY-2026-12-26.md`. No production writes, exports of personal data, Cloudflare deployments, DNS changes, or D1 domain schema changes were performed.

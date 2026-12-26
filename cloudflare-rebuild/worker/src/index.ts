@@ -1,8 +1,7 @@
 export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
-  // The readiness endpoint only verifies that bindings exist; business routes will
-  // add the concrete Cloudflare binding types when they are implemented.
+  // Readiness checks binding presence only; it does not yet query D1 or R2.
   DB?: unknown;
   DOCUMENTS?: unknown;
 }
@@ -16,7 +15,7 @@ const securityHeaders: Record<string, string> = {
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
 };
 
-function response(body: Record<string, unknown>, status = 200, origin?: string, allowed = false): Response {
+function response(body: Record<string, unknown>, status = 200, origin?: string, allowed = false, extraHeaders?: Record<string, string>): Response {
   const headers = new Headers(securityHeaders);
   if (origin && allowed) {
     headers.set("access-control-allow-origin", origin);
@@ -25,6 +24,7 @@ function response(body: Record<string, unknown>, status = 200, origin?: string, 
     headers.set("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
     headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
   }
+  for (const [key, value] of Object.entries(extraHeaders ?? {})) headers.set(key, value);
   return new Response(JSON.stringify(body), { status, headers });
 }
 
@@ -49,6 +49,12 @@ const worker = {
       headers.set("access-control-max-age", "600");
       headers.set("vary", "Origin");
       return new Response(null, { status: 204, headers });
+    }
+
+    if (url.pathname === "/health" || url.pathname === "/ready") {
+      if (request.method !== "GET") {
+        return response({ error: "method_not_allowed" }, 405, origin ?? undefined, allowed, { allow: "GET, OPTIONS" });
+      }
     }
 
     if (url.pathname === "/health" && request.method === "GET") {

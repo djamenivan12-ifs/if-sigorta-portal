@@ -86,3 +86,41 @@ test("blank province, district, and neighborhood names are rejected", () => {
   assert.throws(() => db.prepare("INSERT INTO neighborhoods(id, district_id, name) VALUES (1, 101, '')").run(), /CHECK constraint failed/);
   db.close();
 });
+
+
+test("address catalog foreign keys cascade parent ID updates and restrict parent deletion", () => {
+  const db = setup();
+  seedHierarchy(db);
+
+  db.prepare("UPDATE provinces SET id = 7 WHERE id = 6").run();
+  assert.equal(db.prepare("SELECT province_id FROM districts WHERE id = 101").get().province_id, 7);
+
+  assert.throws(
+    () => db.prepare("DELETE FROM provinces WHERE id = 7").run(),
+    /FOREIGN KEY constraint failed/,
+  );
+  assert.throws(
+    () => db.prepare("DELETE FROM districts WHERE id = 101").run(),
+    /FOREIGN KEY constraint failed/,
+  );
+
+  const violations = db.prepare("PRAGMA foreign_key_check").all();
+  assert.deepEqual(violations, []);
+  db.close();
+});
+
+test("reapplying the address catalog migration preserves data and migration ledger", () => {
+  const db = setup();
+  seedHierarchy(db);
+
+  db.exec(migration);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM provinces").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM districts").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM neighborhoods").get().n, 1);
+  assert.deepEqual(
+    db.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id),
+    ["0001_control_plane", "0002_address_catalog"],
+  );
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  db.close();
+});

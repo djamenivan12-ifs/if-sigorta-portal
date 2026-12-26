@@ -7,10 +7,14 @@ const env = {
   ALLOWED_ORIGINS: "https://ifsigorta.com,https://www.ifsigorta.com",
 };
 
-test("GET /health returns a non-cacheable service health response", async () => {
+test("GET /health returns a non-cacheable service health response with security headers", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/health"), env);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
   const body = await response.json();
   assert.equal(body.ok, true);
   assert.equal(body.service, "if-sigorta-api");
@@ -34,7 +38,7 @@ test("GET /ready succeeds only when both bindings exist", async () => {
   assert.deepEqual((await response.json()).checks, { d1Configured: true, r2Configured: true });
 });
 
-test("preflight permits an explicitly allowed origin", async () => {
+test("preflight permits an explicitly allowed origin and keeps security headers", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/anything", {
     method: "OPTIONS",
     headers: { origin: "https://ifsigorta.com", "access-control-request-method": "POST" },
@@ -42,6 +46,7 @@ test("preflight permits an explicitly allowed origin", async () => {
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://ifsigorta.com");
   assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
 
 test("preflight rejects an unlisted origin without reflecting it", async () => {

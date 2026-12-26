@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { parseCsv, loadManifest, compare } = require('../exports/compare-data-manifests.cjs');
+const { parseCsv, loadManifest, compare } = require('../../exports/compare-data-manifests.cjs');
 
 test('parses quoted CSV fields and escaped quotes', () => {
   const rows = parseCsv('schema_name,table_name,row_count,scope_complete,notes\npublic,clients,12,true,"contains, comma and ""quote"""\n');

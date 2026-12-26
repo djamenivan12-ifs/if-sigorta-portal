@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const defaultConfigPath = fileURLToPath(new URL("../wrangler.toml", import.meta.url));
 
-function quotedValue(config, section, key) {
+function sectionValues(config, section, key) {
   const lines = config.split("\n");
   let currentSection = "";
   const matches = [];
@@ -21,8 +21,13 @@ function quotedValue(config, section, key) {
     if (!(value.startsWith('"') && value.endsWith('"'))) return null;
     matches.push(value.slice(1, -1));
   }
+  return matches;
+}
+
+function quotedValue(config, section, key) {
+  const matches = sectionValues(config, section, key);
   // Reject duplicate keys rather than silently trusting whichever appears first.
-  return matches.length === 1 ? matches[0] : null;
+  return matches?.length === 1 ? matches[0] : null;
 }
 
 export function validatePreviewConfig(config) {
@@ -40,8 +45,12 @@ export function validatePreviewConfig(config) {
   }
   if (bucketName !== "if-sigorta-preview-documents") errors.push("bucket_name must be the preview-only R2 bucket");
   if (origins !== "https://ifsigorta.com,https://www.ifsigorta.com") errors.push("ALLOWED_ORIGINS must be the exact approved origin list");
-  if (/^database_id\s*=\s*".*production.*"$/im.test(config)) errors.push("production database identifiers are forbidden in this preview config");
-  if (/^bucket_name\s*=\s*".*production.*"$/im.test(config)) errors.push("production R2 bucket names are forbidden in this preview config");
+  if ((sectionValues(config, "d1_databases", "database_id") ?? []).some((value) => /production/i.test(value))) {
+    errors.push("production database identifiers are forbidden in this preview config");
+  }
+  if ((sectionValues(config, "r2_buckets", "bucket_name") ?? []).some((value) => /production/i.test(value))) {
+    errors.push("production R2 bucket names are forbidden in this preview config");
+  }
 
   return { ok: errors.length === 0, errors };
 }

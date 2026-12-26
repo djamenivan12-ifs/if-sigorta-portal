@@ -53,7 +53,12 @@ test("unknown paths remain not found", async () => {
   assert.equal(response.status, 404);
 });
 
-function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = false } = {}) {
+function mockDb({ provinces = [], districts = [], neighborhoods = [], migrations = [
+  "0001_control_plane",
+  "0002_address_catalog",
+  "0003_insurer_cost_rate_foundation",
+  "0004_rate_change_history_trigger",
+], fail = false } = {}) {
   const calls = [];
   return {
     calls,
@@ -64,6 +69,7 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = fal
         bind(...values) { call.values = values; return this; },
         async all() {
           if (fail) throw new Error("synthetic database failure");
+          if (query.includes("FROM schema_migrations")) return { results: migrations.filter((id) => call.values.includes(id)).map((id) => ({ id })) };
           if (query.includes("FROM provinces")) return { results: provinces };
           if (query.includes("FROM districts")) return { results: districts };
           if (query.includes("FROM neighborhoods")) {
@@ -81,7 +87,6 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], fail = fal
         },
         async first() {
           if (fail) throw new Error("synthetic database failure");
-          if (query.includes("FROM schema_migrations")) return { id: call.values[0] };
           return { ok: 1 };
         },
       };
@@ -107,8 +112,28 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
   assert.deepEqual(body.checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
   assert.equal(r2Probed, true);
   assert.equal(DB.calls[0].query, "SELECT 1 AS ok");
-  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id = ?");
-  assert.deepEqual(DB.calls[1].values, ["0002_address_catalog"]);
+  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?)");
+  assert.deepEqual(DB.calls[1].values, [
+    "0001_control_plane",
+    "0002_address_catalog",
+    "0003_insurer_cost_rate_foundation",
+    "0004_rate_change_history_trigger",
+  ]);
+});
+
+test("ready fails closed when any required baseline migration is missing", async () => {
+  const DB = mockDb({ migrations: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation"] });
+  const response = await worker.fetch(new Request("https://worker.test/ready"), {
+    ...env,
+    DB,
+    DOCUMENTS: { async list() { return { objects: [] }; } },
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.checks.d1Reachable, true);
+  assert.equal(body.checks.schemaReady, false);
+  assert.equal(body.checks.r2Reachable, true);
 });
 
 test("public province catalog uses a parameterized D1 read and returns rows", async () => {

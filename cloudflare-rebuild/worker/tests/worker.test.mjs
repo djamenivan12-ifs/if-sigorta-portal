@@ -27,17 +27,23 @@ test("GET /ready fails closed when D1 or R2 is missing", async () => {
   assert.deepEqual(await response.json(), {
     ok: false,
     service: "if-sigorta-api",
-    checks: { d1Reachable: false, r2Reachable: false },
+    checks: { d1Reachable: false, schemaReady: false, r2Reachable: false },
   });
 });
 
 test("GET /ready succeeds only after D1 query and R2 list both succeed", async () => {
   const configured = {
     ...env,
-    DB: { prepare: (query) => ({ first: async () => {
-      assert.equal(query, "SELECT 1 AS ok");
-      return { ok: 1 };
-    } }) },
+    DB: { prepare: (query) => {
+      if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id = ?");
+      return {
+        bind: (id) => ({ first: async () => {
+          assert.equal(id, "0002_address_catalog");
+          return { id };
+        } }),
+      };
+    } },
     DOCUMENTS: { list: async ({ limit }) => {
       assert.equal(limit, 1);
       return { objects: [] };
@@ -45,7 +51,23 @@ test("GET /ready succeeds only after D1 query and R2 list both succeed", async (
   };
   const response = await worker.fetch(new Request("https://api.example.test/ready"), configured);
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).checks, { d1Reachable: true, r2Reachable: true });
+  assert.deepEqual((await response.json()).checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
+});
+
+
+test("GET /ready remains unavailable when D1 is reachable but the required catalog migration is missing", async () => {
+  const configured = {
+    ...env,
+    DB: { prepare: (query) => {
+      if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id = ?");
+      return { bind: () => ({ first: async () => null }) };
+    } },
+    DOCUMENTS: { list: async () => ({ objects: [] }) },
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/ready"), configured);
+  assert.equal(response.status, 503);
+  assert.deepEqual((await response.json()).checks, { d1Reachable: true, schemaReady: false, r2Reachable: true });
 });
 
 test("GET /ready reports dependency failures even when bindings exist", async () => {
@@ -56,7 +78,7 @@ test("GET /ready reports dependency failures even when bindings exist", async ()
   };
   const response = await worker.fetch(new Request("https://api.example.test/ready"), configured);
   assert.equal(response.status, 503);
-  assert.deepEqual((await response.json()).checks, { d1Reachable: false, r2Reachable: false });
+  assert.deepEqual((await response.json()).checks, { d1Reachable: false, schemaReady: false, r2Reachable: false });
 });
 
 test("preflight permits an explicitly allowed origin for GET and keeps security headers", async () => {

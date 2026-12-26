@@ -9,6 +9,7 @@
 - Non-destructive schema fixture contract validator for four checked-in fixtures.
 - API route parity checklist with security, data, accounting, notification and IF AUTO acceptance criteria.
 - Written inventories for API scope, current auth behavior, D1 domain groups and migration prerequisites.
+- Source route inventory generated from the `develop` Git tree: 66 API route files and 25 Supabase migration files listed for systematic parity review.
 - Read-only SQL supplement to inventory foreign keys, enum values, extensions, exclusion constraints, sequences and aggregate Auth counts; it is designed to export metadata/counts, not individual customer records.
 - Source export runbook covering schema-only export, local/private handling, consistent snapshots, storage reconciliation, and stop conditions before D1 design.
 - Local CSV manifest reconciliation utility and tests to compare source/target table row counts, missing tables, and incomplete inventory scopes. The utility rejects malformed row counts and ambiguous `scope_complete` values instead of silently accepting them.
@@ -17,8 +18,9 @@
 - Empty CSV templates for data inventory, storage objects, application/database relationships, authentication inventory, and migration validation evidence; they contain headers only, no production data.
 
 ## Validation evidence
-- Dedicated GitHub Actions workflow **Cloudflare rebuild worker tests** passed on commit `0eae05c42db81b719d7197086733f4d334d5304d`: run 11 (`51972344616`). This includes the manifest reconciliation regression tests.
-- Repository-wide **Code checks** passed on the same commit: run 620 (`51972344579`).
+- Dedicated GitHub Actions workflow **Cloudflare rebuild worker tests** passed on commit `adbb1bb7ddcdc2751d6060a503a7f75bccaa314a`: run 13 (`51975502320`). This includes the manifest reconciliation regression tests and new assertions for security headers.
+- Repository-wide **Code checks** passed on the same commit: run 623 (`51975502380`).
+- Worker baseline now sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and a restrictive `Permissions-Policy`; tests assert these headers on relevant responses.
 - Four checked-in schema fixtures were parsed: 16 represented tables and 170 distinct table/column pairs, with no declared type/format conflicts or required-property omissions in those fixtures. This is partial fixture coverage, not the complete production schema.
 - Earlier Worker unit tests passed in run 3, and repository-wide checks passed in runs 593, 597, and 620.
 - The Worker entrypoint is intentionally minimal; Cloudflare binding types and deployment still require Worker-specific validation.

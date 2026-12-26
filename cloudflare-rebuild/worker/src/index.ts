@@ -7,10 +7,17 @@ export interface Env {
   DOCUMENTS?: unknown;
 }
 
-const jsonHeaders = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const securityHeaders: Record<string, string> = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+};
 
 function response(body: Record<string, unknown>, status = 200, origin?: string, allowed = false): Response {
-  const headers = new Headers(jsonHeaders);
+  const headers = new Headers(securityHeaders);
   if (origin && allowed) {
     headers.set("access-control-allow-origin", origin);
     headers.set("vary", "Origin");
@@ -34,17 +41,14 @@ const worker = {
 
     if (request.method === "OPTIONS") {
       if (!allowed) return response({ error: "origin_not_allowed" }, 403);
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "access-control-allow-origin": origin!,
-          "access-control-allow-credentials": "true",
-          "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-          "access-control-allow-headers": "content-type,authorization,x-request-id",
-          "access-control-max-age": "600",
-          "vary": "Origin",
-        },
-      });
+      const headers = new Headers(securityHeaders);
+      headers.set("access-control-allow-origin", origin!);
+      headers.set("access-control-allow-credentials", "true");
+      headers.set("access-control-allow-methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
+      headers.set("access-control-max-age", "600");
+      headers.set("vary", "Origin");
+      return new Response(null, { status: 204, headers });
     }
 
     if (url.pathname === "/health" && request.method === "GET") {

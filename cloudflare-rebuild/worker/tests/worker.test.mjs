@@ -155,6 +155,7 @@ test("catalog endpoint fails closed with a generic response when D1 errors", asy
   const configured = { ...env, DB: { prepare: () => ({ all: async () => { throw new Error("private database detail"); } }) } };
   const response = await worker.fetch(new Request("https://api.example.test/api/catalog/provinces"), configured);
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "catalog_unavailable" });
-  assert.doesNotMatch(await response.text(), /private database detail/);
+  const body = await response.text();
+  assert.deepEqual(JSON.parse(body), { error: "catalog_unavailable" });
+  assert.doesNotMatch(body, /private database detail/);
 });

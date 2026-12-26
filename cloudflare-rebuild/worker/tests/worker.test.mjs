@@ -159,3 +159,55 @@ test("catalog endpoint fails closed with a generic response when D1 errors", asy
   assert.deepEqual(JSON.parse(body), { error: "catalog_unavailable" });
   assert.doesNotMatch(body, /private database detail/);
 });
+
+
+test("province catalog endpoint returns ordered query results", async () => {
+  let querySeen = "";
+  const configured = {
+    ...env,
+    DB: { prepare: (query) => {
+      querySeen = query;
+      return { all: async () => ({ results: [{ id: 6, name: "Ankara" }, { id: 34, name: "İstanbul" }] }) };
+    } },
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/api/catalog/provinces"), configured);
+  assert.equal(response.status, 200);
+  assert.match(querySeen, /FROM provinces ORDER BY name COLLATE NOCASE, id/);
+  assert.deepEqual(await response.json(), { data: [{ id: 6, name: "Ankara" }, { id: 34, name: "İstanbul" }] });
+});
+
+test("neighborhood catalog endpoint binds the district ID", async () => {
+  let bound;
+  let querySeen = "";
+  const configured = {
+    ...env,
+    DB: { prepare: (query) => {
+      querySeen = query;
+      return { bind: (...values) => {
+        bound = values;
+        return { all: async () => ({ results: [{ id: 33, district_id: 12, name: "Kızılay" }] }) };
+      } };
+    } },
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/api/catalog/districts/12/neighborhoods"), configured);
+  assert.equal(response.status, 200);
+  assert.match(querySeen, /WHERE district_id = \?/);
+  assert.deepEqual(bound, [12]);
+  assert.deepEqual(await response.json(), { data: [{ id: 33, district_id: 12, name: "Kızılay" }] });
+});
+
+test("catalog routes reject write methods and do not touch D1", async () => {
+  let queried = false;
+  const configured = { ...env, DB: { prepare: () => { queried = true; throw new Error("unexpected query"); } } };
+  const response = await worker.fetch(new Request("https://api.example.test/api/catalog/provinces", { method: "POST" }), configured);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, OPTIONS");
+  assert.deepEqual(await response.json(), { error: "method_not_allowed" });
+  assert.equal(queried, false);
+});
+
+test("catalog endpoint returns unavailable when D1 binding is missing", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/api/catalog/provinces"), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "service_unavailable" });
+});

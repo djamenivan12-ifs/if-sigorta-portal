@@ -27,15 +27,36 @@ test("GET /ready fails closed when D1 or R2 is missing", async () => {
   assert.deepEqual(await response.json(), {
     ok: false,
     service: "if-sigorta-api",
-    checks: { d1Configured: false, r2Configured: false },
+    checks: { d1Reachable: false, r2Reachable: false },
   });
 });
 
-test("GET /ready succeeds only when both bindings exist", async () => {
-  const configured = { ...env, DB: {}, DOCUMENTS: {} };
+test("GET /ready succeeds only after D1 query and R2 list both succeed", async () => {
+  const configured = {
+    ...env,
+    DB: { prepare: (query) => ({ first: async () => {
+      assert.equal(query, "SELECT 1 AS ok");
+      return { ok: 1 };
+    } }) },
+    DOCUMENTS: { list: async ({ limit }) => {
+      assert.equal(limit, 1);
+      return { objects: [] };
+    } },
+  };
   const response = await worker.fetch(new Request("https://api.example.test/ready"), configured);
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).checks, { d1Configured: true, r2Configured: true });
+  assert.deepEqual((await response.json()).checks, { d1Reachable: true, r2Reachable: true });
+});
+
+test("GET /ready reports dependency failures even when bindings exist", async () => {
+  const configured = {
+    ...env,
+    DB: { prepare: () => ({ first: async () => { throw new Error("database unavailable"); } }) },
+    DOCUMENTS: { list: async () => { throw new Error("bucket unavailable"); } },
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/ready"), configured);
+  assert.equal(response.status, 503);
+  assert.deepEqual((await response.json()).checks, { d1Reachable: false, r2Reachable: false });
 });
 
 test("preflight permits an explicitly allowed origin and keeps security headers", async () => {

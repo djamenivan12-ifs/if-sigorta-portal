@@ -40,6 +40,14 @@ Status: design contract based on live read-only PostgreSQL catalog inspection. T
 6. Rebuild pricing overlap protection explicitly: PostgreSQL `btree_gist`/range semantics do not translate to a plain SQLite unique constraint. The write service must reject intersecting active age ranges for the same insurer/duration/effective date, under a transaction.
 7. Keep all business tables inaccessible to public routes by default. Only explicitly reviewed catalogue reads may be unauthenticated.
 
+### Accounting operation idempotency — migration 0006
+
+- D1 migration `0006_accounting_operation_idempotency` adds nullable `operation_key` and a partial unique index for non-NULL keys. Nullable values preserve compatibility with historical rows.
+- New mutation handlers must derive a stable key from the operation type and target resource, scope it to the authenticated actor/tenant where appropriate, and write it in the same transaction as the state change and audit result.
+- A duplicate key must not repeat side effects. The handler must load and return the prior recorded outcome only after verifying that the repeated request is semantically identical; mismatched reuse must fail closed.
+- Never trust a client-provided actor identity. Treat an idempotency key as a retry control, not as authorization.
+- The schema and constraints have SQLite regression tests only. No payment/refund route uses this key yet, and D1 production semantics remain unverified until a preview database is provisioned.
+
 ## Regression test matrix required before any business route is enabled
 
 | Area | Must reject | Must accept |

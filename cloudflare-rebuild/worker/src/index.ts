@@ -1,9 +1,14 @@
+interface D1DatabaseLike {
+  prepare(query: string): { first<T = unknown>(): Promise<T | null> };
+}
+interface R2BucketLike {
+  list(options?: { limit?: number }): Promise<unknown>;
+}
 export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
-  // Readiness checks binding presence only; it does not yet query D1 or R2.
-  DB?: unknown;
-  DOCUMENTS?: unknown;
+  DB?: D1DatabaseLike;
+  DOCUMENTS?: R2BucketLike;
 }
 
 const securityHeaders: Record<string, string> = {
@@ -67,11 +72,24 @@ const worker = {
     }
 
     if (url.pathname === "/ready" && request.method === "GET") {
-      const checks = {
-        d1Configured: Boolean(env.DB),
-        r2Configured: Boolean(env.DOCUMENTS),
-      };
-      const ready = checks.d1Configured && checks.r2Configured;
+      const checks = { d1Reachable: false, r2Reachable: false };
+      if (env.DB) {
+        try {
+          const result = await env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>();
+          checks.d1Reachable = result?.ok === 1;
+        } catch {
+          checks.d1Reachable = false;
+        }
+      }
+      if (env.DOCUMENTS) {
+        try {
+          await env.DOCUMENTS.list({ limit: 1 });
+          checks.r2Reachable = true;
+        } catch {
+          checks.r2Reachable = false;
+        }
+      }
+      const ready = checks.d1Reachable && checks.r2Reachable;
       return response({ ok: ready, service: "if-sigorta-api", checks }, ready ? 200 : 503, origin ?? undefined, allowed);
     }
 

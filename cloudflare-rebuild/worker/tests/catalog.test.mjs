@@ -74,12 +74,15 @@ test("catalog SQL failures return a generic error without leaking database detai
 });
 
 test("neighborhood lookup binds district ID and returns public fields", async () => {
-  const query = "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? ORDER BY name COLLATE NOCASE, id";
+  const query = "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? AND id > ? ORDER BY id LIMIT ?";
   const configured = { ...env, ...catalogEnv({ [query]: [{ id: 33, district_id: 12, name: "Kızılay" }] }) };
   const response = await worker.fetch(new Request("https://api.test/api/catalog/districts/12/neighborhoods"), configured);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { data: [{ id: 33, district_id: 12, name: "Kızılay" }] });
-  assert.ok(configured.calls.some((call) => call.query === query && call.values[0] === 12));
+  assert.deepEqual(await response.json(), {
+    data: [{ id: 33, district_id: 12, name: "Kızılay" }],
+    pagination: { limit: 200, nextCursor: null, hasMore: false },
+  });
+  assert.ok(configured.calls.some((call) => call.query === query && call.values[0] === 12 && call.values[1] === 0 && call.values[2] === 201));
 });
 
 test("catalog rejects IDs outside JavaScript safe integer range", async () => {

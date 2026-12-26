@@ -70,3 +70,19 @@ test("preflight rejects renamed D1 and R2 bindings", () => {
   assert.ok(result.errors.includes("D1 binding must be DB"));
   assert.ok(result.errors.includes("R2 binding must be DOCUMENTS"));
 });
+
+test("preflight rejects production routing and disabled workers.dev preview", () => {
+  const validId = config.replace(
+    'REPLACE_WITH_PREVIEW_D1_DATABASE_ID',
+    "12345678-abcd-1234-abcd-1234567890ab",
+  );
+  const routedConfig = validId + '\nroute = "ifsigorta.com/*"\n';
+  const routeResult = validatePreviewConfig(routedConfig);
+  assert.equal(routeResult.ok, false);
+  assert.ok(routeResult.errors.includes("preview config must not define production routes or environments"));
+
+  const disabledPreview = validId.replace("workers_dev = true", "workers_dev = false");
+  const previewResult = validatePreviewConfig(disabledPreview);
+  assert.equal(previewResult.ok, false);
+  assert.ok(previewResult.errors.includes("workers_dev must be true for isolated preview deployment"));
+});

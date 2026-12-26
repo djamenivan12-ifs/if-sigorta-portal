@@ -96,9 +96,9 @@ test('disallowed role is rejected before any write', () => {
   db.close();
 });
 
-test('foreign keys reject an event or operation for a missing request', () => {
+test('foreign-key constraint rejects a ledger row referencing a missing request', () => {
   const db = setup();
-  assert.throws(() => confirmPayment(db, { ...base, requestId: 'missing-request' }), /REQUEST_NOT_FOUND/);
+  assert.throws(() => db.prepare("INSERT INTO synthetic_operation_ledger(operation_id, request_id, operation_type, actor_role, payload_hash, outcome, created_at) VALUES (?, ?, 'confirm_payment', 'admin', ?, 'payment_confirmed', ?)").run('op-orphan', 'missing-request', 'sha256:synthetic', base.now), /FOREIGN KEY constraint failed/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM synthetic_operation_ledger').get().n, 0);
   db.close();
 });

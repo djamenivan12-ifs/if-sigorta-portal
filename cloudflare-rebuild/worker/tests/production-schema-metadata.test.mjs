@@ -48,7 +48,7 @@ test("schema metadata has unique tables, columns, and migration ledger versions"
 
   const versions = snapshot.migration_ledger.map(migration => migration.version);
   assert.equal(new Set(versions).size, versions.length);
-  assert.ok(snapshot.migration_ledger.every(migration => /^\\d{14}$/.test(migration.version) && migration.name));
+  assert.ok(snapshot.migration_ledger.every(migration => /^\d{14}$/.test(migration.version) && migration.name));
 });
 
 test("schema metadata contains metadata fields only, never row payloads", () => {

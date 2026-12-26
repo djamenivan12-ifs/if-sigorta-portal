@@ -36,10 +36,10 @@ test("GET /ready succeeds only after D1 query and R2 list both succeed", async (
     ...env,
     DB: { prepare: (query) => {
       if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
-      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?)");
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?)");
       return {
         bind: (...ids) => ({ all: async () => ({
-          results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation", "0004_rate_change_history_trigger", "0005_rate_history_actor_context"]
+          results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation", "0004_rate_change_history_trigger", "0005_rate_history_actor_context", "0006_accounting_operation_idempotency"]
             .filter((id) => ids.includes(id))
             .map((id) => ({ id })),
         }) }),

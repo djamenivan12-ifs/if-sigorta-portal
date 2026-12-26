@@ -91,7 +91,13 @@ test("D1 material rate edits automatically preserve the previous values in histo
       changed_by: null
     });
 
-    // Non-material timestamp/name changes do not create an extra rate snapshot.
+    // The production trigger snapshots changes to the rate values, not insurer/duration-only edits.
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-2", "Other insurer");
+    db.prepare("UPDATE insurance_cost_rates SET insurance_company_id = ? WHERE id = ?").run("insurer-2", "rate-history");
+    db.prepare("UPDATE insurance_cost_rates SET duration_years = ? WHERE id = ?").run(2, "rate-history");
+    assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history").n, 1);
+
+    // Non-material timestamp changes do not create an extra rate snapshot.
     db.prepare("UPDATE insurance_cost_rates SET updated_at = ? WHERE id = ?").run("2027-02-01T00:00:00Z", "rate-history");
     assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history").n, 1);
     assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0004_rate_change_history_trigger").n, 1);

@@ -42,3 +42,5 @@ A complete, verified, read-only export of the source schema and data inventory i
 
 ## Safety
 No production environment, database, storage, credentials, DNS, or deployment was changed. The current site still depends on its existing backend. Do not represent the Cloudflare rebuild as live or complete.
+
+- Added provisional entity/relationship inventory covering request, client, partner, insurer, accounting, payments, pricing, documents/R2, notifications, drafts, refunds, renewal, and archive objects. Explicitly marked missing initial schema baseline and production-export blockers; no executable domain D1 schema generated from guesses.

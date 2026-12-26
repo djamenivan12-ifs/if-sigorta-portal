@@ -102,11 +102,13 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
     ...env, DB, DOCUMENTS: { async list() { r2Probed = true; return { objects: [] }; } },
   });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).ok, true);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.deepEqual(body.checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
   assert.equal(r2Probed, true);
   assert.equal(DB.calls[0].query, "SELECT 1 AS ok");
   assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id = ?");
-  assert.deepEqual((await response.clone().json()).checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
+  assert.deepEqual(DB.calls[1].values, ["0002_address_catalog"]);
 });
 
 test("public province catalog uses a parameterized D1 read and returns rows", async () => {

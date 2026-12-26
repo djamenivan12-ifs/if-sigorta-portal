@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-require-imports: "off" -- This script is intentionally CommonJS (.cjs). */
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");

@@ -41,7 +41,7 @@ test("schema metadata has unique tables, columns, and migration ledger versions"
       } else {
         // The snapshot intentionally contains public-schema tables only. Cross-schema
         // targets such as auth.users are valid external dependencies, not missing public tables.
-        assert.match(fk.target_table, /^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$/i);
+        assert.match(fk.target_table, /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/i);
       }
     }
   }

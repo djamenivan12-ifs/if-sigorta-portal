@@ -49,3 +49,18 @@ test("migration run status index exists for operational queries", () => {
   assert.equal(index.name, "migration_runs_status_started");
   db.close();
 });
+
+test("migration run requires non-empty identifiers and source checksum", () => {
+  const db = setup();
+  assert.throws(() => db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status) VALUES ('','fixture','sha256:fixture','started')").run(), /CHECK constraint failed/);
+  assert.throws(() => db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status) VALUES ('run-1','   ','sha256:fixture','started')").run(), /CHECK constraint failed/);
+  assert.throws(() => db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status) VALUES ('run-2','fixture','   ','started')").run(), /CHECK constraint failed/);
+  db.close();
+});
+
+test("migration run details_json must contain valid JSON when present", () => {
+  const db = setup();
+  db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status, details_json) VALUES ('run-1','fixture','sha256:fixture','started','{\\"rows\\":3}')").run();
+  assert.throws(() => db.prepare("INSERT INTO migration_runs(id, source_name, source_checksum, status, details_json) VALUES ('run-2','fixture','sha256:fixture','started','not-json')").run(), /CHECK constraint failed/);
+  db.close();
+});

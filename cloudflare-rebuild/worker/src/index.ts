@@ -50,6 +50,13 @@ function parsePositiveInteger(value: string | null, fallback: number): number | 
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+function parseNonNegativeInteger(value: string | null, fallback: number): number | null {
+  if (value === null) return fallback;
+  if (!/^(0|[1-9][0-9]*)$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -139,7 +146,7 @@ const worker = {
           // A district can contain thousands of neighborhoods. Keyset pagination
           // bounds each response and avoids offset scans on the large catalog table.
           const limit = parsePositiveInteger(url.searchParams.get("limit"), 200);
-          const afterId = parsePositiveInteger(url.searchParams.get("afterId"), 0);
+          const afterId = parseNonNegativeInteger(url.searchParams.get("afterId"), 0);
           if (limit === null || limit > 500 || afterId === null || afterId < 0) {
             return response({ error: "invalid_pagination" }, 400, origin ?? undefined, allowed);
           }

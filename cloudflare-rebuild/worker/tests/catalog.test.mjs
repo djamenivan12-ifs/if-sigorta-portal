@@ -95,3 +95,27 @@ test("catalog endpoints do not accept PATCH", async () => {
   assert.equal(response.status, 405);
   assert.equal(response.headers.get("allow"), "GET, OPTIONS");
 });
+
+
+test("catalog success response preserves allowlisted CORS and no-store security headers", async () => {
+  const query = "SELECT id, name FROM provinces ORDER BY name COLLATE NOCASE, id";
+  const configured = { ...env, ...catalogEnv({ [query]: [{ id: 6, name: "Ankara" }] }) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces", {
+    headers: { origin: "https://ifsigorta.com" },
+  }), configured);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://ifsigorta.com");
+  assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json; charset=utf-8$/);
+});
+
+test("catalog error response never grants CORS to an unapproved origin", async () => {
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces", {
+    headers: { origin: "https://evil.example" },
+  }), { ...env, ...catalogEnv({}) });
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+  assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
+});

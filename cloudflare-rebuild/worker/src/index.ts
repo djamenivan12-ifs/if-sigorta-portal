@@ -185,10 +185,17 @@ const worker = {
           const result = await env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>();
           checks.d1Reachable = result?.ok === 1;
           if (checks.d1Reachable) {
-            const migration = await env.DB.prepare(
-              "SELECT id FROM schema_migrations WHERE id = ?"
-            ).bind("0002_address_catalog").first<{ id: string }>();
-            checks.schemaReady = migration?.id === "0002_address_catalog";
+            const requiredMigrations = [
+              "0001_control_plane",
+              "0002_address_catalog",
+              "0003_insurer_cost_rate_foundation",
+              "0004_rate_change_history_trigger",
+            ];
+            const migrationRows = await env.DB.prepare(
+              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?)"
+            ).bind(...requiredMigrations).all<{ id: string }>();
+            const applied = new Set(migrationRows.results.map((row) => row.id));
+            checks.schemaReady = requiredMigrations.every((id) => applied.has(id));
           }
         } catch {
           // A reachable database without the required migration ledger is not ready.

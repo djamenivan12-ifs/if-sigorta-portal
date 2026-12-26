@@ -99,3 +99,19 @@ test("health rejects an explicitly supplied unlisted origin", async () => {
   assert.equal(response.headers.get("access-control-allow-origin"), null);
   assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
 });
+
+test("origin allowlist uses exact origin matching rather than prefix matching", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/health", {
+    headers: { origin: "https://ifsigorta.com.attacker.example" },
+  }), env);
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
+test("GET-only readiness endpoint rejects mutation methods", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/ready", {
+    method: "POST",
+  }), env);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, OPTIONS");
+});

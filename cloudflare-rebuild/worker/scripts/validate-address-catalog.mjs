@@ -11,6 +11,7 @@
  *   "neighborhoods":[{"id":1,"district_id":1,"name":"..."}] }
  */
 import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 
 export const EXPECTED_COUNTS = Object.freeze({
   provinces: 81,
@@ -84,7 +85,7 @@ export function validateAddressCatalog(data, { enforceExpectedCounts = true } = 
   };
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const filename = process.argv[2];
   if (!filename) {
     console.error("Usage: node validate-address-catalog.mjs <catalog.json>");

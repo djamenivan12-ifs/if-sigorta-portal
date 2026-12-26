@@ -132,7 +132,7 @@ test("neighborhood catalog uses bounded keyset pagination and returns a cursor",
     { id: 3, district_id: 101, name: "C" },
   ];
   const DB = mockDb({ neighborhoods: rows });
-  const response = await worker.fetch(new Request("https://worker.test/api/catalog/districts/101/neighborhoods?limit=2"), { ...env, DB });
+  const response = await worker.fetch(new Request("https://worker.test/api/catalog/districts/101/neighborhoods?limit=2&afterId=0"), { ...env, DB });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     data: rows.slice(0, 2),

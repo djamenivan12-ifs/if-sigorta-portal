@@ -1,0 +1,4452 @@
+{
+  "generated_at": "2026-12-27",
+  "source_kind": "read-only Supabase metadata; no business rows selected",
+  "completeness": "metadata snapshot only; row counts are provider-reported estimates and are not transactionally consistent",
+  "table_count": 44,
+  "column_count": 345,
+  "tables": [
+    {
+      "name": "public.provinces",
+      "rls_enabled": true,
+      "reported_rows": 81,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "external_id",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": true,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.districts",
+      "rls_enabled": true,
+      "reported_rows": 973,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "external_id",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": true,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "province_id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "districts_province_id_fkey",
+          "columns": [
+            "province_id"
+          ],
+          "target_table": "public.provinces",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.neighborhoods",
+      "rls_enabled": true,
+      "reported_rows": 32068,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "external_id",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": true,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "district_id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "neighborhoods_district_id_fkey",
+          "columns": [
+            "district_id"
+          ],
+          "target_table": "public.districts",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.clients",
+      "rls_enabled": true,
+      "reported_rows": 175,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "last_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "first_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "father_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "birth_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "gender",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "gender = ANY (ARRAY['male'::text, 'female'::text])"
+        },
+        {
+          "name": "nationality",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "whatsapp_country_code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "whatsapp_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "province_id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "district_id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "neighborhood_id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "street",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "building_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "apartment_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "clients_province_id_fkey",
+          "columns": [
+            "province_id"
+          ],
+          "target_table": "public.provinces",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "clients_district_id_fkey",
+          "columns": [
+            "district_id"
+          ],
+          "target_table": "public.districts",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "clients_neighborhood_id_fkey",
+          "columns": [
+            "neighborhood_id"
+          ],
+          "target_table": "public.neighborhoods",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_requests",
+      "rls_enabled": true,
+      "reported_rows": 156,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "client_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "kimlik_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "kimlik_expiration_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "passport_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "insurance_duration_years",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "insurance_duration_years = ANY (ARRAY[1, 2])"
+        },
+        {
+          "name": "calculated_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "calculated_age IS NULL OR calculated_age >= 0"
+        },
+        {
+          "name": "calculated_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "calculated_price IS NULL OR calculated_price >= 0::numeric"
+        },
+        {
+          "name": "status",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'draft'::text",
+          "check": "status = ANY (ARRAY['draft'::text, 'waiting_payment'::text, 'payment_review'::text, 'payment_confirmed'::text, 'policy_preparation'::text, 'policy_available'::text, 'payment_rejected'::text, 'cancelled'::text])"
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "has_kimlik",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "insurance_start_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "whatsapp_notified_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "assigned_agent_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "assigned_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "policy_start_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "policy_end_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "preferred_language",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'fr'::text",
+          "check": "preferred_language = ANY (ARRAY['fr'::text, 'en'::text, 'tr'::text])"
+        },
+        {
+          "name": "source",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'direct'::text",
+          "check": "source = ANY (ARRAY['direct'::text, 'partner'::text])"
+        },
+        {
+          "name": "partner_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "insurance_company_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "actual_insurance_cost",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "actual_insurance_cost IS NULL OR actual_insurance_cost >= 0::numeric"
+        },
+        {
+          "name": "insurance_company_selected_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "insurance_company_selected_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "insurance_cost_rate_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "quote_nationality",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "nationality_rate_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "client_snapshot",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "submission_fingerprint",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_requests_partner_id_fkey",
+          "columns": [
+            "partner_id"
+          ],
+          "target_table": "public.partners",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_requests_insurance_company_id_fkey",
+          "columns": [
+            "insurance_company_id"
+          ],
+          "target_table": "public.insurance_companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_requests_insurance_cost_rate_id_fkey",
+          "columns": [
+            "insurance_cost_rate_id"
+          ],
+          "target_table": "public.insurance_cost_rates",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_requests_nationality_rate_id_fkey",
+          "columns": [
+            "nationality_rate_id"
+          ],
+          "target_table": "public.insurance_nationality_rates",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_requests_client_id_fkey",
+          "columns": [
+            "client_id"
+          ],
+          "target_table": "public.clients",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.uploaded_documents",
+      "rls_enabled": true,
+      "reported_rows": 712,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "document_type",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "document_type = ANY (ARRAY['passport'::text, 'kimlik_front'::text, 'kimlik_back'::text, 'payment_receipt'::text, 'insurance_policy_year_1'::text, 'insurance_policy_year_2'::text])"
+        },
+        {
+          "name": "storage_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "original_file_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "mime_type",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "file_size",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "uploaded_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "uploaded_documents_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.payments",
+      "rls_enabled": true,
+      "reported_rows": 155,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payment_method",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "payment_method = ANY (ARRAY['bank_transfer'::text, 'card'::text])"
+        },
+        {
+          "name": "expected_amount",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "expected_amount IS NULL OR expected_amount >= 0::numeric"
+        },
+        {
+          "name": "status",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'waiting'::text",
+          "check": "status = ANY (ARRAY['waiting'::text, 'submitted'::text, 'confirmed'::text, 'rejected'::text])"
+        },
+        {
+          "name": "submitted_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "verified_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "verified_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "rejection_reason",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "payments_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_policies",
+      "rls_enabled": true,
+      "reported_rows": 189,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "policy_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "issue_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "expiration_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "storage_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "uploaded_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "policy_year",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "policy_year = ANY (ARRAY[1, 2])"
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_policies_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_prices",
+      "rls_enabled": true,
+      "reported_rows": 8,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "minimum_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "maximum_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "duration_years",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "duration_years = ANY (ARRAY[1, 2])"
+        },
+        {
+          "name": "price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "price >= 0::numeric"
+        },
+        {
+          "name": "active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.activity_logs",
+      "rls_enabled": true,
+      "reported_rows": 1368,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "user_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "action",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "description",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "activity_logs_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "activity_logs_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.request_notes",
+      "rls_enabled": true,
+      "reported_rows": 0,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "user_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "content",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "request_notes_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "request_notes_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.client_notes",
+      "rls_enabled": true,
+      "reported_rows": 0,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "client_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "user_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "content",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "client_notes_client_id_fkey",
+          "columns": [
+            "client_id"
+          ],
+          "target_table": "public.clients",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_renewals",
+      "rls_enabled": true,
+      "reported_rows": 131,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "client_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "status",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'pending'::text",
+          "check": "status = ANY (ARRAY['pending'::text, 'contacted'::text, 'interested'::text, 'renewed'::text, 'declined'::text])"
+        },
+        {
+          "name": "reminder_30_sent_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "reminder_15_sent_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "reminder_7_sent_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "contacted_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "renewed_request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_renewals_client_id_fkey",
+          "columns": [
+            "client_id"
+          ],
+          "target_table": "public.clients",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_renewals_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_renewals_renewed_request_id_fkey",
+          "columns": [
+            "renewed_request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.agent_profiles",
+      "rls_enabled": true,
+      "reported_rows": 2,
+      "columns": [
+        {
+          "name": "user_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "full_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "role",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "role = ANY (ARRAY['agent'::text, 'admin'::text])"
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "user_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_profiles_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_price_ranges",
+      "rls_enabled": true,
+      "reported_rows": 8,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "minimum_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "maximum_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "one_year_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "two_year_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.bank_settings",
+      "rls_enabled": true,
+      "reported_rows": 1,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "beneficiary",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "bank_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "iban",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.contact_settings",
+      "rls_enabled": true,
+      "reported_rows": 2,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "whatsapp_country_code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'+90'::text",
+          "check": null
+        },
+        {
+          "name": "whatsapp_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.api_rate_limits",
+      "rls_enabled": true,
+      "reported_rows": 1415,
+      "columns": [
+        {
+          "name": "namespace",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "identifier_hash",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "window_started_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "request_count",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "0",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "namespace",
+        "identifier_hash"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.partners",
+      "rls_enabled": true,
+      "reported_rows": 7,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": "length(TRIM(BOTH FROM code)) > 0"
+        },
+        {
+          "name": "company_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "length(TRIM(BOTH FROM company_name)) > 0"
+        },
+        {
+          "name": "manager_name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "email",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": "length(TRIM(BOTH FROM email)) > 0"
+        },
+        {
+          "name": "whatsapp_country_code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "whatsapp_number",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "auth_user_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "preferred_language",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'fr'::text",
+          "check": "preferred_language = ANY (ARRAY['fr'::text, 'en'::text, 'tr'::text])"
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "partners_auth_user_id_fkey",
+          "columns": [
+            "auth_user_id"
+          ],
+          "target_table": "auth.users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.partner_price_ranges",
+      "rls_enabled": true,
+      "reported_rows": 56,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "BY DEFAULT",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "partner_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "minimum_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "maximum_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "one_year_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "one_year_price >= 0::numeric"
+        },
+        {
+          "name": "two_year_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "two_year_price >= 0::numeric"
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "partner_price_ranges_partner_id_fkey",
+          "columns": [
+            "partner_id"
+          ],
+          "target_table": "public.partners",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_companies",
+      "rls_enabled": true,
+      "reported_rows": 2,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "name",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "business_code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.insurance_cost_rates",
+      "rls_enabled": true,
+      "reported_rows": 32,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "insurance_company_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "min_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "min_age >= 0"
+        },
+        {
+          "name": "max_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "duration_years",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "duration_years = ANY (ARRAY[1, 2])"
+        },
+        {
+          "name": "real_cost",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "real_cost >= 0::numeric"
+        },
+        {
+          "name": "effective_from",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "CURRENT_DATE",
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_cost_rates_insurance_company_id_fkey",
+          "columns": [
+            "insurance_company_id"
+          ],
+          "target_table": "public.insurance_companies",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_company_deposits",
+      "rls_enabled": true,
+      "reported_rows": 58,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "insurance_company_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "amount",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "amount > 0::numeric"
+        },
+        {
+          "name": "deposit_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "CURRENT_DATE",
+          "check": null
+        },
+        {
+          "name": "payment_method",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "reference",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "note",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_company_deposits_insurance_company_id_fkey",
+          "columns": [
+            "insurance_company_id"
+          ],
+          "target_table": "public.insurance_companies",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_cost_rate_history",
+      "rls_enabled": true,
+      "reported_rows": 78,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "insurance_cost_rate_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "insurance_company_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "min_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "max_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "duration_years",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "duration_years = ANY (ARRAY[1, 2])"
+        },
+        {
+          "name": "real_cost",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "effective_from",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "is_active",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "changed_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "changed_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_cost_rate_history_insurance_company_id_fkey",
+          "columns": [
+            "insurance_company_id"
+          ],
+          "target_table": "public.insurance_companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "insurance_cost_rate_history_insurance_cost_rate_id_fkey",
+          "columns": [
+            "insurance_cost_rate_id"
+          ],
+          "target_table": "public.insurance_cost_rates",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.accounting_operations",
+      "rls_enabled": true,
+      "reported_rows": 70,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "actor",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "action",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payload",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "result",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.insurance_company_withdrawals",
+      "rls_enabled": true,
+      "reported_rows": 10,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "insurance_company_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "amount",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "amount > 0::numeric AND amount <= 999999999.99 AND amount = round(amount, 2)"
+        },
+        {
+          "name": "withdrawal_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "reason",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "length(btrim(reason)) >= 1 AND length(btrim(reason)) <= 1000"
+        },
+        {
+          "name": "reference",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "length(reference) <= 200"
+        },
+        {
+          "name": "created_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "cancelled_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "cancelled_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_company_withdrawals_insurance_company_id_fkey",
+          "columns": [
+            "insurance_company_id"
+          ],
+          "target_table": "public.insurance_companies",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurance_nationality_rates",
+      "rls_enabled": true,
+      "reported_rows": 5,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "insurance_company_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "nationality",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "nationality = 'CG'::text"
+        },
+        {
+          "name": "min_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "min_age >= 0"
+        },
+        {
+          "name": "max_age",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "one_year_cost",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "one_year_cost >= 0::numeric AND one_year_cost = round(one_year_cost, 2)"
+        },
+        {
+          "name": "two_year_cost",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "two_year_cost >= 0::numeric AND two_year_cost = round(two_year_cost, 2)"
+        },
+        {
+          "name": "one_year_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "one_year_price > 0::numeric AND one_year_price = round(one_year_price, 2)"
+        },
+        {
+          "name": "two_year_price",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "two_year_price > 0::numeric AND two_year_price = round(two_year_price, 2)"
+        },
+        {
+          "name": "effective_from",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "insurance_nationality_rates_insurance_company_id_fkey",
+          "columns": [
+            "insurance_company_id"
+          ],
+          "target_table": "public.insurance_companies",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.insurer_request_events",
+      "rls_enabled": true,
+      "reported_rows": 841,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": "ALWAYS",
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "captured_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "clock_timestamp()",
+          "check": null
+        },
+        {
+          "name": "event_type",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "event_type = ANY (ARRAY['baseline'::text, 'change'::text, 'delete'::text])"
+        },
+        {
+          "name": "snapshot",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.accounting_capture_metadata",
+      "rls_enabled": true,
+      "reported_rows": 1,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "true",
+          "check": "id"
+        },
+        {
+          "name": "started_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "clock_timestamp()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.payment_decision_operations",
+      "rls_enabled": true,
+      "reported_rows": 147,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "actor",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payment_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payload",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "result",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "payment_decision_operations_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "payment_decision_operations_payment_id_fkey",
+          "columns": [
+            "payment_id"
+          ],
+          "target_table": "public.payments",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.workflow_operations",
+      "rls_enabled": true,
+      "reported_rows": 298,
+      "columns": [
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "operation_key",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "actor_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payload",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "result",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "request_id",
+        "operation_key"
+      ],
+      "foreign_keys": [
+        {
+          "name": "workflow_operations_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.notification_outbox",
+      "rls_enabled": true,
+      "reported_rows": 297,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "event_key",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "template",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payload",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "status",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'pending'::text",
+          "check": "status = ANY (ARRAY['pending'::text, 'processing'::text, 'sent'::text, 'failed'::text])"
+        },
+        {
+          "name": "attempts",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "0",
+          "check": null
+        },
+        {
+          "name": "available_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "lease_token",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "leased_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "last_error",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "sent_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "provider_message_id",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "delivery_status",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "delivery_status = ANY (ARRAY['accepted'::text, 'sent'::text, 'delivered'::text, 'read'::text, 'failed'::text, 'delivery_delayed'::text, 'bounced'::text, 'complained'::text, 'suppressed'::text])"
+        },
+        {
+          "name": "delivery_updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "delivery_error",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "notification_outbox_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.partner_submission_operations",
+      "rls_enabled": true,
+      "reported_rows": 22,
+      "columns": [
+        {
+          "name": "partner_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "submission_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "actor_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payload",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "result",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "partner_id",
+        "submission_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "partner_submission_operations_partner_id_fkey",
+          "columns": [
+            "partner_id"
+          ],
+          "target_table": "public.partners",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.partner_request_drafts",
+      "rls_enabled": true,
+      "reported_rows": 3,
+      "columns": [
+        {
+          "name": "partner_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payload",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "version",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "1",
+          "check": null
+        },
+        {
+          "name": "updated_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "expires_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "(now() + '7 days'::interval)",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "partner_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "partner_request_drafts_partner_id_fkey",
+          "columns": [
+            "partner_id"
+          ],
+          "target_table": "public.partners",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.bank_settings_history",
+      "rls_enabled": true,
+      "reported_rows": 0,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "actor_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "snapshot",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "changed_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "clock_timestamp()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.document_preparations",
+      "rls_enabled": true,
+      "reported_rows": 1337,
+      "columns": [
+        {
+          "name": "storage_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "source_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "state",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'prepared'::text",
+          "check": "state = ANY (ARRAY['prepared'::text, 'adopted'::text, 'deleting'::text, 'deleted'::text])"
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "expires_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "(now() + '24:00:00'::interval)",
+          "check": null
+        },
+        {
+          "name": "leased_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "storage_path"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.client_refunds",
+      "rls_enabled": true,
+      "reported_rows": 0,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payment_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "amount",
+          "data_type": "numeric",
+          "format": "numeric",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "amount > 0::numeric AND amount <= 999999999.99"
+        },
+        {
+          "name": "refund_date",
+          "data_type": "date",
+          "format": "date",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "payment_method",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "payment_method = ANY (ARRAY['bank_transfer'::text, 'cash'::text, 'card'::text, 'other'::text])"
+        },
+        {
+          "name": "reason",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "length(btrim(reason)) >= 1 AND length(btrim(reason)) <= 1000"
+        },
+        {
+          "name": "reference",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "length(btrim(reference)) >= 1 AND length(btrim(reference)) <= 200"
+        },
+        {
+          "name": "proof_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "voided_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "voided_by",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "void_reason",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "client_refunds_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "client_refunds_payment_id_fkey",
+          "columns": [
+            "payment_id"
+          ],
+          "target_table": "public.payments",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.payment_reminders",
+      "rls_enabled": true,
+      "reported_rows": 0,
+      "columns": [
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "token",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "gen_random_uuid()",
+          "check": null
+        },
+        {
+          "name": "status",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "'processing'::text",
+          "check": "status = ANY (ARRAY['processing'::text, 'sent'::text, 'skipped'::text, 'failed'::text])"
+        },
+        {
+          "name": "created_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        },
+        {
+          "name": "finished_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "provider_message_id",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "request_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "payment_reminders_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.cancelled_request_archives",
+      "rls_enabled": true,
+      "reported_rows": 30,
+      "columns": [
+        {
+          "name": "id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_code",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "storage_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": true,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "sha256",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "sha256 ~ '^[a-f0-9]{64}$'::text"
+        },
+        {
+          "name": "has_financial",
+          "data_type": "boolean",
+          "format": "bool",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "archived_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "clock_timestamp()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "id"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.cancelled_archive_files",
+      "rls_enabled": true,
+      "reported_rows": 73,
+      "columns": [
+        {
+          "name": "archive_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "bucket_id",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "storage_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "archive_id",
+        "bucket_id",
+        "storage_path"
+      ],
+      "foreign_keys": [
+        {
+          "name": "cancelled_archive_files_archive_id_fkey",
+          "columns": [
+            "archive_id"
+          ],
+          "target_table": "public.cancelled_request_archives",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.cancelled_archive_queue",
+      "rls_enabled": true,
+      "reported_rows": 1,
+      "columns": [
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "queued_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "clock_timestamp()",
+          "check": null
+        },
+        {
+          "name": "leased_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "attempts",
+          "data_type": "integer",
+          "format": "int4",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "0",
+          "check": null
+        },
+        {
+          "name": "last_error",
+          "data_type": "text",
+          "format": "text",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "request_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "cancelled_archive_queue_request_id_fkey",
+          "columns": [
+            "request_id"
+          ],
+          "target_table": "public.insurance_requests",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.cancelled_archive_tokens",
+      "rls_enabled": true,
+      "reported_rows": 1,
+      "columns": [
+        {
+          "name": "token_hash",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "expires_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "used_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "token_hash"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.if_document_copy_cleanup_tokens",
+      "rls_enabled": true,
+      "reported_rows": 650,
+      "columns": [
+        {
+          "name": "token_hash",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "expires_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "used_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "finished_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "result",
+          "data_type": "jsonb",
+          "format": "jsonb",
+          "nullable": true,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "token_hash"
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "public.if_document_copy_cleanup_log",
+      "rls_enabled": true,
+      "reported_rows": 584,
+      "columns": [
+        {
+          "name": "storage_path",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "request_id",
+          "data_type": "uuid",
+          "format": "uuid",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "bytes",
+          "data_type": "bigint",
+          "format": "int8",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": null
+        },
+        {
+          "name": "outcome",
+          "data_type": "text",
+          "format": "text",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": null,
+          "check": "outcome = ANY (ARRAY['removed'::text, 'blocked'::text])"
+        },
+        {
+          "name": "logged_at",
+          "data_type": "timestamp with time zone",
+          "format": "timestamptz",
+          "nullable": false,
+          "identity": null,
+          "unique": false,
+          "default_value": "now()",
+          "check": null
+        }
+      ],
+      "primary_keys": [
+        "storage_path"
+      ],
+      "foreign_keys": []
+    }
+  ],
+  "migration_ledger": [
+    {
+      "version": "20260924123333",
+      "name": "retire_nationality_pricing"
+    },
+    {
+      "version": "20260924125749",
+      "name": "client_refunds"
+    },
+    {
+      "version": "20260930135843",
+      "name": "direct_request_deduplication"
+    },
+    {
+      "version": "20261101154421",
+      "name": "payment_reminders"
+    },
+    {
+      "version": "20261101161641",
+      "name": "payment_reminder_scheduler_extensions"
+    },
+    {
+      "version": "20261117133210",
+      "name": "bulk_partner_price_grid"
+    },
+    {
+      "version": "20261117135732",
+      "name": "bulk_prices_reuse_existing_ranges"
+    },
+    {
+      "version": "20261207131311",
+      "name": "prevent_duplicate_insurance_requests"
+    },
+    {
+      "version": "20261207132805",
+      "name": "weekly_cancelled_request_cleanup"
+    },
+    {
+      "version": "20261207133129",
+      "name": "prevent_archived_request_id_reuse"
+    },
+    {
+      "version": "20261207133441",
+      "name": "activate_weekly_cancelled_archives"
+    },
+    {
+      "version": "20261207135551",
+      "name": "expand_admin_partner_search"
+    },
+    {
+      "version": "20261209144938",
+      "name": "notification_delivery_tracking"
+    },
+    {
+      "version": "20261209163603",
+      "name": "manual_policy_notification"
+    },
+    {
+      "version": "20261211222442",
+      "name": "if_document_copy_cleanup_guarded"
+    },
+    {
+      "version": "20261211223127",
+      "name": "extend_verified_temporary_copy_cleanup_to_policy_pdfs"
+    }
+  ]
+}

@@ -179,13 +179,20 @@ const worker = {
     }
 
     if (url.pathname === "/ready" && request.method === "GET") {
-      const checks = { d1Reachable: false, r2Reachable: false };
+      const checks = { d1Reachable: false, schemaReady: false, r2Reachable: false };
       if (env.DB) {
         try {
           const result = await env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>();
           checks.d1Reachable = result?.ok === 1;
+          if (checks.d1Reachable) {
+            const migration = await env.DB.prepare(
+              "SELECT id FROM schema_migrations WHERE id = ?"
+            ).bind("0002_address_catalog").first<{ id: string }>();
+            checks.schemaReady = migration?.id === "0002_address_catalog";
+          }
         } catch {
-          checks.d1Reachable = false;
+          // A reachable database without the required migration ledger is not ready.
+          checks.schemaReady = false;
         }
       }
       if (env.DOCUMENTS) {
@@ -196,7 +203,7 @@ const worker = {
           checks.r2Reachable = false;
         }
       }
-      const ready = checks.d1Reachable && checks.r2Reachable;
+      const ready = checks.d1Reachable && checks.schemaReady && checks.r2Reachable;
       return response({ ok: ready, service: "if-sigorta-api", checks }, ready ? 200 : 503, origin ?? undefined, allowed);
     }
 

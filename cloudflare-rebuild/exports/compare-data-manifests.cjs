@@ -52,7 +52,9 @@ function loadManifest(file) {
     if (!r.schema_name || !r.table_name) throw new Error(`${path.basename(file)} contains a row without schema/table name.`);
     if (map.has(key)) throw new Error(`${path.basename(file)} contains duplicate table: ${key}`);
     if (!/^\d+$/.test(r.row_count)) throw new Error(`${key} has an invalid row_count.`);
-    map.set(key, { count: BigInt(r.row_count), complete: r.scope_complete.toLowerCase() === 'true' });
+    const scope = r.scope_complete.toLowerCase();
+    if (scope !== 'true' && scope !== 'false') throw new Error(`${key} has an invalid scope_complete; expected true or false.`);
+    map.set(key, { count: BigInt(r.row_count), complete: scope === 'true' });
   }
   return map;
 }

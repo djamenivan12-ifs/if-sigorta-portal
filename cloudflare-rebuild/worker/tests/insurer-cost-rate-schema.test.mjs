@@ -80,7 +80,7 @@ test("D1 material rate edits automatically preserve the previous values in histo
 
     db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-history");
     const snapshot = db.prepare("SELECT insurance_cost_rate_id, min_age, max_age, duration_years, real_cost_minor, effective_from, is_active, changed_by FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history");
-    assert.deepEqual(snapshot, {
+    assert.deepEqual({ ...snapshot }, {
       insurance_cost_rate_id: "rate-history",
       min_age: 0,
       max_age: 17,

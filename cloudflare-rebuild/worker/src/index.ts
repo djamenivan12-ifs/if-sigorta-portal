@@ -43,6 +43,13 @@ function isOriginAllowed(origin: string | null, env: Env): boolean {
   return env.ALLOWED_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean).includes(origin);
 }
 
+function parsePositiveInteger(value: string | null, fallback: number): number | null {
+  if (value === null) return fallback;
+  if (!/^[0-9]+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -128,10 +135,21 @@ const worker = {
           if (!Number.isSafeInteger(districtId) || districtId < 1) {
             return response({ error: "invalid_id" }, 400, origin ?? undefined, allowed);
           }
+
+          // A district can contain thousands of neighborhoods. Keyset pagination
+          // bounds each response and avoids offset scans on the large catalog table.
+          const limit = parsePositiveInteger(url.searchParams.get("limit"), 200);
+          const afterId = parsePositiveInteger(url.searchParams.get("afterId"), 0);
+          if (limit === null || limit > 500 || afterId === null || afterId < 0) {
+            return response({ error: "invalid_pagination" }, 400, origin ?? undefined, allowed);
+          }
           const result = await env.DB.prepare(
-            "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? ORDER BY name COLLATE NOCASE, id"
-          ).bind(districtId).all<{ id: number; district_id: number; name: string }>();
-          return response({ data: result.results }, 200, origin ?? undefined, allowed);
+            "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? AND id > ? ORDER BY id LIMIT ?"
+          ).bind(districtId, afterId, limit + 1).all<{ id: number; district_id: number; name: string }>();
+          const hasMore = result.results.length > limit;
+          const data = hasMore ? result.results.slice(0, limit) : result.results;
+          const nextCursor = hasMore && data.length ? data[data.length - 1].id : null;
+          return response({ data, pagination: { limit, nextCursor, hasMore } }, 200, origin ?? undefined, allowed);
         }
       } catch {
         return response({ error: "catalog_unavailable" }, 503, origin ?? undefined, allowed);

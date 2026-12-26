@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.ts";
+
+const env = {
+  APP_ENV: "preview",
+  ALLOWED_ORIGINS: "https://ifsigorta.com,https://www.ifsigorta.com",
+};
+
+test("GET /health returns a non-cacheable service health response", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/health"), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.service, "if-sigorta-api");
+  assert.equal(body.environment, "preview");
+});
+
+test("GET /ready fails closed when D1 or R2 is missing", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/ready"), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    service: "if-sigorta-api",
+    checks: { d1Configured: false, r2Configured: false },
+  });
+});
+
+test("GET /ready succeeds only when both bindings exist", async () => {
+  const configured = { ...env, DB: {}, DOCUMENTS: {} };
+  const response = await worker.fetch(new Request("https://api.example.test/ready"), configured);
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).checks, { d1Configured: true, r2Configured: true });
+});
+
+test("preflight permits an explicitly allowed origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/anything", {
+    method: "OPTIONS",
+    headers: { origin: "https://ifsigorta.com", "access-control-request-method": "POST" },
+  }), env);
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://ifsigorta.com");
+  assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+});
+
+test("preflight rejects an unlisted origin without reflecting it", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/anything", {
+    method: "OPTIONS",
+    headers: { origin: "https://evil.example", "access-control-request-method": "POST" },
+  }), env);
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+  assert.deepEqual(await response.json(), { error: "origin_not_allowed" });
+});
+
+test("unknown routes and unsupported methods fail closed", async () => {
+  const unknown = await worker.fetch(new Request("https://api.example.test/not-built"), env);
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(await unknown.json(), { error: "not_found" });
+
+  const unsupported = await worker.fetch(new Request("https://api.example.test/health", { method: "POST" }), env);
+  assert.equal(unsupported.status, 404);
+});
+
+test("health response never grants CORS to an unlisted origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/health", {
+    headers: { origin: "https://evil.example" },
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});

@@ -20,6 +20,17 @@ Use Node.js 24+ for the built-in test runner and TypeScript type stripping. From
 
 The automated tests cover health/readiness, missing bindings, allowed and rejected CORS preflights, unknown routes, unsupported methods, and cache headers. They do not replace a Wrangler runtime test.
 
+## Address catalog preparation (preview only)
+
+When a complete, approved address-catalog JSON export is available, validate it and generate an insert-only SQL file:
+
+```sh
+node cloudflare-rebuild/worker/scripts/validate-address-catalog.mjs catalog.json
+node cloudflare-rebuild/worker/scripts/build-address-catalog-sql.mjs catalog.json address-catalog.sql
+```
+
+The SQL builder enforces the expected source counts (81 provinces, 973 districts, 32,068 neighborhoods), validates all parent-child references and IDs, escapes text values, and refuses to overwrite an existing output file. The generated SQL is intended only for a fresh, isolated preview D1 database. It contains public address-catalog data only; do not include client, policy, payment, or document data. Apply only after reviewing the export source and the generated SQL.
+
 ## Before preview deployment
 1. Create a separate preview D1 database and R2 bucket in the intended Cloudflare account.
 2. Replace the placeholder D1 database ID with the preview ID only.

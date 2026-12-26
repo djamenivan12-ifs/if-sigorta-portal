@@ -1,0 +1,64 @@
+# Core business parity contract for D1 — 2026-12-27
+
+Status: design contract based on live read-only PostgreSQL catalog inspection. This is not an executable migration and has not been applied to D1.
+
+## Critical invariants confirmed from live definitions
+
+### Insurance requests and pricing
+- Nationality-specific pricing is retired for new requests: a new request cannot set `nationality_rate_id`; an existing frozen quote cannot have its tariff replaced.
+- When an insurer is selected for an eligible legacy quote, the recorded cost rate and actual cost must match the active standard cost rate for insurer, age, duration, and effective date.
+- Once an insurer has been assigned, the insurer, rate reference, and frozen actual cost cannot be replaced by ordinary updates.
+- Public catalogue access is limited to location tables and active public insurance prices; all other business writes must remain server-authorized.
+- An archived cancelled request ID cannot be reused.
+
+### Refunds and payments
+- Refund amount must be positive, capped at 999,999,999.99, and rounded to cents; reason and reference are required and length-limited.
+- Refund method is one of `bank_transfer`, `cash`, `card`, or `other`.
+- Refund voiding is a single documented transition: `voided_at`, `voided_by`, and a non-empty bounded `void_reason` must be set together. A second void or changes to other refund fields are rejected.
+- Refund history is permanent except for the narrow archived-cancelled-request cleanup path.
+- If a non-void refund exists for a payment, payment request, amount, status, and verification timestamp are protected from changes.
+
+### Documents
+- Prepared uploads/policies must be adopted by the correct request. Expired or deleting/deleted preparations cannot be adopted.
+- A prepared document belonging to another request is rejected.
+- Existing untracked documents are not automatically treated as cleanup candidates.
+
+### Accounting rates
+- Cost rate values are non-negative, rounded to cents, ages are bounded and ordered, and duration is 1 or 2 years.
+- Updates that change key rate values append the old values to the accounting rate history with actor and timestamp.
+- Established nationality rate rows are immutable; a new effective grid must be inserted rather than editing an old row.
+- The current nationality-rate table is constrained to nationality code `CG`; do not broaden this rule based on UI labels alone.
+
+## D1 implementation requirements
+
+1. Use integer minor units for monetary values where feasible; define conversion and rounding at API boundaries to avoid floating-point drift.
+2. Use explicit `BEGIN`/transactional D1 batches for refund + payment checks, request + insurer-cost freeze, and document preparation adoption.
+3. Implement conditional updates (`WHERE status = expected_previous_status`) and verify affected row count for state transitions.
+4. Add a permanent audit/outbox record in the same transaction for every critical state change; make operation keys unique to prevent retries from duplicating work.
+5. Add partial unique indexes for non-cancelled duplicate fingerprints and policy year per request only after exact source predicates have been recovered and translated.
+6. Rebuild pricing overlap protection explicitly: PostgreSQL `btree_gist`/range semantics do not translate to a plain SQLite unique constraint. The write service must reject intersecting active age ranges for the same insurer/duration/effective date, under a transaction.
+7. Keep all business tables inaccessible to public routes by default. Only explicitly reviewed catalogue reads may be unauthenticated.
+
+## Regression test matrix required before any business route is enabled
+
+| Area | Must reject | Must accept |
+|---|---|---|
+| Refund creation | zero/negative/over-cap amount; invalid method; blank/overlong reason or reference | positive cent-rounded amount and valid required metadata |
+| Refund void | partial void metadata; second void; edits to amount/payment/request | first complete, documented void |
+| Payment after refund | change protected payment fields while a non-void refund exists | unrelated allowed metadata changes, if source rules permit |
+| Quote/cost freeze | set retired nationality tariff on a new request; replace frozen insurer cost | valid standard rate selected for age/duration/effective date |
+| Prepared documents | expired/deleting preparation; wrong request ownership | unexpired preparation adopted by its own request |
+| Archive | reuse archived request ID | newly generated, never-archived ID |
+| Pricing grid | overlapping active age ranges in the same effective scope | non-overlapping valid ranges |
+| Authorization | client/partner/agent accesses another owner's dossier or writes admin-only fields | permitted role acting on an owned/assigned record |
+
+## Not yet safe to implement
+
+- Exact status enums and transition graph must be recovered from all source migrations and route handlers.
+- Full SQL definitions for three production-ledger migrations are not present as tracked filenames.
+- The complete source columns, indexes, and constraints for all 44 tables still need a normalized extraction and reconciliation.
+- No D1 schema has been applied, no production rows have been exported, and no live Worker route has been connected to customer data.
+
+## Evidence and safety
+
+Derived from read-only catalog queries of `pg_get_functiondef`, `pg_policies`, `information_schema.columns`, `information_schema.table_constraints`, and the production migration ledger on 2026-12-27. No customer rows or document bodies were queried. No writes or deployments occurred.

@@ -40,7 +40,6 @@ function parseCsv(text) {
 
 function loadManifest(file) {
   const raw = fs.readFileSync(file, 'utf8');
-  const headerRow = parseCsv(raw.slice(0, raw.indexOf('\n') < 0 ? raw.length : raw.indexOf('\n') + 1));
   // Parse header names independently so required columns are checked even for empty manifests.
   const headers = raw.split(/\r?\n/, 1)[0].split(',').map(h => h.trim());
   for (const h of ['schema_name', 'table_name', 'row_count', 'scope_complete']) {

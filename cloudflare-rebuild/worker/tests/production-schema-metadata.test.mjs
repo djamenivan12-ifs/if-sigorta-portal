@@ -34,9 +34,14 @@ test("schema metadata has unique tables, columns, and migration ledger versions"
         assert.ok(columnNames.includes(column), table.name + " FK references missing source column " + column);
       }
       const target = snapshot.tables.find(candidate => candidate.name === fk.target_table);
-      assert.ok(target, table.name + " FK target table is missing: " + fk.target_table);
-      for (const column of fk.target_columns) {
-        assert.ok(target.columns.some(candidate => candidate.name === column), fk.name + " references missing target column " + column);
+      if (target) {
+        for (const column of fk.target_columns) {
+          assert.ok(target.columns.some(candidate => candidate.name === column), fk.name + " references missing target column " + column);
+        }
+      } else {
+        // The snapshot intentionally contains public-schema tables only. Cross-schema
+        // targets such as auth.users are valid external dependencies, not missing public tables.
+        assert.match(fk.target_table, /^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$/i);
       }
     }
   }

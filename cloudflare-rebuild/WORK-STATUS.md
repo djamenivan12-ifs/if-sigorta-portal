@@ -16,6 +16,7 @@
 - Worker unit tests for health/readiness, missing bindings, D1/R2 readiness probes, CORS, unknown routes, unsupported methods, and cache headers.
 - First-pass source route behavior map for public request creation/tracking, admin status/payment workflow, refunds, and WhatsApp payment reminders; this documents source behavior for parity and does not implement those routes.
 - Database migration contract matrix grounded in reviewed PostgreSQL SQL for accounting rate integrity, atomic price grids/payment decisions, document workflows/outbox, assignment, refunds, request deduplication, reminders, cancelled archives, and delivery callbacks.
+- Audit of remaining SQL migrations covering partner drafts/versioning, insurer history, withdrawals, storage retention, pagination/search, pricing retirement, bulk price revisions, duplicate prevention and manual policy notifications.
 - GitHub Actions workflow to run Worker unit tests with Node.js 24.
 - Empty CSV templates for data inventory, storage objects, application/database relationships, authentication inventory, and migration validation evidence; they contain headers only, no production data.
 

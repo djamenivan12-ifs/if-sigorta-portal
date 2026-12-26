@@ -33,7 +33,9 @@ function checkRows(rows, table, idField, parentTable, parentField, errors, { uni
   const seenIds = new Set();
   const seenExternalIds = new Set();
   const seenNames = new Set();
-  const parentIds = parentTable ? new Set(parentTable.map((row) => Number(row.id))) : null;
+  const parentIds = parentTable
+    ? new Set(parentTable.filter((row) => row && typeof row === "object" && isPositiveInteger(row.id)).map((row) => row.id))
+    : null;
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
     const label = `${table}[${index}]`;

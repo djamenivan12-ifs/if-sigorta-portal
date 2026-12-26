@@ -72,3 +72,26 @@ test("catalog SQL failures return a generic error without leaking database detai
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "catalog_unavailable" });
 });
+
+test("neighborhood lookup binds district ID and returns public fields", async () => {
+  const query = "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? ORDER BY name COLLATE NOCASE, id";
+  const configured = { ...env, ...catalogEnv({ [query]: [{ id: 33, district_id: 12, name: "Kızılay" }] }) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/districts/12/neighborhoods"), configured);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: [{ id: 33, district_id: 12, name: "Kızılay" }] });
+  assert.ok(configured.calls.some((call) => call.query === query && call.values[0] === 12));
+});
+
+test("catalog rejects IDs outside JavaScript safe integer range", async () => {
+  const configured = { ...env, ...catalogEnv({}) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces/9007199254740992/districts"), configured);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_id" });
+});
+
+test("catalog endpoints do not accept PATCH", async () => {
+  const configured = { ...env, ...catalogEnv({}) };
+  const response = await worker.fetch(new Request("https://api.test/api/catalog/provinces/6/districts", { method: "PATCH" }), configured);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET, OPTIONS");
+});

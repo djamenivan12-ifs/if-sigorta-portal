@@ -105,3 +105,33 @@ test("D1 material rate edits automatically preserve the previous values in histo
     db.close();
   }
 });
+
+
+test("D1 rate history captures the trusted actor from the transaction context", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
+    insertRate(db, { id: "rate-actor", minAge: 0, maxAge: 17, costMinor: 12500 });
+
+    // Simulate the statements executed by one trusted D1 batch.
+    db.exec("BEGIN");
+    try {
+      db.prepare("UPDATE accounting_rate_actor_context SET actor = ? WHERE singleton_id = 1").run("admin:user-42");
+      db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-actor");
+      db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)")
+        .run("op-actor-1", "admin:user-42", "insurance_cost_rate.update", JSON.stringify({ rateId: "rate-actor" }), JSON.stringify({ updated: true }));
+      db.prepare("UPDATE accounting_rate_actor_context SET actor = NULL WHERE singleton_id = 1").run();
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+
+    const snapshot = db.prepare("SELECT changed_by FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-actor");
+    assert.equal(snapshot.changed_by, "admin:user-42");
+    assert.equal(db.prepare("SELECT actor FROM accounting_rate_actor_context WHERE singleton_id = 1").get().actor, null);
+    assert.equal(db.prepare("SELECT actor FROM accounting_operations WHERE id = ?").get("op-actor-1").actor, "admin:user-42");
+  } finally {
+    db.close();
+  }
+});

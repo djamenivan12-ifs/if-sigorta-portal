@@ -26,7 +26,7 @@ Status: design contract based on live read-only PostgreSQL catalog inspection. T
 ### Accounting rates
 - Cost rate values are non-negative, rounded to cents, ages are bounded and ordered, and duration is 1 or 2 years.
 - Updates that change key rate values append the old values to the accounting rate history with actor and timestamp.
-- Production trigger scope is specifically changes to `min_age`, `max_age`, `real_cost`, `effective_from`, or `is_active`; insurer/duration-only changes do not independently create a history row. The trigger reads `app.accounting_actor` for `changed_by`. D1 migration `0004` now mirrors that field-change scope, but its trigger writes `changed_by = NULL`; trusted Worker service logging remains a known parity gap until actor audit and the rate mutation are committed atomically.
+- Production trigger scope is specifically changes to `min_age`, `max_age`, `real_cost`, `effective_from`, or `is_active`; insurer/duration-only changes do not independently create a history row. The trigger reads `app.accounting_actor` for `changed_by`. D1 migration `0004` mirrored the field-change scope but initially wrote `changed_by = NULL`. Migration `0005` adds a singleton actor-context row read by the trigger; a trusted Worker must set actor, update the rate, insert the accounting operation, and clear actor in one transactional D1 batch.
 - Established nationality rate rows are immutable; a new effective grid must be inserted rather than editing an old row.
 - The current nationality-rate table is constrained to nationality code `CG`; do not broaden this rule based on UI labels alone.
 
@@ -63,3 +63,11 @@ Status: design contract based on live read-only PostgreSQL catalog inspection. T
 ## Evidence and safety
 
 Derived from read-only catalog queries of `pg_get_functiondef`, `pg_policies`, `information_schema.columns`, `information_schema.table_constraints`, and the production migration ledger on 2026-12-27. No customer rows or document bodies were queried. No writes or deployments occurred.
+
+## Rate-change actor context — migration 0005
+
+- `accounting_rate_actor_context` is a singleton table with row `singleton_id = 1`; its actor must be `NULL` outside a successful mutation batch.
+- A future trusted rate-write service must authenticate and authorize the actor independently; it must not accept the actor identity from the request body.
+- The service must submit one transactional D1 batch in this order: set context actor, update the rate, insert `accounting_operations` with the same actor and operation key, clear context.
+- The trigger snapshots the old rate and reads the actor from that context. If any statement fails, the transaction must roll back the rate, snapshot, audit record, and context changes together.
+- No rate-write route is implemented or exposed yet. Migration 0005 and its SQLite regression test establish the schema mechanism only; actual D1 batch behavior and concurrency guarantees must be verified against a provisioned preview D1 before enabling writes.

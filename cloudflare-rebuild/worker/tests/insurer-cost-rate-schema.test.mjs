@@ -201,3 +201,65 @@ test("accounting operation idempotency registry rejects blank and overlong keys"
     db.close();
   }
 });
+
+
+test("D1 active-rate overlap guards cover updates to age range, insurer, duration and effective date", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-2", "Other insurer");
+    insertRate(db, { id: "rate-left", minAge: 0, maxAge: 17 });
+    insertRate(db, { id: "rate-right", minAge: 18, maxAge: 30 });
+    insertRate(db, { id: "rate-other-company", company: "insurer-2", minAge: 0, maxAge: 30 });
+    insertRate(db, { id: "rate-two-year", minAge: 0, maxAge: 30, duration: 2 });
+    insertRate(db, { id: "rate-next-date", minAge: 0, maxAge: 30, effective: "2028-01-01" });
+
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rates SET min_age = 17 WHERE id = ?").run("rate-right"),
+      /overlapping active insurance cost rate/i
+    );
+    assert.equal(db.prepare("SELECT min_age FROM insurance_cost_rates WHERE id = ?").get("rate-right").min_age, 18);
+
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rates SET insurance_company_id = ? WHERE id = ?").run("insurer-2", "rate-left"),
+      /overlapping active insurance cost rate/i
+    );
+    assert.equal(db.prepare("SELECT insurance_company_id FROM insurance_cost_rates WHERE id = ?").get("rate-left").insurance_company_id, "insurer-1");
+
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rates SET duration_years = 2 WHERE id = ?").run("rate-left"),
+      /overlapping active insurance cost rate/i
+    );
+    assert.equal(db.prepare("SELECT duration_years FROM insurance_cost_rates WHERE id = ?").get("rate-left").duration_years, 1);
+
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rates SET effective_from = '2028-01-01' WHERE id = ?").run("rate-left"),
+      /overlapping active insurance cost rate/i
+    );
+    assert.equal(db.prepare("SELECT effective_from FROM insurance_cost_rates WHERE id = ?").get("rate-left").effective_from, "2027-01-01");
+  } finally {
+    db.close();
+  }
+});
+
+test("D1 inactive rate may be edited into an overlapping range but cannot be activated until conflict is removed", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
+    insertRate(db, { id: "rate-active", minAge: 18, maxAge: 30 });
+    insertRate(db, { id: "rate-inactive-edit", minAge: 40, maxAge: 50, active: 0 });
+
+    db.prepare("UPDATE insurance_cost_rates SET min_age = 20, max_age = 25 WHERE id = ?").run("rate-inactive-edit");
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rates SET is_active = 1 WHERE id = ?").run("rate-inactive-edit"),
+      /overlapping active insurance cost rate/i
+    );
+    assert.equal(db.prepare("SELECT is_active FROM insurance_cost_rates WHERE id = ?").get("rate-inactive-edit").is_active, 0);
+
+    db.prepare("UPDATE insurance_cost_rates SET min_age = 31, max_age = 35 WHERE id = ?").run("rate-inactive-edit");
+    db.prepare("UPDATE insurance_cost_rates SET is_active = 1 WHERE id = ?").run("rate-inactive-edit");
+    assert.equal(db.prepare("SELECT is_active FROM insurance_cost_rates WHERE id = ?").get("rate-inactive-edit").is_active, 1);
+  } finally {
+    db.close();
+  }
+});

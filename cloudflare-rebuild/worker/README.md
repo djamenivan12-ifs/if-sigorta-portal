@@ -16,7 +16,7 @@ Use Node.js 24+ for the built-in test runner and TypeScript type stripping. From
 - `wrangler d1 migrations apply if-sigorta-preview --local`
 - `wrangler dev`
 - `GET /health` should return 200.
-- `GET /ready` returns 503 until D1 and R2 are reachable and the `0002_address_catalog` migration is recorded in `schema_migrations`.
+- `GET /ready` returns 503 until D1 and R2 are reachable and all required foundation migrations (`0001_control_plane` through `0007_immutable_rate_history`) are recorded in `schema_migrations`. The latest migration makes insurer cost-rate history append-only.
 
 The automated tests cover health/readiness, missing bindings, missing required schema migrations, allowed and rejected CORS preflights, unknown routes, unsupported methods, and cache headers. They do not replace a Wrangler runtime test.
 

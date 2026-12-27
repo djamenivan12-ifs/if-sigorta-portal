@@ -113,6 +113,23 @@ test("D1 material rate edits automatically preserve the previous values in histo
 });
 
 
+test("D1 material rate changes fail closed when authenticated actor context is absent", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
+    insertRate(db, { id: "rate-no-actor", minAge: 0, maxAge: 17, costMinor: 12500 });
+
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-no-actor"),
+      /rate change requires authenticated actor context/i
+    );
+    assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rates WHERE id = ?").get("rate-no-actor").real_cost_minor, 12500);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-no-actor").n, 0);
+  } finally {
+    db.close();
+  }
+});
+
 test("D1 rate history captures the trusted actor from the transaction context", () => {
   const db = freshDb();
   try {

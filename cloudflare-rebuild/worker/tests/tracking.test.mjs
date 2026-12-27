@@ -17,7 +17,7 @@ function fixture(t) {
   insert.run("direct", "IF-2026-ABCDEF12", "direct", null);
   insert.run("other", "IF-2026-ABCDEF13", "partner", "partner");
   db.exec("INSERT INTO payments(id,request_id,payment_method,expected_amount_minor,status) VALUES ('pay','direct','card',12345,'confirmed')");
-  db.exec("INSERT INTO insurance_policies(id,request_id,policy_year,policy_number,storage_path) VALUES ('policy','direct',1,'P1','private/secret.pdf')");
+  db.exec("INSERT INTO insurance_policies(id,request_id,policy_year,policy_number,storage_path) VALUES ('policy','direct',1,'P1','documents/v1/10000000-2000-3000-4000-500000000000')");
   const DB = { prepare(sql) {
     let args = [];
     return { bind(...v) { args = v; return this; }, async first() { return db.prepare(sql).get(...args) ?? null; },
@@ -42,7 +42,26 @@ test("direct tracking returns the source response shape without storage paths or
   assert.equal(body.policy.available, false);
   assert.equal(body.policies[0].available, true);
   assert.equal(body.policies[1].available, false);
-  assert.doesNotMatch(JSON.stringify(body), /private\/secret|TEST/);
+  assert.doesNotMatch(JSON.stringify(body), /documents\/v1|storage_path|TEST/);
+});
+test("issued metadata can be tracked while the historical PDF is deferred", async t => {
+  const f = fixture(t);
+  f.db.exec("UPDATE insurance_policies SET storage_path='legacy/private.pdf'");
+  const body = await (await f.post(input)).json();
+  assert.equal(body.policies[0].available, false);
+  assert.equal(body.policies[0].temporarilyUnavailable, true);
+  assert.equal(body.policies[0].policyNumber, "P1");
+  assert.equal(body.policy.available, false);
+  assert.doesNotMatch(JSON.stringify(body), /legacy|private.pdf|storage_path/);
+});
+test("unpublished PDFs and policy metadata are never advertised during tracking", async t => {
+  const f = fixture(t);
+  f.db.exec("UPDATE insurance_requests SET status='policy_preparation' WHERE id='direct'");
+  const body = await (await f.post(input)).json();
+  assert.equal(body.policies[0].available, false);
+  assert.equal(body.policies[0].temporarilyUnavailable, false);
+  assert.equal(body.policies[0].policyNumber, null);
+  assert.doesNotMatch(JSON.stringify(body), /P1|storage_path/);
 });
 test("wrong phone, unknown code and partner dossiers have identical responses", async t => {
   const f = fixture(t);

@@ -1,5 +1,6 @@
 import { consume, verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
+import { isPrivateDocumentKey } from "./document-key.ts";
 
 interface Statement {
   bind(...values: unknown[]): Statement;
@@ -12,12 +13,11 @@ interface Env {
   AUTH_ORIGIN?: string; AUTH_RATE_LIMIT_KEY?: string; DB?: Database; DOCUMENTS?: Partial<DownloadBucket>;
 }
 type FileRow = { storage_key: string; original_file_name: string };
-const keyPattern = /^documents\/v1\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const failure = (status: number) => Response.json({ error: status === 404 ? "not_found" : "unavailable" }, {
   status, headers: { "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" }
 });
 async function download(bucket: DownloadBucket, key: string, filename: string): Promise<Response> {
-  if (!keyPattern.test(key)) return failure(404);
+  if (!isPrivateDocumentKey(key)) return failure(404);
   const object = await bucket.get(key);
   if (!object) return failure(404);
   const safe = filename.replace(/[\u0000-\u001f\u007f/\\"]/g, "_").slice(0, 180) || "document";

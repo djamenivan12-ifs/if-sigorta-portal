@@ -89,7 +89,8 @@ export async function handlePolicies(request: Request, env: Env): Promise<Reply 
       ]),
       db.prepare("UPDATE insurance_requests SET policy_start_date=?,policy_end_date=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')," +
         "status=CASE WHEN (SELECT count(*) FROM insurance_policies p WHERE p.request_id=insurance_requests.id " +
-        "AND p.policy_year<=insurance_requests.insurance_duration_years AND length(trim(p.storage_path))>0)=insurance_duration_years " +
+        "AND p.policy_year<=insurance_requests.insurance_duration_years AND p.storage_path GLOB 'documents/v1/*' " +
+        "AND EXISTS (SELECT 1 FROM document_integrity i WHERE i.storage_key=p.storage_path))=insurance_duration_years " +
         "THEN 'policy_available' ELSE 'policy_preparation' END WHERE id=?").bind(start, end, id),
       db.prepare("INSERT INTO request_activity(id,request_id,actor_id,action) VALUES (?,?,?,'policies_updated')").bind(crypto.randomUUID(), id, user.id),
     ];

@@ -188,15 +188,31 @@ byId("recovery-form").addEventListener("submit",async event=>{
     if(!response.ok)throw Error();form.reset();result.textContent=t("recovered");
   }catch{result.textContent=t("failed");}
 });
+Object.assign(translations.fr, { issued: "Police émise", deferred: "Ce document est temporairement indisponible. Contactez IF Sigorta pour obtenir une copie." });
+Object.assign(translations.en, { issued: "Policy issued", deferred: "This document is temporarily unavailable. Contact IF Sigorta for a copy." });
+Object.assign(translations.tr, { issued: "Poliçe düzenlendi", deferred: "Bu belgeye geçici olarak erişilemiyor. Kopyası için IF Sigorta ile iletişime geçin." });
+function unavailablePolicy(container, year) {
+  const notice = document.createElement("p");
+  notice.append(translatedElement("span", "policyYear"), " " + year + " · ", translatedElement("span", "deferred"));
+  const contact = byId("contact-link");
+  if (contact && !contact.hidden && /^https:\/\/wa\.me\/\d+$/.test(contact.href)) {
+    const link = document.createElement("a");
+    link.href = contact.href; link.rel = "noopener noreferrer"; link.textContent = "WhatsApp";
+    notice.append(" ", link);
+  }
+  container.append(notice);
+}
 bindForm("tracking-form", "tracking-result", async (data, result) => {
   trackedIdentity = null; byId("receipt-form").hidden = true; byId("policy-actions").replaceChildren();
   const tracking = await api("/api/tracking", data);
     document.dispatchEvent(new CustomEvent("if-tracking", { detail: tracking.request.status }));
   trackedIdentity = data; receiptOperation = crypto.randomUUID();
-  result.textContent = t("status") + " · " + t(tracking.request.status) + "\n" +
+  const status = tracking.policies?.some(p => p.temporarilyUnavailable) ? "issued" : tracking.request.status;
+  result.textContent = t("status") + " · " + t(status) + "\n" +
     t("policy") + " · " + t(tracking.policy.available ? "yes" : "no");
   byId("receipt-form").hidden = !["waiting_payment", "payment_rejected"].includes(tracking.request.status);
   for (const policy of tracking.policies ?? []) {
+    if (policy.temporarilyUnavailable) unavailablePolicy(byId("policy-actions"), policy.policyYear);
     if (!policy.available) continue;
     const button = document.createElement("button");
     button.type = "button"; button.textContent = t("download") + " · " + t("policyYear") + " " + policy.policyYear;
@@ -725,6 +741,7 @@ async function showRequest(id) {
       detail.append(link, document.createElement("br"));
     }
     for (const policy of data.policies ?? []) {
+      if (policy.available === false) { unavailablePolicy(detail, policy.policy_year); continue; }
       const link = document.createElement("a");
       link.href = base + "/policies/" + encodeURIComponent(policy.id);
       link.download = "policy-" + policy.policy_year + ".pdf";
@@ -734,7 +751,10 @@ async function showRequest(id) {
     if (currentUser.role === "partner" && ["waiting_payment", "payment_rejected"].includes(row.status)) {
       renderPartnerPayment(detail, base, data.payment);
     }
-    if (data.payment?.status === "submitted") {
+    if (data.payment?.status === "submitted" && data.payment.receipt_available === 0) {
+      detail.append(translatedElement("p", "deferred"));
+    }
+    if (data.payment?.status === "submitted" && data.payment.receipt_available !== 0) {
       const link = document.createElement("a"); link.href = base + "/payment-receipt";
       link.append(translatedElement("span", "download"), " · ", translatedElement("span", "receiptFile"));
       detail.append(link, document.createElement("br"));

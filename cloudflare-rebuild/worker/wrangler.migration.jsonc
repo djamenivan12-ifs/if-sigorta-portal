@@ -1,0 +1,18 @@
+{
+  "name": "if-sigorta-migration",
+  "account_id": "0df3e42981e9643906980d94796acba3",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "if-sigorta-production",
+    "database_id": "97b613e6-a03f-4551-9c1d-98d5fec4ba61",
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{
+    "binding": "DOCUMENTS",
+    "bucket_name": "if-sigorta-production-documents",
+    "jurisdiction": "eu"
+  }]
+}

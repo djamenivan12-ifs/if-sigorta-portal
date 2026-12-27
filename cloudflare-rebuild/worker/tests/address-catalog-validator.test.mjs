@@ -37,7 +37,7 @@ test("address catalog validator enforces known source row counts by default", ()
   const result = validateAddressCatalog(fixture());
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((error) => error.includes("expected 81")));
-  assert.ok(result.errors.some((error) => error.includes("expected 32068")));
+  assert.ok(result.errors.some((error) => error.includes("expected 32254")));
 });
 
 test("address catalog validator rejects duplicate external IDs within a table", () => {

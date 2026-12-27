@@ -1,4 +1,5 @@
 import { consume, type AuthDatabase } from "./auth.ts";
+import { isPrivateDocumentKey } from "./document-key.ts";
 
 interface TrackingStatement {
   bind(...values: unknown[]): TrackingStatement;
@@ -22,7 +23,7 @@ type RequestRow = {
 };
 type PaymentRow = { status: string; submitted_at: string | null; verified_at: string | null; rejection_reason: string | null };
 type PolicyRow = { policy_year: number; policy_number: string | null; issue_date: string | null;
-  expiration_date: string | null; uploaded_at: string | null; has_document: number };
+  expiration_date: string | null; uploaded_at: string | null; storage_path: string };
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return null;
@@ -78,13 +79,15 @@ export async function handleTracking(request: Request, env: TrackingEnv): Promis
       "SELECT status, submitted_at, verified_at, rejection_reason FROM payments WHERE request_id = ?"
     ).bind(row.id).first<PaymentRow>();
     const policies = await db.prepare(
-      "SELECT policy_year, policy_number, issue_date, expiration_date, uploaded_at, " +
-      "CASE WHEN length(trim(storage_path)) > 0 THEN 1 ELSE 0 END AS has_document " +
+      "SELECT policy_year, policy_number, issue_date, expiration_date, uploaded_at, storage_path " +
       "FROM insurance_policies WHERE request_id = ? ORDER BY policy_year"
     ).bind(row.id).all<PolicyRow>();
     const years = Array.from({ length: row.insurance_duration_years }, (_, index) => {
-      const policy = policies.results.find(p => p.policy_year === index + 1 && p.has_document === 1);
-      return { policyYear: index + 1, available: !!policy, policyNumber: policy?.policy_number ?? null,
+      const published = row.status === "policy_available";
+      const policy = published ? policies.results.find(p => p.policy_year === index + 1) : undefined;
+      const available = !!policy && isPrivateDocumentKey(policy.storage_path);
+      return { policyYear: index + 1, available, temporarilyUnavailable: published && !available,
+        policyNumber: policy?.policy_number ?? null,
         issueDate: policy?.issue_date ?? null, expirationDate: policy?.expiration_date ?? null, uploadedAt: policy?.uploaded_at ?? null };
     });
     const reference = years.find(p => p.available);

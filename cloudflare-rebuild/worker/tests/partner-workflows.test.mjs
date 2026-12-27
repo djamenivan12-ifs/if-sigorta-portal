@@ -160,7 +160,8 @@ test("partner submits a receipt, resubmits after rejection and receives both pri
   assert.equal(published.request.status, "policy_available");
   assert.deepEqual(published.policies.map(p => p.policy_year), [1, 2]);
   for (const policy of published.policies) {
-    assert.deepEqual(Object.keys(policy).sort(), ["id", "policy_year"]);
+    assert.deepEqual(Object.keys(policy).sort(), ["available", "id", "policy_year"]);
+    assert.equal(policy.available, true);
     assert.equal((await download(null, policy)).status, 401);
     assert.equal((await download("u2", policy)).status, 404);
     assert.equal((await download("admin", policy)).status, 403);
@@ -169,6 +170,9 @@ test("partner submits a receipt, resubmits after rejection and receives both pri
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(await response.text(), "%PDF-1.7 policy " + policy.policy_year);
   }
+  f.sqlite.exec("UPDATE insurance_policies SET storage_path='' WHERE policy_year=1");
+  assert.equal((await detail()).policies[0].available, false);
+  assert.equal((await download("u1", pending)).status, 404);
   f.sqlite.exec("UPDATE partners SET is_active=0 WHERE id='p1'");
   assert.equal((await download("u1", pending)).status, 401);
 });

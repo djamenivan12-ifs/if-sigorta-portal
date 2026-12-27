@@ -5,7 +5,7 @@
  * Usage:
  *   node cloudflare-rebuild/worker/scripts/build-address-catalog-sql.mjs catalog.json address-catalog.sql
  *
- * CLI mode enforces the source row counts (81 provinces, 973 districts, 32,068 neighborhoods).
+ * CLI mode enforces the verified source counts (81 provinces, 973 districts, 32,254 neighborhoods).
  * Output is insert-only and intended for a fresh, isolated preview database.
  */
 import { readFile, writeFile } from "node:fs/promises";

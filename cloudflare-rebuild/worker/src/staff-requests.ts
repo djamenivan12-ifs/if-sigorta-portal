@@ -1,4 +1,5 @@
 import { verifyStaff, type AuthDatabase, type VerifiedStaff } from "./auth.ts";
+import { isPrivateDocumentKey } from "./document-key.ts";
 
 interface Statement {
   bind(...values: unknown[]): Statement;
@@ -165,11 +166,14 @@ export async function handleStaffRequests(request: Request, env: Env): Promise<R
       if (!row) return fail(404, "not_found");
       const docs = await db.prepare("SELECT id,document_type,original_file_name,mime_type,file_size FROM uploaded_documents WHERE request_id=?")
         .bind(id).all();
-      const payment = await db.prepare("SELECT id,payment_method,status,submitted_at,verified_at,rejection_reason FROM payments WHERE request_id=?")
+      const payment = await db.prepare("SELECT id,payment_method,status,submitted_at,verified_at,rejection_reason, " +
+        "EXISTS(SELECT 1 FROM payment_receipt_current c JOIN payment_receipt_objects o ON o.id=c.receipt_object_id " +
+        "WHERE c.payment_id=payments.id AND o.request_id=payments.request_id AND o.state='adopted') AS receipt_available FROM payments WHERE request_id=?")
         .bind(id).first();
       const policies = row.status === "policy_available" || (!partner && row.status === "policy_preparation")
-        ? (await db.prepare("SELECT id,policy_year FROM insurance_policies WHERE request_id=? AND policy_year<=? ORDER BY policy_year")
-          .bind(id, row.insurance_duration_years).all()).results : [];
+        ? (await db.prepare("SELECT id,policy_year,storage_path FROM insurance_policies WHERE request_id=? AND policy_year<=? ORDER BY policy_year")
+          .bind(id, row.insurance_duration_years).all<{id:string;policy_year:number;storage_path:string}>()).results
+          .map(p => ({ id: p.id, policy_year: p.policy_year, available: isPrivateDocumentKey(p.storage_path) })) : [];
       return { status: 200, body: { success: true, request: row, documents: docs.results, payment, policies } };
     }
     const rawLimit = url.searchParams.get("limit") ?? "20", rawOffset = url.searchParams.get("offset") ?? "0";

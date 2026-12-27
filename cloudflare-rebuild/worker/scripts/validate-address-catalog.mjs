@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 export const EXPECTED_COUNTS = Object.freeze({
   provinces: 81,
   districts: 973,
-  neighborhoods: 32068,
+  neighborhoods: 32254,
 });
 
 function isPositiveInteger(value) {

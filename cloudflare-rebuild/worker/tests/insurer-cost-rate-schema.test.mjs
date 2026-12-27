@@ -15,6 +15,10 @@ function freshDb() {
   return db;
 }
 
+function setActor(db, actor = "test:admin") {
+  db.prepare("UPDATE accounting_rate_actor_context SET actor = ? WHERE singleton_id = 1").run(actor);
+}
+
 function insertRate(db, {
   id, company = "insurer-1", minAge, maxAge, duration = 1,
   effective = "2027-01-01", active = 1, costMinor = 12500
@@ -41,6 +45,7 @@ test("D1 insurer rate schema rejects invalid values and overlapping inclusive ac
 
     // An inactive row may overlap, but activating it must fail.
     insertRate(db, { id: "rate-inactive", minAge: 10, maxAge: 12, active: 0 });
+    setActor(db);
     assert.throws(() => db.prepare("UPDATE insurance_cost_rates SET is_active = 1 WHERE id = ?").run("rate-inactive"), /overlapping active insurance cost rate/i);
   } finally {
     db.close();
@@ -77,6 +82,7 @@ test("D1 material rate edits automatically preserve the previous values in histo
   try {
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
     insertRate(db, { id: "rate-history", minAge: 0, maxAge: 17, costMinor: 12500 });
+    setActor(db);
 
     db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-history");
     const snapshot = db.prepare("SELECT insurance_cost_rate_id, min_age, max_age, duration_years, real_cost_minor, effective_from, is_active, changed_by FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history");
@@ -88,7 +94,7 @@ test("D1 material rate edits automatically preserve the previous values in histo
       real_cost_minor: 12500,
       effective_from: "2027-01-01",
       is_active: 1,
-      changed_by: null
+      changed_by: "test:admin"
     });
 
     // The production trigger snapshots changes to the rate values, not insurer/duration-only edits.
@@ -210,6 +216,7 @@ test("D1 active-rate overlap guards cover updates to age range, insurer, duratio
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-2", "Other insurer");
     insertRate(db, { id: "rate-left", minAge: 0, maxAge: 17 });
     insertRate(db, { id: "rate-right", minAge: 18, maxAge: 30 });
+    setActor(db);
     insertRate(db, { id: "rate-other-company", company: "insurer-2", minAge: 0, maxAge: 30 });
     insertRate(db, { id: "rate-two-year", minAge: 0, maxAge: 30, duration: 2 });
     insertRate(db, { id: "rate-next-date", minAge: 0, maxAge: 30, effective: "2028-01-01" });
@@ -248,6 +255,7 @@ test("D1 inactive rate may be edited into an overlapping range but cannot be act
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
     insertRate(db, { id: "rate-active", minAge: 18, maxAge: 30 });
     insertRate(db, { id: "rate-inactive-edit", minAge: 40, maxAge: 50, active: 0 });
+    setActor(db);
 
     db.prepare("UPDATE insurance_cost_rates SET min_age = 20, max_age = 25 WHERE id = ?").run("rate-inactive-edit");
     assert.throws(
@@ -270,6 +278,7 @@ test("D1 insurer cost-rate history is append-only", () => {
   try {
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
     insertRate(db, { id: "rate-immutable-history", minAge: 0, maxAge: 17, costMinor: 12500 });
+    setActor(db);
     db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-immutable-history");
 
     const snapshot = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-immutable-history");
@@ -302,6 +311,7 @@ test("D1 foundation migrations are safely re-applicable without rewriting immuta
   try {
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-rerun", "Rerun insurer");
     insertRate(db, { id: "rate-rerun", company: "insurer-rerun", minAge: 0, maxAge: 17, costMinor: 12345 });
+    setActor(db);
     db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(12346, "rate-rerun");
     const historyBefore = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
 

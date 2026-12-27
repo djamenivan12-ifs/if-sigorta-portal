@@ -12,6 +12,7 @@ interface R2BucketLike {
 export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
+  ENABLE_PREVIEW_ADMIN_READS?: string;
   DB?: D1DatabaseLike;
   DOCUMENTS?: R2BucketLike;
 }
@@ -55,6 +56,28 @@ function parseNonNegativeInteger(value: string | null, fallback: number): number
   if (!/^(0|[1-9][0-9]*)$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+type StaffRole = "admin" | "agent" | "partner";
+type VerifiedStaff = { id: string; role: StaffRole };
+
+// Accept only opaque, high-entropy bearer credentials. The database stores a
+// SHA-256 digest, never the credential itself. Role and activation are read
+// from current server-side records on every request, not from browser claims.
+async function verifyStaff(request: Request, db: D1DatabaseLike): Promise<VerifiedStaff | null> {
+  const match = /^Bearer ([0-9a-f]{64})$/i.exec(request.headers.get("authorization") ?? "");
+  if (!match || match[1] !== match[1].toLowerCase()) return null;
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
+  const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 1000);
+  const identity = await db.prepare(
+    "SELECT i.id, i.role FROM auth_sessions s JOIN auth_identities i ON i.id = s.user_id " +
+    "WHERE s.token_sha256 = ? AND s.issued_at <= ? AND s.expires_at > ? " +
+    "AND s.revoked_at IS NULL AND i.is_active = 1"
+  ).bind(digest, now, now).first<VerifiedStaff>();
+  if (!identity || typeof identity.id !== "string" ||
+      !["admin", "agent", "partner"].includes(identity.role)) return null;
+  return identity;
 }
 
 const worker = {
@@ -106,6 +129,43 @@ const worker = {
       headers.set("access-control-max-age", "600");
       headers.set("vary", "Origin");
       return new Response(null, { status: 204, headers });
+    }
+
+    // The first protected read is deliberately disabled unless this isolated
+    // preview explicitly enables it. No authentication issuance or writes exist.
+    if (url.pathname === "/api/admin/accounting/insurance-companies") {
+      if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ADMIN_READS !== "true") {
+        return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
+      }
+      if (request.method !== "GET") {
+        return response({ error: "method_not_allowed" }, 405, origin ?? undefined, allowed, { allow: "GET, OPTIONS" });
+      }
+      if (!env.DB) return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+      try {
+        const identity = await verifyStaff(request, env.DB);
+        if (!identity) return response({ error: "unauthenticated" }, 401, origin ?? undefined, allowed);
+        if (identity.role !== "admin") return response({ error: "forbidden" }, 403, origin ?? undefined, allowed);
+
+        const limit = parsePositiveInteger(url.searchParams.get("limit"), 100);
+        const afterId = url.searchParams.get("afterId") ?? "";
+        if (limit === null || limit > 500 || afterId.length > 128 ||
+            (url.searchParams.has("afterId") && !afterId.trim())) {
+          return response({ error: "invalid_pagination" }, 400, origin ?? undefined, allowed);
+        }
+        const result = await env.DB.prepare(
+          "SELECT id, name, is_active, updated_at FROM insurance_companies WHERE id > ? ORDER BY id LIMIT ?"
+        ).bind(afterId, limit + 1).all<{ id: string; name: string; is_active: number; updated_at: string }>();
+        const hasMore = result.results.length > limit;
+        const companies = result.results.slice(0, limit).map((row) => ({
+          id: row.id, name: row.name, is_active: row.is_active === 1, updated_at: row.updated_at,
+        }));
+        return response({
+          success: true, companies,
+          pagination: { limit, hasMore, nextCursor: hasMore ? companies[companies.length - 1].id : null },
+        }, 200, origin ?? undefined, allowed);
+      } catch {
+        return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+      }
     }
 
     if (url.pathname === "/api/catalog/provinces" ||
@@ -194,9 +254,10 @@ const worker = {
               "0006_accounting_operation_idempotency",
               "0007_immutable_rate_history",
               "0008_immutable_accounting_ledger",
+              "0009_auth_session_foundation",
             ];
             const migrationRows = await env.DB.prepare(
-              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?)"
+              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)"
             ).bind(...requiredMigrations).all<{ id: string }>();
             const applied = new Set(migrationRows.results.map((row) => row.id));
             checks.schemaReady = requiredMigrations.every((id) => applied.has(id));

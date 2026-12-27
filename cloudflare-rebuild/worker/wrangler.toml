@@ -5,6 +5,7 @@ workers_dev = true
 
 [vars]
 APP_ENV = "preview"
+ENABLE_PREVIEW_ADMIN_READS = "false"
 ALLOWED_ORIGINS = "https://ifsigorta.com,https://www.ifsigorta.com"
 
 [[d1_databases]]

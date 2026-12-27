@@ -62,6 +62,7 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], migrations
   "0006_accounting_operation_idempotency",
   "0007_immutable_rate_history",
   "0008_immutable_accounting_ledger",
+  "0009_auth_session_foundation",
 ], fail = false } = {}) {
   const calls = [];
   return {
@@ -116,7 +117,7 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
   assert.deepEqual(body.checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
   assert.equal(r2Probed, true);
   assert.equal(DB.calls[0].query, "SELECT 1 AS ok");
-  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?)");
+  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   assert.deepEqual(DB.calls[1].values, [
     "0001_control_plane",
     "0002_address_catalog",
@@ -126,6 +127,7 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
     "0006_accounting_operation_idempotency",
   "0007_immutable_rate_history",
   "0008_immutable_accounting_ledger",
+  "0009_auth_session_foundation",
   ]);
 });
 

@@ -1,6 +1,6 @@
 # IF Sigorta Cloudflare API — isolated preview foundation
 
-This Worker is deliberately limited to health/readiness endpoints. It does not yet read or write customer, insurance, accounting, or authentication data. Production traffic is not routed here.
+This Worker exposes health/readiness and public address catalog endpoints. An opt-in preview-only admin insurer-list route uses D1 authentication and accounting data. No account issuance, customer data, business mutations, or production traffic are enabled.
 
 ## Why this first step
 - Gives us a deployable Worker shape and explicit D1/R2 bindings.
@@ -16,7 +16,7 @@ Use Node.js 24+ for the built-in test runner and TypeScript type stripping. From
 - `wrangler d1 migrations apply if-sigorta-preview --local`
 - `wrangler dev`
 - `GET /health` should return 200.
-- `GET /ready` returns 503 until D1 and R2 are reachable and all required foundation migrations (`0001_control_plane` through `0008_immutable_accounting_ledger`) are recorded in `schema_migrations`. Migrations 0007 and 0008 make insurer rate history, accounting operations, and idempotency bindings append-only.
+- `GET /ready` returns 503 until D1 and R2 are reachable and all required foundation migrations (`0001_control_plane` through `0009_auth_session_foundation`) are recorded in `schema_migrations`. Migrations 0007 and 0008 make insurer rate history, accounting operations, and idempotency bindings append-only.
 
 The automated tests cover health/readiness, missing bindings, missing required schema migrations, allowed and rejected CORS preflights, unknown routes, unsupported methods, and cache headers. They do not replace a Wrangler runtime test.
 
@@ -58,3 +58,12 @@ The SQL builder enforces the expected source counts (81 provinces, 973 districts
 - A rollback procedure is rehearsed and approved.
 
 Never put secrets, production identifiers, customer data, or public R2 access in this directory.
+
+
+## Protected preview insurer list (migration 0009)
+
+- `GET /api/admin/accounting/insurance-companies?limit=100&afterId=...` is disabled by default. It is only reachable when `APP_ENV=preview` **and** `ENABLE_PREVIEW_ADMIN_READS=true`.
+- The route accepts only a 256-bit random lowercase hexadecimal bearer token, whose SHA-256 digest exists in `auth_sessions`. It reads current account activation and role from `auth_identities` on each request. No plaintext credentials are persisted. Sessions have a maximum lifetime of 24 hours; deactivation or role change revokes existing sessions.
+- The endpoint returns the source GET fields (`id,name,is_active,updated_at`) and a bounded cursor (1–500 records). Missing/expired/revoked credentials are 401; non-admin roles are 403. All writes remain unavailable.
+- This is an isolated verification foundation, not a login system: no existing identities/passwords have been imported, no token issuance/reset endpoint is implemented, partner ownership is not implemented, and the UI still uses its existing backend. Keep the feature flag false on any shared preview until identity enrolment and real D1 tests are complete.
+- Run the local regression suite with synthetic SQLite records. Never use real client identities or credentials as fixtures.

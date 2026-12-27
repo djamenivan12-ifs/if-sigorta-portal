@@ -305,7 +305,7 @@ test("D1 foundation migrations are safely re-applicable without rewriting immuta
     db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(12346, "rate-rerun");
     const historyBefore = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
 
-    for (const file of readdirSync(migrationsDir).filter((name) => /^\\d{4}_[a-z0-9_-]+\\.sql$/.test(name)).sort()) {
+    for (const file of readdirSync(migrationsDir).filter((name) => /^\d{4}_[a-z0-9_-]+\.sql$/.test(name)).sort()) {
       db.exec(readFileSync(join(migrationsDir, file), "utf8"));
     }
 

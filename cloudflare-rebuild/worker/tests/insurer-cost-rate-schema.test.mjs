@@ -263,3 +263,29 @@ test("D1 inactive rate may be edited into an overlapping range but cannot be act
     db.close();
   }
 });
+
+
+test("D1 insurer cost-rate history is append-only", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-1", "Skyline");
+    insertRate(db, { id: "rate-immutable-history", minAge: 0, maxAge: 17, costMinor: 12500 });
+    db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(13999, "rate-immutable-history");
+
+    const snapshot = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-immutable-history");
+    assert.ok(snapshot?.id);
+    assert.equal(snapshot.real_cost_minor, 12500);
+    assert.throws(
+      () => db.prepare("UPDATE insurance_cost_rate_history SET real_cost_minor = 1 WHERE id = ?").run(snapshot.id),
+      /insurance cost rate history is immutable/i
+    );
+    assert.throws(
+      () => db.prepare("DELETE FROM insurance_cost_rate_history WHERE id = ?").run(snapshot.id),
+      /insurance cost rate history is immutable/i
+    );
+    assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rate_history WHERE id = ?").get(snapshot.id).real_cost_minor, 12500);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0007_immutable_rate_history").n, 1);
+  } finally {
+    db.close();
+  }
+});

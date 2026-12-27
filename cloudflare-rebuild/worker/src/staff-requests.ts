@@ -91,17 +91,20 @@ export async function handleStaffRequests(request: Request, env: Env): Promise<R
     const access = scope(user, partner);
     const base = " FROM insurance_requests r JOIN clients c ON c.id=r.client_id WHERE 1=1" + access.sql;
     if (id) {
-        const row = await db.prepare("SELECT r.id,r.client_id,r.request_code,r.status,r.source,r.calculated_age,r.calculated_price_minor," +
+      const row = await db.prepare("SELECT r.id,r.client_id,r.request_code,r.status,r.source,r.calculated_age,r.calculated_price_minor," +
         "r.insurance_duration_years,r.has_kimlik,r.insurance_start_date,r.assigned_agent_id,r.created_at,r.updated_at,r.policy_start_date,r.policy_end_date," +
         "c.first_name,c.last_name,c.birth_date,c.nationality,c.whatsapp_country_code,c.whatsapp_number," +
         "c.street,c.building_number,c.apartment_number" + base + " AND r.id=?")
-        .bind(...access.values, id).first();
+        .bind(...access.values, id).first<{ status: string; insurance_duration_years: number }>();
       if (!row) return fail(404, "not_found");
       const docs = await db.prepare("SELECT id,document_type,original_file_name,mime_type,file_size FROM uploaded_documents WHERE request_id=?")
         .bind(id).all();
       const payment = await db.prepare("SELECT id,payment_method,status,submitted_at,verified_at,rejection_reason FROM payments WHERE request_id=?")
         .bind(id).first();
-      return { status: 200, body: { success: true, request: row, documents: docs.results, payment } };
+      const policies = row.status === "policy_available" || (!partner && row.status === "policy_preparation")
+        ? (await db.prepare("SELECT id,policy_year FROM insurance_policies WHERE request_id=? AND policy_year<=? ORDER BY policy_year")
+          .bind(id, row.insurance_duration_years).all()).results : [];
+      return { status: 200, body: { success: true, request: row, documents: docs.results, payment, policies } };
     }
     const rawLimit = url.searchParams.get("limit") ?? "25", rawOffset = url.searchParams.get("offset") ?? "0";
     if (!/^\d{1,2}$/.test(rawLimit) || !/^\d{1,6}$/.test(rawOffset)) return fail(400, "invalid_pagination");

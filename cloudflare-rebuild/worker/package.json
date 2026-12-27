@@ -13,6 +13,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs tests/*.test.cjs",
+    "test:journey": "node --experimental-strip-types scripts/rehearse-local.mjs",
     "preflight": "node scripts/assert-preview-config.mjs",
     "deploy:preview": "node scripts/assert-preview-config.mjs && wrangler deploy --config=wrangler.toml",
     "resume:preview": "node --experimental-strip-types scripts/resume-preview.mjs --remote-preview"

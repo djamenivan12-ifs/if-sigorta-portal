@@ -18,6 +18,7 @@ import { handleRenewals } from "./renewals.ts";
 import { handleArchives, scheduledArchives } from "./archives.ts";
 import { handleRecovery } from "./account-recovery.ts";
 import { handleInsights } from "./insights.ts";
+import { handleSetupStatus } from "./setup-status.ts";
 import { handleNotifications, processNotifications, queuePaymentReminders, whatsappWebhook } from "./notifications.ts";
 import { quoteAge } from "./quote.ts";
 
@@ -209,6 +210,8 @@ const worker = {
     if (archiveReply) return archiveReply;
     const recoveryReply = await handleRecovery(request, env);
     if (recoveryReply) return response(recoveryReply.body, recoveryReply.status, origin ?? undefined, allowed);
+    const setupReply = await handleSetupStatus(request, env);
+    if (setupReply) return response(setupReply.body, setupReply.status, origin ?? undefined, allowed);
     const insightsReply = await handleInsights(request, env);
     if (insightsReply) return response(insightsReply.body, insightsReply.status, origin ?? undefined, allowed);
     const notificationReply = await handleNotifications(request, env);

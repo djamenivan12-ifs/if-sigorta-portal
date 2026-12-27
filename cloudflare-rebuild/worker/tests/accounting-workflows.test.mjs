@@ -48,6 +48,37 @@ test("cash entries enforce role, balance, replay and immutable cancellation", as
   assert.equal((await (await call("insurance-withdrawals","admin")).json()).rows.length,1);
 });
 
+test("only administrators can list pricing options, without private partner contact details", async t => {
+  const {sql,call}=fixture(t);
+  sql.exec("INSERT INTO partners(id,code,company_name,manager_name,email,whatsapp_country_code,whatsapp_number) VALUES "+
+    "('partner-x','TEST-01','Example Company','Private Manager','private@example.invalid','90','5550000000')");
+  for (const path of ["pricing/partner-options","pricing/insurer-options"]){
+    assert.equal((await call(path,"unknown")).status,401);
+    assert.equal((await call(path,"agent")).status,403);
+    assert.equal((await call(path,"admin","POST",{})).status,405);
+    assert.equal((await call(path+"?offset=-1","admin")).status,400);
+  }
+  assert.deepEqual(await (await call("pricing/partner-options","admin")).json(),{
+    success:true,hasMore:false,rows:[{id:"partner-x",name:"Example Company",code:"TEST-01",is_active:1}]
+  });
+  const company=await call("pricing/insurer-options","admin");
+  assert.match(company.headers.get("cache-control"),/no-store/);
+  assert.deepEqual((await company.json()).rows,[{id:"company",name:"Synthetic",code:null,is_active:1}]);
+});
+
+test("pricing directories include inactive history and page without omissions",async t=>{
+  const {sql,call}=fixture(t);
+  const insert=sql.prepare("INSERT INTO insurance_companies(id,name,is_active) VALUES (?,?,?)");
+  for(let i=0;i<200;i++)insert.run("x"+i,"A"+i,i%2);
+  const first=await (await call("pricing/insurer-options","admin")).json();
+  const second=await (await call("pricing/insurer-options?offset=200","admin")).json();
+  assert.equal(first.hasMore,true);assert.equal(second.hasMore,false);
+  assert.equal(first.rows.length,200);assert.equal(second.rows.length,1);
+  assert.equal(first.rows.filter(r=>!r.is_active).length,100);
+  assert.equal(new Set([...first.rows,...second.rows].map(r=>r.id)).size,201);
+  assert.equal(second.rows[0].id,"company");
+});
+
 test("pricing edits require current versions and record the authenticated actor", async t => {
   const {sql,call}=fixture(t), path="pricing/insurance-cost-rates";
   const fields={insurance_company_id:"company",min_age:0,max_age:120,duration_years:1,real_cost_minor:10000,effective_from:"2026-01-01",is_active:1};

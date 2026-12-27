@@ -29,7 +29,8 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     bankName:["Banque","Bank","Banka"],iban:["IBAN","IBAN","IBAN"],
     whatsappCountryCode:["Indicatif WhatsApp","WhatsApp country code","WhatsApp ülke kodu"],
     whatsappNumber:["Numéro WhatsApp","WhatsApp number","WhatsApp numarası"],
-    insuranceCompanyId:["Identifiant assureur","Insurer ID","Sigortacı kimliği"],
+    insuranceCompanyId:["Assureur","Insurer","Sigortacı"],
+    cancelled:["Annulé","Cancelled","İptal edildi"],
     amount:["Montant en TRY","Amount in TRY","Tutar TRY"],depositDate:["Date du dépôt","Deposit date","Yatırma tarihi"],
     withdrawalDate:["Date du retrait","Withdrawal date","Çekim tarihi"],date:["Date","Date","Tarih"],
     reason:["Motif","Reason","Gerekçe"],reference:["Référence","Reference","Referans"],
@@ -49,8 +50,8 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     deposits:"/api/admin/accounting/insurance-deposits",withdrawals:"/api/admin/accounting/insurance-withdrawals",refunds:"/api/admin/accounting/refunds"};
   const by=id=>document.getElementById(id), label=k=>words[k]?.[["fr","en","tr"].indexOf(language)]??k;
   const panel=by("operations-panel"),kind=by("operations-kind"),form=by("operations-form"),fields=by("operations-fields"),list=by("operations-list"),result=by("operations-result");
-  let operation=null,version=0,ticket=0;
-  let renewalOffset=0,sessionRole=null;
+  let operation=null,version=0,ticket=0,insurers=new Map(),directoryRequest=null;
+  let renewalOffset=0,sessionRole=null,sessionEpoch=0;
   let clientOffset=0,clientQuery="",clientTicket=0,dashboardTicket=0;
   async function insights(){
     const ticket=++dashboardTicket,list=by("insights-list");list.replaceChildren();
@@ -163,15 +164,18 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
   }
   for(const k of Object.keys(defs))kind.append(new Option(label(k),k));
   async function send(path,method,body) {
-    const multipart=body instanceof FormData;
+    const multipart=body instanceof FormData,epoch=sessionEpoch;
     const r=await fetch(path,{method,credentials:"same-origin",...(body?{body:multipart?body:JSON.stringify(body),
       ...(multipart?{}:{headers:{"content-type":"application/json"}})}:{})});
-    if(!r.ok)throw Error();return r.json();
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(path.startsWith("/api/admin/")&&epoch!==sessionEpoch)throw Error("session changed");
+    return data;
   }
   function makeField(key) {
     const wrap=document.createElement("label"),caption=document.createElement("span");
     caption.textContent=label(key);
-    const input=["role","method"].includes(key)?document.createElement("select"):document.createElement("input");
+    const input=["role","method","insuranceCompanyId"].includes(key)?document.createElement("select"):document.createElement("input");
     input.name=key;
     if(key==="role")for(const v of ["agent","partner","admin"])input.append(new Option(v,v));
     if(key==="method")for(const v of ["bank_transfer","cash","card","other"])input.append(new Option(v,v));
@@ -192,27 +196,40 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
   }
   function actionButton(text,fn) {
     const b=document.createElement("button");b.type="button";b.textContent=text;
-    b.addEventListener("click",async()=>{b.disabled=true;try{await fn();await load();}catch{result.textContent=label("conflict");}finally{b.disabled=false;}});
+    b.addEventListener("click",async()=>{const current=ticket;b.disabled=true;try{await fn();if(current===ticket)await load();}catch{if(current===ticket)result.textContent=label("conflict");}finally{b.disabled=false;}});
     return b;
   }
   async function load() {
     const current=++ticket,k=kind.value; fields.replaceChildren();list.replaceChildren();operation=null;version=0;
+    directoryRequest?.abort();insurers=new Map();
+    const save=form.querySelector("button");save.disabled=true;
     result.textContent="";
     for(const key of defs[k])fields.append(makeField(key));
     partnerFields();
     try {
-      const data=await send(paths[k],"GET");if(current!==ticket)return;
+      const company=form.elements.insuranceCompanyId;
+      directoryRequest=new AbortController();
+      const [data,options]=await Promise.all([send(paths[k],"GET"),
+        company?pricingDirectory.load("insurer",directoryRequest.signal):null]);
+      if(current!==ticket)return;
+      if(company){insurers=options;pricingDirectory.populate(company,insurers);}
       if(k==="bank"||k==="contact"){
         version=data.version;
         for(const [key,value] of Object.entries(data.values??{}))if(form.elements[key])form.elements[key].value=value;
       }
       for(const row of data.rows??[]){
         const item=document.createElement("div"),text=document.createElement("p");
-        text.textContent=Object.entries(row).filter(([key])=>!["actor_id","proof_object_id"].includes(key)).map(([key,v])=>key+" "+(v??"")).join(" · ");
+        if(company){
+          const owner=insurers.get(row.company_id);
+          text.textContent=[owner?pricingDirectory.name(owner):row.company_id,row.entry_date,
+            new Intl.NumberFormat(language,{style:"currency",currency:"TRY"}).format(row.amount_minor/100),
+            row.reference,row.payment_method,row.reason,row.note,row.cancelled_at?label("cancelled"):""].filter(Boolean).join(" · ");
+        }else text.textContent=Object.entries(row).filter(([key])=>!["actor_id","proof_object_id"].includes(key)).map(([key,v])=>key+" "+(v??"")).join(" · ");
         item.append(text);
         if(k==="staff")item.append(actionButton(label("toggle"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id,active:!row.is_active,expectedActive:!!row.is_active})));
         if(k==="staff"&&row.is_active&&row.email)item.append(actionButton(t("issueRecovery"),async()=>{
           const data=await send(paths[k]+"/"+encodeURIComponent(row.id)+"/recovery","POST");
+          if(ticket!==current)return;
           by("issued-recovery-code").value=data.code;by("recovery-output").hidden=false;
         }));
         if(k==="withdrawals"&&!row.cancelled_at)item.append(actionButton(label("cancel"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id})));
@@ -221,12 +238,16 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
         if(k==="refunds"&&row.proof_object_id){const a=document.createElement("a");a.href=paths[k]+"/"+encodeURIComponent(row.id)+"/proof";a.textContent=label("download");item.append(a);}
         list.append(item);
       }
+      save.disabled=false;
     } catch {if(current===ticket)result.textContent=label("conflict");}
   }
-  kind.addEventListener("change",load);
+  kind.addEventListener("change",()=>{
+    by("issued-recovery-code").value="";by("recovery-output").hidden=true;load();
+  });
   form.addEventListener("input",()=>{operation=null;partnerFields();});
   form.addEventListener("submit",async e=>{
-    e.preventDefault();const k=kind.value,values=new FormData(form);
+    e.preventDefault();if(panel.hidden||form.querySelector("button").disabled)return;
+    const current=ticket,k=kind.value,values=new FormData(form);
     if(!operation)operation=crypto.randomUUID();
     values.set("operationId",operation);
     const button=form.querySelector("button");button.disabled=true;
@@ -237,11 +258,12 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
         if(k==="bank"||k==="contact")body.version=version;
         await send(paths[k],k==="bank"||k==="contact"?"PUT":"POST",body);
       }
-      await load();result.textContent=label("saved");
-    }catch{result.textContent=label("conflict");}finally{button.disabled=false;}
+      if(current!==ticket)return;
+      await load();if(current+1===ticket&&!result.textContent)result.textContent=label("saved");
+    }catch{if(current===ticket)result.textContent=label("conflict");}finally{if(current===ticket)button.disabled=false;}
   });
   document.addEventListener("if-session",e=>{
-    sessionRole=e.detail?.role??null;renewalOffset=0;
+    ++sessionEpoch;sessionRole=e.detail?.role??null;renewalOffset=0;
     ++clientTicket;++dashboardTicket;clientOffset=0;clientQuery="";
     for(const id of ["insights-list","clients-list","clients-detail","agents-list"])by(id).replaceChildren();
     for(const id of ["insights-panel","clients-panel"])by(id).hidden=!["admin","agent"].includes(sessionRole);
@@ -257,7 +279,7 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     if(["admin","agent"].includes(sessionRole))renewals();else by("renewals-list").replaceChildren();
     if(sessionRole==="admin")notifications();else by("notifications-list").replaceChildren();
     if(sessionRole==="admin")archives();else by("archives-list").replaceChildren();
-    if(!panel.hidden)load();else{fields.replaceChildren();list.replaceChildren();operation=null;}
+    if(!panel.hidden)load();else{directoryRequest?.abort();insurers=new Map();fields.replaceChildren();list.replaceChildren();operation=null;result.textContent="";}
   });
   by("renewals-more").addEventListener("click",()=>{renewalOffset+=100;renewals();});
   by("insights-refresh").addEventListener("click",insights);
@@ -267,12 +289,13 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
   by("reports-form").elements.month.value=new Date(Date.now()+10800000).toISOString().slice(0,7);
   for(const [id,endpoint] of [["reports-form","/api/admin/reports/monthly"],["export-form","/api/admin/exports/dossiers"]]){
     by(id).addEventListener("submit",async e=>{
-      e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),params=new URLSearchParams();
+      e.preventDefault();const epoch=sessionEpoch,data=Object.fromEntries(new FormData(e.target)),params=new URLSearchParams();
       if(id==="reports-form"){const [year,month]=String(data.month).split("-");params.set("year",year);params.set("month",month);}
       else for(const [key,value] of Object.entries(data))if(value)params.set(key,value);
       try{
         const r=await fetch(endpoint+"?"+params,{credentials:"same-origin"});if(!r.ok)throw Error();
-        const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
+        const blob=await r.blob();if(epoch!==sessionEpoch)return;
+        const url=URL.createObjectURL(blob),a=document.createElement("a");
         a.href=url;a.download=id==="reports-form"?"rapport-"+data.month+".pdf":"dossiers.xlsx";a.click();
         setTimeout(()=>URL.revokeObjectURL(url),1000);by("reports-result").textContent="";
       }catch{by("reports-result").textContent=label("conflict");}
@@ -281,6 +304,8 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
   by("language").addEventListener("change",()=>{
     for(const option of kind.options)option.textContent=label(option.value);
     for(const el of fields.children)el.firstElementChild.textContent=label(el.dataset.key);
+    const company=form.elements.insuranceCompanyId;
+    if(company)pricingDirectory.populate(company,insurers,company.value);
   });
   document.addEventListener("if-tracking",async e=>{
     const target=by("bank-details");target.textContent="";

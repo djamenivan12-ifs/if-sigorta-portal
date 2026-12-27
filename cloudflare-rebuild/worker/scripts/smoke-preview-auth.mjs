@@ -26,13 +26,10 @@ const directory = ".wrangler/smoke-" + randomUUID();
 mkdirSync(resolve(directory), { recursive: true });
 const seed = directory + "/seed.sql";
 const cleanup = directory + "/cleanup.sql";
-const run = file => execFileSync(process.env.ComSpec || "cmd.exe",
-  ["/d", "/c", "npx.cmd", "--offline", "--yes", "wrangler@4", "d1", "execute",
-    "if-sigorta-preview", "--remote", "--config=wrangler.toml", "--file=" + file],
-  { stdio: "pipe", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } });
 const wrangler = (...args) => execFileSync(process.execPath,
   [resolve("node_modules/wrangler/bin/wrangler.js"), ...args],
   { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } });
+const run = file => wrangler("d1","execute","if-sigorta-preview","--remote","--config=wrangler.toml","--file="+file);
 const query = sql => JSON.parse(wrangler("d1", "execute", "if-sigorta-preview", "--remote", "--config=wrangler.toml", "--command", sql, "--json"))[0].results;
 let attempted = false;
 try {
@@ -58,6 +55,17 @@ try {
   const session = await fetch(origin + "/api/auth/session", { headers: { cookie, origin } });
   assert.equal(session.status, 200, "session status");
   assert.equal((await session.json()).user.id, id);
+  const setupResponse = await fetch(origin + "/api/admin/setup-status", { headers: { cookie, origin } });
+  assert.equal(setupResponse.status, 200, "admin setup checks");
+  const setup = await setupResponse.json();
+  assert.equal(setup.deliveryEnabled, false);
+  assert.ok(setup.accounts.admins > 0 && setup.publicPrices.count > 0);
+  for (const directory of ["insurer-options","partner-options"]) {
+    const result = await fetch(origin + "/api/admin/pricing/" + directory, { headers: { cookie, origin } });
+    assert.equal(result.status, 200, directory);
+    assert.ok((await result.json()).rows.every(row =>
+      Object.keys(row).every(key => ["id","name","code","is_active"].includes(key))));
+  }
   assert.equal((await fetch(origin + "/api/partner/me", { headers: { cookie, origin } })).status, 403);
   const queue = await fetch(origin + "/api/admin/requests?q=" + encodeURIComponent(requestCode), { headers: { cookie, origin } });
   assert.equal(queue.status, 200);
@@ -102,6 +110,7 @@ try {
   assert.equal(partnerLogin.status, 200);
   const partnerCookie = partnerLogin.headers.get("set-cookie")?.split(";")[0];
   assert.ok(partnerCookie);
+  assert.equal((await fetch(origin + "/api/admin/setup-status", { headers: { cookie: partnerCookie, origin } })).status, 403);
   const profile = await fetch(origin + "/api/partner/me?id=other", { headers: { cookie: partnerCookie, origin } });
   assert.equal(profile.status, 200);
   assert.equal((await profile.json()).partner.id, partnerId);

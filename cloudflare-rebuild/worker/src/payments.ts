@@ -25,7 +25,7 @@ async function receipt(request: Request, env: Env, db: Database, partnerRequestI
   if (!secret || !/^[0-9a-f]{64}$/.test(secret) || !env.DOCUMENTS?.put) return fail(503, "service_unavailable");
   const now = Math.floor(Date.now() / 1000);
   if (!await consume(db, secret, "receipt-ip:" + (request.headers.get("cf-connecting-ip") ?? "unknown"), 10, now)) return fail(429, "rate_limited");
-  let partnerId: string | null = null;
+  let partnerId: string | null = null, partnerUserId: string | null = null;
   if (partnerRequestId) {
     const user = await verifyStaff(request, db, true);
     if (!user) return fail(401, "unauthenticated");
@@ -33,6 +33,7 @@ async function receipt(request: Request, env: Env, db: Database, partnerRequestI
     const partner = await db.prepare("SELECT id FROM partners WHERE auth_user_id=? AND is_active=1").bind(user.id).first<{ id: string }>();
     if (!partner) return fail(403, "forbidden");
     partnerId = partner.id;
+    partnerUserId = user.id;
   }
   const contentType = request.headers.get("content-type") ?? "";
   if (!/^multipart\/form-data;\s*boundary=/i.test(contentType)) return fail(400, "invalid_body");
@@ -83,11 +84,13 @@ async function receipt(request: Request, env: Env, db: Database, partnerRequestI
   if (!written) return fail(503, "upload_failed");
   // Recheck ownership at the point of adoption as well as the state in the trigger.
   const ownership = partnerRequestId
-    ? "EXISTS (SELECT 1 FROM insurance_requests r JOIN partners p ON p.id=r.partner_id WHERE r.id=payment_receipt_objects.request_id AND r.source='partner' AND p.id=? AND p.is_active=1)"
+    ? "EXISTS (SELECT 1 FROM insurance_requests r JOIN partners p ON p.id=r.partner_id JOIN auth_identities i ON i.id=p.auth_user_id " +
+      "WHERE r.id=payment_receipt_objects.request_id AND r.source='partner' AND p.id=? AND p.auth_user_id=? " +
+      "AND p.is_active=1 AND i.is_active=1 AND i.role='partner')"
     : "EXISTS (SELECT 1 FROM insurance_requests r JOIN clients c ON c.id=r.client_id WHERE r.id=payment_receipt_objects.request_id AND r.source='direct' AND r.request_code=? AND c.whatsapp_country_code=? AND c.whatsapp_number=?)";
   try {
-    const adopted = await db.prepare("UPDATE payment_receipt_objects SET state='adopted' WHERE id=? AND state='staged' AND expires_at>? AND " + ownership + " RETURNING id")
-      .bind(operation, now, ...(partnerRequestId ? [partnerId] : [code, country, phone])).first();
+    const adopted = await db.prepare("UPDATE payment_receipt_objects SET state='adopted' WHERE id=? AND state='staged' AND expires_at>unixepoch() AND " + ownership + " RETURNING id")
+      .bind(operation, ...(partnerRequestId ? [partnerId, partnerUserId] : [code, country, phone])).first();
     if (!adopted) return fail(409, "payment_state_changed");
   } catch { return fail(409, "payment_state_changed"); }
   return { status: 200, body: { success: true, status: "payment_review", requestId: dossier.id, requestCode: dossier.request_code } };

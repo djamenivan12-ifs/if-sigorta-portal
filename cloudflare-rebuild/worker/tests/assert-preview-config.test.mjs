@@ -13,6 +13,16 @@ test("the provisioned configuration passes preview preflight", () => {
   assert.deepEqual(validatePreviewConfig(deployedConfig), { ok: true, errors: [] });
 });
 
+test("automated preview requires explicit opt-out of external delivery and reminders", () => {
+  for (const key of ["ENABLE_PREVIEW_DELIVERY","ENABLE_PREVIEW_REMINDERS"]) {
+    for (const value of ["",key+' = "true"']) {
+      const check = validatePreviewConfig(deployedConfig.replace(key+' = "false"',value));
+      assert.equal(check.ok,false);
+      assert.ok(check.errors.some(e=>e.includes(key)));
+    }
+  }
+});
+
 test("preflight rejects a different account or database even with valid identifiers", () => {
   const result=validatePreviewConfig(deployedConfig
     .replace("0df3e42981e9643906980d94796acba3","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")

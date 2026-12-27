@@ -7,8 +7,10 @@
   <title>IF Sigorta | Préproduction</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
+  <script src="/pricing-directory.js" defer></script>
   <script src="/pricing.js" defer></script>
   <script src="/operations.js" defer></script>
+  <script src="/setup-status.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -151,6 +153,7 @@
       </div>
       <div id="queue-detail" class="queue-detail" hidden></div>
     </section>
+      <section id="setup-panel" class="card request-card" hidden aria-labelledby="setup-heading"></section>
       <section id="insights-panel" class="card request-card" hidden>
         <h2 data-i18n="insightsTitle">Tableau de bord</h2>
         <label><span data-i18n="reportMonth">Mois du rapport</span><input id="insights-month" type="month" min="2020-01" max="2100-12"></label>
@@ -184,7 +187,10 @@
         </form>
         <p id="pricing-result" class="result" role="status" aria-live="polite"></p>
         <div id="pricing-list" class="queue-list"></div>
-        <button type="button" id="pricing-more" hidden data-i18n="next">Suivant</button>
+        <div class="queue-controls">
+          <button type="button" id="pricing-prev" hidden data-i18n="previous">Précédent</button>
+          <button type="button" id="pricing-more" hidden data-i18n="next">Suivant</button>
+        </div>
       </section>
       <section id="operations-panel" class="card request-card" hidden>
         <h2 data-i18n="operationsTitle">Administration</h2>

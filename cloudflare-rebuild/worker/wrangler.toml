@@ -22,6 +22,8 @@ ENABLE_PREVIEW_STAFF = "true"
 ENABLE_PREVIEW_PAYMENTS = "true"
 ENABLE_PREVIEW_DOWNLOADS = "true"
 ENABLE_PREVIEW_ACCOUNTING = "true"
+ENABLE_PREVIEW_DELIVERY = "false"
+ENABLE_PREVIEW_REMINDERS = "false"
 AUTH_ORIGIN = "https://if-sigorta-api-preview.djamenivan12.workers.dev"
 ALLOWED_ORIGINS = "https://if-sigorta-api-preview.djamenivan12.workers.dev"
 

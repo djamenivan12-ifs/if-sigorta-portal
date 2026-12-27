@@ -30,6 +30,11 @@ try {
   assert.equal(login.status, 200);
   const cookie = login.headers.get("set-cookie")?.split(";")[0]; assert.ok(cookie);
   const headers = { origin, cookie, "content-type": "application/json" };
+  const prices = await fetch(origin + "/api/partner/prices", { headers });
+  assert.equal(prices.status, 200);
+  assert.deepEqual((await prices.json()).prices, [
+    { minimum_age:0, maximum_age:55, one_year_price_minor:12345, two_year_price_minor:23456 }
+  ]);
   const json = (path, method, body) => fetch(origin + path, { method, headers, body: JSON.stringify(body) });
   assert.equal((await json("/api/partner/draft", "PUT", { version: 0, payload: { test: true } })).status, 200);
   assert.equal((await json("/api/partner/draft", "PUT", { version: 0, payload: {} })).status, 409);

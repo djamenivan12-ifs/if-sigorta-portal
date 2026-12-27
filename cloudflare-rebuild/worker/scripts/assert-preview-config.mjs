@@ -47,6 +47,9 @@ export function validatePreviewConfig(config) {
   if (workerName !== "if-sigorta-api-preview") errors.push("Worker name must be if-sigorta-api-preview");
   if (accountId !== "0df3e42981e9643906980d94796acba3") errors.push("Cloudflare account must match the provisioned preview account");
   if (authEnabled !== "true" && authEnabled !== "false") errors.push("ENABLE_PREVIEW_AUTH must be explicit");
+  for (const setting of ["ENABLE_PREVIEW_DELIVERY","ENABLE_PREVIEW_REMINDERS"]) {
+    if (quotedValue(config,"vars",setting) !== "false") errors.push(setting + " must be disabled for the automated preview");
+  }
   if (authEnabled === "true" && authOrigin !== "https://if-sigorta-api-preview.djamenivan12.workers.dev") {
     errors.push("AUTH_ORIGIN must be the isolated preview Worker origin");
   }

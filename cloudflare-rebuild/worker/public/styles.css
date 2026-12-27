@@ -14,3 +14,15 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:22px clamp(20
 [hidden]{display:none!important}@media(max-width:850px){.services{grid-template-columns:1fr 1fr}.topbar{gap:12px}.topbar nav{gap:12px}.brand img{width:140px}}@media(max-width:600px){.topbar{flex-wrap:wrap}.topbar nav{order:3;width:100%;margin:0;justify-content:space-between}.language{margin-left:auto}.services{grid-template-columns:1fr}.hero{background:linear-gradient(90deg,#011a2ee8,#011a2e83),url('/hero.jpeg') 62% center/cover;min-height:340px}footer{flex-direction:column}}
 .request-card{margin:0 clamp(16px,3vw,48px) 42px}.request-card fieldset{min-width:0;border:1px solid #dfe7e8;border-radius:12px;padding:16px}.request-card legend{font-weight:750;padding:0 6px}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}.request-card button{justify-self:start}
 .queue-list{display:grid;gap:8px;margin:14px 0}.queue-list button{justify-content:flex-start;text-align:left;background:#edf3f3;font-weight:650}.queue-controls{display:flex;gap:10px}.queue-detail{margin-top:18px;padding:16px;border:1px solid #d3dfe1;border-radius:12px;white-space:pre-line;overflow-wrap:anywhere}
+.setup-heading,.setup-item{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.setup-heading h2{margin:0}.setup-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:12px;padding:0;margin:20px 0 0;list-style:none}
+.setup-item{padding:16px;border-radius:12px;background:#f3f6f6;border-left:4px solid #6c8992}
+.setup-item>div{flex:1 1 205px;min-width:0;overflow-wrap:anywhere}.setup-item p{margin:4px 0 0;font-size:.88rem}
+.setup-ok{border-color:#649000;background:#f4fae8}.setup-missing{border-color:#bb6900;background:#fff7eb}
+.setup-item button{background:white;border:1px solid #ced9d9;padding:8px 12px;font-size:.86rem}
+.fields label{min-width:0}.fields input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy)}
+.queue-list>*{min-width:0;overflow-wrap:anywhere}.queue-controls{flex-wrap:wrap}
+#partner-prices{margin:16px 0;overflow-x:auto}#partner-prices summary{cursor:pointer;font-weight:700;color:var(--navy)}
+#partner-prices table{border-collapse:collapse;margin-top:10px;width:100%;max-width:620px;font-variant-numeric:tabular-nums}
+#partner-prices th,#partner-prices td{border-bottom:1px solid #dfe7e8;padding:8px;text-align:right}
+#partner-prices th{background:#edf3f3}#partner-prices :is(th,td):first-child{text-align:left}

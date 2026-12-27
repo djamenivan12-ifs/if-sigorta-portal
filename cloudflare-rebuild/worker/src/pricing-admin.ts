@@ -37,10 +37,12 @@ function numericId(): number {
 }
 
 export async function handlePricingAdmin(request: Request, env: Env): Promise<Reply | null> {
-  const match = new URL(request.url).pathname.match(/^\/api\/admin\/pricing\/(insurance-companies|insurance-cost-rates|public-prices|partner-prices)$/);
+  const match = new URL(request.url).pathname.match(/^\/api\/admin\/pricing\/(insurance-companies|insurance-cost-rates|public-prices|partner-prices|partner-options|insurer-options)$/);
   if (!match) return null;
   if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404,"not_found");
   if (!["GET","POST","PATCH"].includes(request.method)) return fail(405,"method_not_allowed");
+  const directory = match[1].endsWith("-options");
+  if (directory && request.method !== "GET") return fail(405,"method_not_allowed");
   if (request.method !== "GET" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403,"origin_not_allowed");
   const db = env.DB;
   if (!db) return fail(503,"service_unavailable");
@@ -48,14 +50,27 @@ export async function handlePricingAdmin(request: Request, env: Env): Promise<Re
     const user = await verifyStaff(request, db, true);
     if (!user) return fail(401,"unauthenticated");
     if (user.role !== "admin") return fail(403,"forbidden");
+    const raw = new URL(request.url).searchParams.get("offset") ?? "0";
+    if (request.method === "GET" && !/^\d{1,6}$/.test(raw)) return fail(400,"invalid_pagination");
+    if (directory) {
+      const query = match[1] === "partner-options"
+        ? "SELECT id,company_name AS name,code,is_active FROM partners ORDER BY company_name COLLATE NOCASE,id"
+        : "SELECT id,name,business_code AS code,is_active FROM insurance_companies ORDER BY name COLLATE NOCASE,id";
+      const {results} = await db.prepare(query + " LIMIT 201 OFFSET ?").bind(Number(raw)).all();
+      return { status: 200, body: { success: true, rows: results.slice(0,200), hasMore: results.length > 200 } };
+    }
     const resource = match[1] as Resource, {table,fields} = resources[resource];
     const version = "json_array(id," + fields.join(",") + ")";
     if (request.method === "GET") {
-      const raw = new URL(request.url).searchParams.get("offset") ?? "0";
-      if (!/^\d{1,6}$/.test(raw)) return fail(400,"invalid_pagination");
-      const rows = await db.prepare("SELECT id," + fields.join(",") + "," + version + " AS version FROM " + table + " ORDER BY id LIMIT 200 OFFSET ?")
+      const order = {
+        "insurance-companies":"name COLLATE NOCASE,id",
+        "insurance-cost-rates":"insurance_company_id,min_age,duration_years,effective_from DESC,id",
+        "partner-prices":"partner_id,minimum_age,id",
+        "public-prices":"minimum_age,id"
+      }[resource];
+      const rows = await db.prepare("SELECT id," + fields.join(",") + "," + version + " AS version FROM " + table + " ORDER BY " + order + " LIMIT 201 OFFSET ?")
         .bind(Number(raw)).all();
-      return { status: 200, body: { success: true, rows: rows.results } };
+      return { status: 200, body: { success: true, rows: rows.results.slice(0,200), hasMore: rows.results.length > 200 } };
     }
     if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return fail(400,"invalid_body");
     const bytes = await readBytes(request, 16000);

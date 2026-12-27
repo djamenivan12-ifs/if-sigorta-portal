@@ -58,6 +58,10 @@ const translations = {
   },
 };
 Object.assign(translations.fr, {
+  partnerPrices: "Mes tarifs", ageBand: "Âge", noPrices: "Aucun tarif actif.", passport: "Passeport",
+  testBank: "Coordonnées de test uniquement. N’effectuez aucun virement réel.",
+  bankUnavailable: "Coordonnées bancaires de test indisponibles.",
+  receiptFormats: "PDF, JPEG ou PNG jusqu’à 10 Mo", refreshRequest: "Le dossier a changé. Rouvrez-le pour vérifier le paiement.",
   cancelRequest: "Annuler le dossier", confirmCancel: "Annuler ce dossier ?", insurer: "Assureur",
   startPolicy: "Commencer la préparation", policyStart: "Début de police", policyEnd: "Fin de police",
   policyFile: "Police PDF, année", savePolicies: "Enregistrer les polices",
@@ -80,6 +84,10 @@ Object.assign(translations.fr, {
   duplicate: "Une demande similaire existe déjà.", uploadFailed: "Le document n’a pas pu être envoyé."
 });
 Object.assign(translations.en, {
+  partnerPrices: "My rates", ageBand: "Age", noPrices: "No active rates.", passport: "Passport",
+  testBank: "Test bank details only. Do not send real money.",
+  bankUnavailable: "Test bank details are unavailable.",
+  receiptFormats: "PDF, JPEG or PNG up to 10 MB", refreshRequest: "The request has changed. Reopen it to check the payment.",
   cancelRequest: "Cancel request", confirmCancel: "Cancel this request?", insurer: "Insurer",
   startPolicy: "Start preparation", policyStart: "Policy start", policyEnd: "Policy end",
   policyFile: "Policy PDF, year", savePolicies: "Save policies",
@@ -102,6 +110,10 @@ Object.assign(translations.en, {
   duplicate: "A similar request already exists.", uploadFailed: "The document could not be uploaded."
 });
 Object.assign(translations.tr, {
+  partnerPrices: "Tarifelerim", ageBand: "Yaş", noPrices: "Etkin tarife yok.", passport: "Pasaport",
+  testBank: "Yalnızca test amaçlı banka bilgileri. Gerçek para göndermeyin.",
+  bankUnavailable: "Test banka bilgileri mevcut değil.",
+  receiptFormats: "En fazla 10 MB, PDF, JPEG veya PNG", refreshRequest: "Başvuru değişti. Ödemeyi kontrol etmek için başvuruyu tekrar açın.",
   cancelRequest: "Başvuruyu iptal et", confirmCancel: "Bu başvuru iptal edilsin mi?", insurer: "Sigorta şirketi",
   startPolicy: "Hazırlığı başlat", policyStart: "Poliçe başlangıcı", policyEnd: "Poliçe bitişi",
   policyFile: "Poliçe PDF yılı", savePolicies: "Poliçeleri kaydet",
@@ -129,6 +141,7 @@ const byId = id => document.getElementById(id);
 function translate() {
   document.documentElement.lang = language;
   document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-try-minor]").forEach(el => { el.textContent = formatLira(Number(el.dataset.tryMinor)); });
 }
 byId("language").addEventListener("change", event => { language = event.target.value; translate(); });
 
@@ -154,7 +167,9 @@ function bindForm(id, resultId, action) {
   });
 }
 bindForm("quote-form", "quote-result", async (data, result) => {
+  const session = sessionVersion;
   const quote = await api(currentUser?.role === "partner" ? "/api/partner/insurance/price" : "/api/insurance/price", { ...data, duration: Number(data.duration) });
+  if (session !== sessionVersion) return;
   result.textContent = quote.available ? new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(quote.price) : t("unavailable");
 });
 let trackedIdentity = null, receiptOperation = null;
@@ -206,17 +221,24 @@ bindForm("receipt-form", "tracking-result", async (data, result, form) => {
   if (!response.ok) throw new Error(response.status === 429 ? "limited" : "failed");
   result.textContent = t("receiptSent"); form.reset(); form.hidden = true; receiptOperation = null;
 });
+let sessionVersion = 0;
 function showSession(user) {
+  ++sessionVersion; ++queueVersion;
   const wasPartner = currentUser?.role === "partner";
   byId("login-form").hidden = !!user;
   byId("logout").hidden = !user;
   if (user) byId("staff-result").textContent = t("signedIn") + " · " + user.role;
   currentUser = user;
+  byId("quote-result").textContent = "";
+  byId("request-result").textContent = "";
+  byId("queue-search").reset();
+  byId("partner-prices")?.remove();
+  if (user?.role === "partner") renderPartnerPrices();
   document.dispatchEvent(new CustomEvent("if-session", { detail: user }));
   byId("draft-controls").hidden = user?.role !== "partner";
   byId("draft-result").textContent = "";
   draftVersion = 0; submissionId = null; uploadedFiles.clear();
-  if (wasPartner && !user) { requestForm.reset(); resetSelect(districtSelect); resetSelect(neighborhoodSelect); updateKimlik(); }
+  if (wasPartner) { ++catalogVersion; requestForm.reset(); resetSelect(districtSelect); resetSelect(neighborhoodSelect); updateKimlik(); }
   byId("workspace").hidden = !user;
   byId("queue-list").replaceChildren();
   byId("queue-detail").replaceChildren();
@@ -238,9 +260,16 @@ byId("logout").addEventListener("click", async () => {
     byId("staff-result").textContent = t("signedOut");
   } catch (error) { byId("staff-result").textContent = t(error.message); }
 });
-fetch("/api/auth/session", { credentials: "same-origin" }).then(async response => {
-  if (response.ok) showSession((await response.json()).user);
-}).catch(() => {});
+// All deferred modules must have registered their if-session listeners before session restoration.
+document.addEventListener("DOMContentLoaded", async () => {
+  if (sessionVersion !== 0) return;
+  try {
+    const response = await fetch("/api/auth/session", { credentials: "same-origin" });
+    if (!response.ok) return;
+    const { user } = await response.json();
+    if (sessionVersion === 0) showSession(user);
+  } catch {}
+}, { once: true });
 
 const requestForm = byId("request-form");
 const field = name => requestForm.elements.namedItem(name);
@@ -303,6 +332,7 @@ updateKimlik();
 const uploadedFiles = new Map();
 let submissionId = null, draftVersion = 0;
 async function uploadDocument(file, type, partner) {
+  const session = sessionVersion;
   if (!file || !["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024 || !file.size) {
     throw new Error("invalidFile");
   }
@@ -311,6 +341,7 @@ async function uploadDocument(file, type, partner) {
     headers: { "content-type": file.type, "x-file-name": encodeURIComponent(file.name) }, body: file });
   if (!response.ok) throw new Error(response.status === 429 ? "limited" : "uploadFailed");
   const data = await response.json();
+  if (session !== sessionVersion) throw new Error("failed");
   const document = { documentType: type, uploadToken: data.uploadToken };
   uploadedFiles.set(file, document);
   return document;
@@ -318,6 +349,7 @@ async function uploadDocument(file, type, partner) {
 requestForm.addEventListener("input", () => { submissionId = null; });
 requestForm.addEventListener("change", () => { submissionId = null; });
 bindForm("request-form", "request-result", async (data, result, form) => {
+  const session = sessionVersion;
   const hasKimlik = data.hasKimlik === "yes";
   const partner = currentUser?.role === "partner";
   const documents = [await uploadDocument(field("passportFile").files[0], "passport", partner)];
@@ -337,27 +369,38 @@ bindForm("request-form", "request-result", async (data, result, form) => {
   const response = await fetch(partner ? "/api/partner/requests" : "/api/requests", { method: "POST", credentials: "same-origin",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ payload, documents, ...(partner ? { submissionId } : {}) }) });
   const reply = await response.json();
+  if (session !== sessionVersion) return;
   if (!response.ok) throw new Error(reply.error === "price_unavailable" ? "priceUnavailable" :
     reply.error === "duplicate_request" ? "duplicate" : response.status === 429 ? "limited" : "failed");
   result.textContent = t("requestCreated") + " · " + reply.requestCode;
   form.reset(); ++catalogVersion; resetSelect(districtSelect); resetSelect(neighborhoodSelect); updateKimlik();
   uploadedFiles.clear(); submissionId = null; draftVersion = 0;
+  if (partner) {
+    queueOffset = 0; queueQuery = ""; byId("queue-search").reset();
+    await loadQueue();
+    if (session === sessionVersion) await showRequest(reply.requestId);
+  }
 });
 
 byId("draft-save").addEventListener("click", async () => {
+  const session = sessionVersion;
   const result = byId("draft-result");
   try {
     const payload = Object.fromEntries([...new FormData(requestForm)].filter(([, value]) => typeof value === "string"));
     const response = await fetch("/api/partner/draft", { method: "PUT", credentials: "same-origin",
       headers: { "content-type": "application/json" }, body: JSON.stringify({ version: draftVersion, payload }) });
     if (!response.ok) throw new Error(response.status === 409 ? "draftConflict" : "failed");
-    draftVersion = (await response.json()).version; result.textContent = t("draftSaved");
+    const { version } = await response.json();
+    if (session !== sessionVersion) return;
+    draftVersion = version; result.textContent = t("draftSaved");
   } catch (error) { result.textContent = t(error.message); }
 });
 byId("draft-load").addEventListener("click", async () => {
+  const session = sessionVersion;
   const result = byId("draft-result");
   try {
     const data = await getJson("/api/partner/draft");
+    if (session !== sessionVersion) return;
     if (!data.draft) { result.textContent = t("noDraft"); return; }
     const p = data.draft.payload;
     const version = ++catalogVersion;
@@ -396,6 +439,92 @@ async function getJson(path) {
   if (!response.ok) throw new Error("failed");
   return response.json();
 }
+function translatedElement(tag, key) {
+  const element = document.createElement(tag);
+  element.dataset.i18n = key;
+  element.textContent = t(key);
+  return element;
+}
+function formatLira(minor) {
+  return new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(minor / 100);
+}
+function renderPartnerPrices() {
+  const panel = document.createElement("details"), content = document.createElement("div");
+  panel.id = "partner-prices";
+  panel.append(translatedElement("summary", "partnerPrices"), content);
+  byId("queue-search").before(panel);
+  let version = 0;
+  panel.addEventListener("toggle", async () => {
+    const ticket = ++version;
+    content.replaceChildren();
+    if (!panel.open) return;
+    content.textContent = "…";
+    try {
+      const { prices } = await getJson("/api/partner/prices");
+      if (ticket !== version || !panel.isConnected) return;
+      if (!prices.length) { content.replaceChildren(translatedElement("p", "noPrices")); return; }
+      const table = document.createElement("table"), heading = table.createTHead().insertRow();
+      for (const key of ["ageBand", "oneYear", "twoYears"]) {
+        const cell = translatedElement("th", key); cell.scope = "col"; heading.append(cell);
+      }
+      const body = table.createTBody();
+      for (const price of prices) {
+        const row = body.insertRow();
+        row.insertCell().textContent = price.minimum_age + "–" + price.maximum_age;
+        for (const amount of [price.one_year_price_minor, price.two_year_price_minor]) {
+          const cell = row.insertCell();
+          cell.dataset.tryMinor = String(amount); cell.textContent = formatLira(amount);
+        }
+      }
+      content.replaceChildren(table);
+    } catch { if (ticket === version) content.replaceChildren(translatedElement("p", "failed")); }
+  });
+}
+function renderPartnerPayment(detail, base, payment) {
+  if (payment?.rejection_reason) {
+    const reason = document.createElement("p");
+    reason.append(translatedElement("strong", "rejectionReason"), " · ", payment.rejection_reason);
+    detail.append(reason);
+  }
+  const bank = document.createElement("p");
+  detail.append(translatedElement("strong", "testBank"), bank);
+  getJson("/api/bank-settings").then(data => {
+    bank.textContent = [data.bankName, data.beneficiary, data.iban].join("\n");
+  }).catch(() => bank.replaceChildren(translatedElement("span", "bankUnavailable")));
+  const form = document.createElement("form"), label = document.createElement("label");
+  const file = document.createElement("input"), button = translatedElement("button", "sendReceipt");
+  const result = document.createElement("p"); result.setAttribute("role", "status");
+  file.type = "file"; file.name = "file"; file.required = true;
+  file.accept = "application/pdf,image/jpeg,image/png";
+  label.append(translatedElement("span", "receiptFile"), translatedElement("small", "receiptFormats"), file);
+  form.append(label, button, result); detail.append(form);
+  let operation = crypto.randomUUID();
+  file.addEventListener("change", () => { operation = crypto.randomUUID(); result.textContent = ""; });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const selected = file.files[0];
+    if (!selected?.size || selected.size > 10485760 || !file.accept.split(",").includes(selected.type)) {
+      result.replaceChildren(translatedElement("span", "invalidFile")); return;
+    }
+    const body = new FormData(form);
+    body.set("operationId", operation);
+    button.disabled = true; file.disabled = true; result.textContent = "…";
+    try {
+      const response = await fetch(base + "/payment", { method: "POST", credentials: "same-origin", body });
+      if (!response.ok) {
+        const key = response.status === 409 ? "refreshRequest" : response.status === 429 ? "limited" :
+          response.status === 400 ? "invalidFile" : "uploadFailed";
+        result.replaceChildren(translatedElement("span", key)); return;
+      }
+      if (!form.isConnected) return;
+      const session = sessionVersion;
+      await loadQueue();
+      if (session === sessionVersion) byId("queue-status").textContent = t("receiptSent");
+    } catch { result.replaceChildren(translatedElement("span", "uploadFailed")); }
+    finally { button.disabled = false; file.disabled = false; }
+  });
+}
 async function loadQueue() {
   const version = ++queueVersion;
   byId("queue-list").replaceChildren();
@@ -404,13 +533,14 @@ async function loadQueue() {
   try {
     const data = await getJson(queuePath() + "?limit=25&offset=" + queueOffset + "&q=" + encodeURIComponent(queueQuery));
     if (version !== queueVersion || !currentUser) return;
-    byId("queue-status").textContent = data.total ? t("requestCount") + " · " + data.total : t("noRequests");
+    byId("queue-status").replaceChildren(translatedElement("span", data.total ? "requestCount" : "noRequests"),
+      data.total ? " · " + data.total : "");
     byId("queue-prev").disabled = queueOffset === 0;
     byId("queue-next").disabled = queueOffset + 25 >= data.total;
     for (const row of data.rows) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = [row.request_code, row.first_name, row.last_name, t(row.status)].join(" · ");
+      button.append([row.request_code, row.first_name, row.last_name].join(" · ") + " · ", translatedElement("span", row.status));
       button.addEventListener("click", () => showRequest(row.id));
       byId("queue-list").append(button);
     }
@@ -418,16 +548,20 @@ async function loadQueue() {
 }
 async function showRequest(id) {
   const detail = byId("queue-detail");
-  const version = queueVersion;
+  const version = ++queueVersion;
+  detail.hidden = true;
+  detail.replaceChildren();
   try {
     const data = await getJson(queuePath() + "/" + encodeURIComponent(id));
     if (version !== queueVersion || !currentUser) return;
     const row = data.request;
     const text = document.createElement("p");
-    text.textContent = [row.request_code, row.first_name + " " + row.last_name, t(row.status),
+    text.append(row.request_code + "\n" + row.first_name + " " + row.last_name + "\n", translatedElement("span", row.status), "\n", [
       row.whatsapp_country_code + " " + row.whatsapp_number,
-      [row.street, row.building_number, row.apartment_number].filter(Boolean).join(" · "),
-      new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(row.calculated_price_minor / 100)].join("\n");
+      [row.street, row.building_number, row.apartment_number].filter(Boolean).join(" · ")].join("\n"));
+    const price = document.createElement("strong");
+    price.dataset.tryMinor = String(row.calculated_price_minor); price.textContent = formatLira(row.calculated_price_minor);
+    text.append("\n", translatedElement("span", row.insurance_duration_years === 1 ? "oneYear" : "twoYears"), " · ", price);
     detail.replaceChildren(text);
     const base = queuePath() + "/" + encodeURIComponent(id);
     if (currentUser.role === "admin" || (currentUser.role === "agent" && row.assigned_agent_id === currentUser.id)) {
@@ -437,11 +571,23 @@ async function showRequest(id) {
     for (const doc of data.documents ?? []) {
       const link = document.createElement("a");
       link.href = base + "/documents/" + encodeURIComponent(doc.id);
-      link.textContent = t("download") + " · " + doc.document_type;
+      const label = { passport: "passport", kimlik_front: "kimlikFront", kimlik_back: "kimlikBack" }[doc.document_type];
+      link.append(translatedElement("span", "download"), " · ", label ? translatedElement("span", label) : doc.document_type);
       detail.append(link, document.createElement("br"));
     }
+    for (const policy of data.policies ?? []) {
+      const link = document.createElement("a");
+      link.href = base + "/policies/" + encodeURIComponent(policy.id);
+      link.download = "policy-" + policy.policy_year + ".pdf";
+      link.append(translatedElement("span", "download"), " · ", translatedElement("span", "policyYear"), " " + policy.policy_year);
+      detail.append(link, document.createElement("br"));
+    }
+    if (currentUser.role === "partner" && ["waiting_payment", "payment_rejected"].includes(row.status)) {
+      renderPartnerPayment(detail, base, data.payment);
+    }
     if (data.payment?.status === "submitted") {
-      const link = document.createElement("a"); link.href = base + "/payment-receipt"; link.textContent = t("download") + " · " + t("receiptFile");
+      const link = document.createElement("a"); link.href = base + "/payment-receipt";
+      link.append(translatedElement("span", "download"), " · ", translatedElement("span", "receiptFile"));
       detail.append(link, document.createElement("br"));
       if (currentUser.role !== "partner" && (currentUser.role === "admin" || row.assigned_agent_id === currentUser.id)) {
         const reason = document.createElement("input"); reason.placeholder = t("rejectionReason"); reason.maxLength = 4000;
@@ -466,6 +612,7 @@ async function showRequest(id) {
     const canManage = currentUser.role === "admin" || (currentUser.role === "agent" && row.assigned_agent_id === currentUser.id);
     if (canManage && row.status === "payment_confirmed") {
       const options = await getJson(base + "/insurance-options");
+      if (version !== queueVersion || !currentUser) return;
       const select = document.createElement("select");
       select.setAttribute("aria-label", t("insurer"));
       for (const item of options.options) select.append(new Option(item.name, item.id));
@@ -530,7 +677,7 @@ async function showRequest(id) {
       detail.append(claim);
     }
     detail.hidden = false;
-  } catch { byId("queue-status").textContent = t("failed"); }
+  } catch { if (version === queueVersion) byId("queue-status").textContent = t("failed"); }
 }
 byId("queue-search").addEventListener("submit", event => {
   event.preventDefault(); queueQuery = new FormData(event.target).get("q")?.toString().trim() ?? "";

@@ -14,9 +14,9 @@ const fail = (status: number, error: string): Reply => ({ status, body: { succes
 
 export async function handlePartner(request: Request, env: Env): Promise<Reply | null> {
   const path = new URL(request.url).pathname;
-  if (!["/api/partner/draft", "/api/partner/insurance/price"].includes(path)) return null;
+  if (!["/api/partner/draft", "/api/partner/prices", "/api/partner/insurance/price"].includes(path)) return null;
   if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
-  const method = path.endsWith("/draft") ? ["GET", "PUT"] : ["POST"];
+  const method = path.endsWith("/draft") ? ["GET", "PUT"] : path.endsWith("/prices") ? ["GET"] : ["POST"];
   if (!method.includes(request.method)) return fail(405, "method_not_allowed");
   if (request.method !== "GET" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");
   const db = env.DB;
@@ -27,6 +27,12 @@ export async function handlePartner(request: Request, env: Env): Promise<Reply |
     if (user.role !== "partner") return fail(403, "forbidden");
     const partner = await db.prepare("SELECT id FROM partners WHERE auth_user_id=? AND is_active=1").bind(user.id).first<{ id: string }>();
     if (!partner) return fail(403, "forbidden");
+    if (path === "/api/partner/prices") {
+      const prices = await db.prepare("SELECT minimum_age,maximum_age,one_year_price_minor,two_year_price_minor " +
+        "FROM partner_price_ranges WHERE partner_id=? AND is_active=1 ORDER BY minimum_age")
+        .bind(partner.id).all();
+      return { status: 200, body: { success: true, prices: prices.results } };
+    }
     const now = Math.floor(Date.now() / 1000);
     if (request.method === "GET") {
       const draft = await db.prepare("SELECT payload,version,expires_at FROM partner_request_drafts WHERE partner_id=? AND expires_at>?")

@@ -55,6 +55,15 @@ export async function handleDownloads(request: Request, env: Env): Promise<Respo
       let allowed: { id: string } | null;
       if (area === "partner") {
         if (user.role !== "partner") return failure(403);
+        if (policyId) {
+          // Check ownership and publication at download time, even for a previously valid link.
+          const policy = await db.prepare("SELECT f.storage_path AS storage_key FROM insurance_policies f " +
+            "JOIN insurance_requests r ON r.id=f.request_id JOIN partners p ON p.id=r.partner_id " +
+            "WHERE f.id=? AND r.id=? AND r.source='partner' AND p.auth_user_id=? AND p.is_active=1 " +
+            "AND r.status='policy_available' AND f.policy_year<=r.insurance_duration_years")
+            .bind(policyId, requestId, user.id).first<{ storage_key: string }>();
+          return policy ? await download({ get: key => bucket.get!(key) }, policy.storage_key, "policy.pdf") : failure(404);
+        }
         allowed = await db.prepare("SELECT r.id FROM insurance_requests r JOIN partners p ON p.id=r.partner_id " +
           "WHERE r.id=? AND r.source='partner' AND p.auth_user_id=? AND p.is_active=1").bind(requestId, user.id).first();
       } else {

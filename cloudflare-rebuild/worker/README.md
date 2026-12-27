@@ -15,11 +15,16 @@ npm ci
 npm run preflight
 npm run typecheck
 npm test
+npm run test:journey
 npx wrangler d1 migrations apply if-sigorta-preview --local --config=wrangler.toml
 npx wrangler deploy --dry-run --config=wrangler.toml
 ```
 
 The local D1 database is separate from the remote preview. Use `npx wrangler dev` for local development. Authentication requires a locally configured `AUTH_RATE_LIMIT_KEY` secret and a matching local origin. Never commit secrets or real customer records.
+
+`npm run test:journey` runs the bundled Worker locally with a fresh, temporary D1 database and private R2 storage. It applies every migration, creates synthetic documents, checks the price, payment rejection and resubmission, publication of two policy years, downloads, logout and storage consistency. Worker requests to external services are blocked. The test needs no Cloudflare credentials.
+
+After signing in as an administrator, open the configuration checks to review the age bands with missing insurer costs, account and price coverage, and the presence of bank and contact settings. The checks never send a notification or make a transfer. The controls lead to the relevant forms. Refresh the checks after saving changes.
 
 ## Preview deployment
 
@@ -52,7 +57,7 @@ Sessions use opaque tokens stored as hashes, secure cookies, role checks and bou
 
 An administrator can issue a single-use account recovery code, valid for 30 minutes. Deliver it through an approved private channel after verifying the account holder. Redeeming it changes the password and revokes existing sessions. The code is shown once and is never sent by the application.
 
-External notifications are disabled by default. Delivery requires explicit preview configuration, provider secrets and a recipient allowlist. The webhook requires a valid provider signature. Never enable delivery to real customer recipients in this preview. Provider configuration and delivery have not been validated against live providers.
+The automated preview preflight requires both external notifications and reminders to be explicitly disabled. Future provider tests require a separate reviewed configuration, provider secrets and an allowlist of approved test recipients. The webhook requires a valid provider signature. Never enable delivery to real customer recipients in this preview. Provider configuration and delivery have not been validated against live providers.
 
 ## Data migration
 

@@ -301,7 +301,7 @@ test("D1 foundation migrations are safely re-applicable without rewriting immuta
   const db = freshDb();
   try {
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-rerun", "Rerun insurer");
-    insertRate(db, { id: "rate-rerun", minAge: 0, maxAge: 17, costMinor: 12345 });
+    insertRate(db, { id: "rate-rerun", company: "insurer-rerun", minAge: 0, maxAge: 17, costMinor: 12345 });
     db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(12346, "rate-rerun");
     const historyBefore = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
 

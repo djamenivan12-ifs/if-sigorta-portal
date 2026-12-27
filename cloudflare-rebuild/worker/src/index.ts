@@ -13,6 +13,7 @@ export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   ENABLE_PREVIEW_ADMIN_READS?: string;
+  ENABLE_PREVIEW_PUBLIC_QUOTE?: string;
   DB?: D1DatabaseLike;
   DOCUMENTS?: R2BucketLike;
 }
@@ -80,6 +81,44 @@ async function verifyStaff(request: Request, db: D1DatabaseLike): Promise<Verifi
   return identity;
 }
 
+// Mirrors the source year-based insurer age rule at Istanbul's date boundary.
+function quoteAge(birthDate: string, issueDate = new Date()): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
+  const parsed = new Date(birthDate + "T00:00:00.000Z");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== birthDate) return null;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(issueDate);
+  const part = (name: string) => parts.find(p => p.type === name)?.value ?? "";
+  const today = part("year") + "-" + part("month") + "-" + part("day");
+  const age = Number(part("year")) - Number(birthDate.slice(0, 4));
+  return birthDate <= today && age >= 0 && age <= 120 ? age : null;
+}
+
+async function readQuoteBody(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("invalid_body");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let body = "";
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) break;
+      bytes += result.value.byteLength;
+      if (bytes > 2048) {
+        await reader.cancel();
+        throw new Error("body_too_large");
+      }
+      body += decoder.decode(result.value, { stream: true });
+    }
+    body += decoder.decode();
+    return JSON.parse(body);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -93,16 +132,20 @@ const worker = {
       return response({ error: "origin_not_allowed" }, 403);
     }
 
+    const quoteEnabled = url.pathname === "/api/insurance/price" &&
+      env.APP_ENV === "preview" && env.ENABLE_PREVIEW_PUBLIC_QUOTE === "true";
+    const allowedMethods = quoteEnabled ? ["GET", "POST", "OPTIONS"] : ["GET", "OPTIONS"];
+
     if (request.method === "OPTIONS") {
       if (!allowed) return response({ error: "origin_not_allowed" }, 403);
       const requestedMethod = request.headers.get("access-control-request-method");
-      if (requestedMethod && !["GET", "OPTIONS"].includes(requestedMethod.toUpperCase())) {
+      if (requestedMethod && !allowedMethods.includes(requestedMethod.toUpperCase())) {
         return response(
           { error: "method_not_allowed" },
           405,
           origin ?? undefined,
           allowed,
-          { allow: "GET, OPTIONS" },
+          { allow: allowedMethods.join(", ") },
         );
       }
       const requestedHeaders = request.headers.get("access-control-request-headers");
@@ -124,11 +167,51 @@ const worker = {
       const headers = new Headers(securityHeaders);
       headers.set("access-control-allow-origin", origin!);
       headers.set("access-control-allow-credentials", "true");
-      headers.set("access-control-allow-methods", "GET, OPTIONS");
+      headers.set("access-control-allow-methods", allowedMethods.join(", "));
       headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
       headers.set("access-control-max-age", "600");
       headers.set("vary", "Origin");
       return new Response(null, { status: 204, headers });
+    }
+
+    // Preview quote only: never use fixture prices to serve production.
+    if (url.pathname === "/api/insurance/price") {
+      if (!quoteEnabled) return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
+      if (request.method === "GET") {
+        return response({ currency: "TRY", effectiveFrom: null, rows: [] }, 200, origin ?? undefined, allowed);
+      }
+      if (request.method !== "POST") {
+        return response({ error: "method_not_allowed" }, 405, origin ?? undefined, allowed, { allow: allowedMethods.join(", ") });
+      }
+      let body: unknown;
+      try {
+        body = await readQuoteBody(request);
+      } catch {
+        return response({ error: "invalid_body" }, 400, origin ?? undefined, allowed);
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return response({ error: "invalid_body" }, 400, origin ?? undefined, allowed);
+      }
+      const { birthDate, duration } = body as Record<string, unknown>;
+      if (typeof birthDate !== "string" || (duration !== 1 && duration !== 2)) {
+        return response({ error: "invalid_quote" }, 400, origin ?? undefined, allowed);
+      }
+      const age = quoteAge(birthDate.trim());
+      if (age === null) return response({ error: "invalid_birth_date" }, 400, origin ?? undefined, allowed);
+      if (!env.DB) return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+      try {
+        const result = await env.DB.prepare(
+          "SELECT one_year_price_minor, two_year_price_minor FROM insurance_price_ranges " +
+          "WHERE is_active = 1 AND minimum_age <= ? AND maximum_age >= ? ORDER BY minimum_age LIMIT 2"
+        ).bind(age, age).all<{ one_year_price_minor: number; two_year_price_minor: number }>();
+        if (result.results.length > 1) throw new Error("ambiguous_grid");
+        const row = result.results[0];
+        const minor = row ? (duration === 1 ? row.one_year_price_minor : row.two_year_price_minor) : null;
+        if (minor !== null && (!Number.isSafeInteger(minor) || minor <= 0)) throw new Error("invalid_price");
+        return response({ age, duration, price: minor === null ? null : minor / 100, available: minor !== null }, 200, origin ?? undefined, allowed);
+      } catch {
+        return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+      }
     }
 
     // The first protected read is deliberately disabled unless this isolated
@@ -255,9 +338,10 @@ const worker = {
               "0007_immutable_rate_history",
               "0008_immutable_accounting_ledger",
               "0009_auth_session_foundation",
+              "0010_public_price_ranges",
             ];
             const migrationRows = await env.DB.prepare(
-              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             ).bind(...requiredMigrations).all<{ id: string }>();
             const applied = new Set(migrationRows.results.map((row) => row.id));
             checks.schemaReady = requiredMigrations.every((id) => applied.has(id));

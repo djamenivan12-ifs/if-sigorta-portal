@@ -343,7 +343,7 @@ test("D1 foundation migrations are safely re-applicable without rewriting immuta
     const historyAfter = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
     assert.deepEqual({ ...historyAfter }, { ...historyBefore });
     assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rates WHERE id = ?").get("rate-rerun").real_cost_minor, 12346);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n, 9);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n, 10);
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
   } finally {
     db.close();

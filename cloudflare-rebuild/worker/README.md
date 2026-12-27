@@ -16,7 +16,7 @@ Use Node.js 24+ for the built-in test runner and TypeScript type stripping. From
 - `wrangler d1 migrations apply if-sigorta-preview --local`
 - `wrangler dev`
 - `GET /health` should return 200.
-- `GET /ready` returns 503 until D1 and R2 are reachable and all required foundation migrations (`0001_control_plane` through `0009_auth_session_foundation`) are recorded in `schema_migrations`. Migrations 0007 and 0008 make insurer rate history, accounting operations, and idempotency bindings append-only.
+- `GET /ready` returns 503 until D1 and R2 are reachable and all required foundation migrations (`0001_control_plane` through `0010_public_price_ranges`) are recorded in `schema_migrations`. Migrations 0007 and 0008 make insurer rate history, accounting operations, and idempotency bindings append-only.
 
 The automated tests cover health/readiness, missing bindings, missing required schema migrations, allowed and rejected CORS preflights, unknown routes, unsupported methods, and cache headers. They do not replace a Wrangler runtime test.
 
@@ -73,3 +73,9 @@ Never put secrets, production identifiers, customer data, or public R2 access in
 `src/r2-migration.ts` implements an internal, non-routed, write-once object copy for an approved export. It checks manifest byte length and SHA-256 against the source bytes, derives a deterministic namespaced R2 key from the source bucket and hashed path, uses the R2 conditional put (`If-None-Match: *`) plus SHA-256 integrity check, and verifies the stored bytes after upload. A replay succeeds only if the existing destination matches the manifest. An object conflict or provider error stops migration; it never overwrites or deletes any object.
 
 The current bounded implementation accepts up to 10 MiB per object and up to 4 MiB for refund proofs. Larger objects need a reviewed streaming/multipart migration path; they must not be silently skipped or truncated. The mapping from the legacy bucket/path to the derived key must be retained in the protected migration manifest and used when implementing document access. The adapter does not expose any HTTP downloads, change bucket access policy, or enable scheduling/deletion. Its tests use an in-memory provider double, not a live R2 bucket. See Cloudflare's Workers R2 API reference: https://developers.cloudflare.com/r2/api/workers/workers-api-reference/.
+
+## Public price quote (migration 0010)
+
+The source public price calculator reads `insurance_price_ranges` (not the legacy `insurance_prices` table), ignores nationality, and uses a calendar-year age in Europe/Istanbul. Migration 0010 creates the active price grid in integer minor units, preserves age bounds and timestamps, and rejects overlapping active age bands. The source's deferred multi-row boundary swap is not yet ported, so admin price-grid writes remain disabled.
+
+`GET /api/insurance/price` returns the retired-grid empty response; `POST /api/insurance/price` accepts bounded JSON containing birthDate and duration (1 or 2), returns age, duration, price and availability, and never exposes insurer costs. It is disabled unless APP_ENV=preview and ENABLE_PREVIEW_PUBLIC_QUOTE=true. No actual tariffs are seeded. The existing frontend is untouched, and public routing must stay disabled until the real grid is exported with explicit approval, reconciled, and preview runtime tests pass.

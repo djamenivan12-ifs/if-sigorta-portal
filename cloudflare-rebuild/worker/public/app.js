@@ -158,6 +158,10 @@ bindForm("quote-form", "quote-result", async (data, result) => {
   result.textContent = quote.available ? new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(quote.price) : t("unavailable");
 });
 let trackedIdentity = null, receiptOperation = null;
+const trackingCode = new URLSearchParams(location.search).get("code");
+if (trackingCode && /^[A-Z0-9-]{1,64}$/.test(trackingCode)) {
+  byId("tracking-form").elements.requestCode.value = trackingCode;
+}
 bindForm("tracking-form", "tracking-result", async (data, result) => {
   trackedIdentity = null; byId("receipt-form").hidden = true; byId("policy-actions").replaceChildren();
   const tracking = await api("/api/tracking", data);

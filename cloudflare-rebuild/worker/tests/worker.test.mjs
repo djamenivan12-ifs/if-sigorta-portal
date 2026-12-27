@@ -36,10 +36,10 @@ test("GET /ready succeeds only after D1 query and R2 list both succeed", async (
     ...env,
     DB: { prepare: (query) => {
       if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
-      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       return {
         bind: (...ids) => ({ all: async () => ({
-          results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation", "0004_rate_change_history_trigger", "0005_rate_history_actor_context", "0006_accounting_operation_idempotency", "0007_immutable_rate_history", "0008_immutable_accounting_ledger", "0009_auth_session_foundation", "0010_public_price_ranges", "0011_preview_auth_credentials", "0012_partner_identity", "0013_request_tracking_foundation", "0014_direct_request_documents", "0015_document_cleanup_queue", "0016_payment_receipt_workflow", "0017_partner_requests_and_drafts", "0018_policy_workflow", "0019_accounting_workflows", "0020_service_settings", "0021_staff_profiles", "0022_internal_notes", "0023_renewals_notifications"]
+          results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation", "0004_rate_change_history_trigger", "0005_rate_history_actor_context", "0006_accounting_operation_idempotency", "0007_immutable_rate_history", "0008_immutable_accounting_ledger", "0009_auth_session_foundation", "0010_public_price_ranges", "0011_preview_auth_credentials", "0012_partner_identity", "0013_request_tracking_foundation", "0014_direct_request_documents", "0015_document_cleanup_queue", "0016_payment_receipt_workflow", "0017_partner_requests_and_drafts", "0018_policy_workflow", "0019_accounting_workflows", "0020_service_settings", "0021_staff_profiles", "0022_internal_notes", "0023_renewals_notifications", "0024_archive_snapshots"]
             .filter((id) => ids.includes(id))
             .map((id) => ({ id })),
         }) }),
@@ -61,7 +61,7 @@ test("GET /ready remains unavailable when D1 is reachable but the required catal
     ...env,
     DB: { prepare: (query) => {
       if (query === "SELECT 1 AS ok") return { first: async () => ({ ok: 1 }) };
-      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      assert.equal(query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       return { bind: (...ids) => ({ all: async () => ({
         results: ["0001_control_plane", "0002_address_catalog", "0003_insurer_cost_rate_foundation"]
           .filter((id) => ids.includes(id))

@@ -15,7 +15,8 @@ import { handleStaffAdmin } from "./staff-admin.ts";
 import { handleNotes } from "./notes.ts";
 import { handleReports } from "./reports.ts";
 import { handleRenewals } from "./renewals.ts";
-import { handleNotifications, processNotifications, whatsappWebhook } from "./notifications.ts";
+import { handleArchives, scheduledArchives } from "./archives.ts";
+import { handleNotifications, processNotifications, queuePaymentReminders, whatsappWebhook } from "./notifications.ts";
 import { quoteAge } from "./quote.ts";
 
 interface D1StatementLike {
@@ -46,6 +47,8 @@ export interface Env {
   ENABLE_PREVIEW_DOWNLOADS?: string;
   ENABLE_PREVIEW_ACCOUNTING?: string;
   ENABLE_PREVIEW_DELIVERY?: string;
+  ENABLE_PREVIEW_REMINDERS?: string;
+  PREVIEW_REMINDERS_SINCE?: string;
   AUTH_ORIGIN?: string;
   AUTH_RATE_LIMIT_KEY?: string;
   DB?: D1DatabaseLike;
@@ -199,6 +202,8 @@ const worker = {
 
     const webhookReply = await whatsappWebhook(request, env);
     if (webhookReply) return webhookReply;
+    const archiveReply = await handleArchives(request, env);
+    if (archiveReply) return archiveReply;
     const notificationReply = await handleNotifications(request, env);
     if (notificationReply) return response(notificationReply.body, notificationReply.status, origin ?? undefined, allowed);
     const downloadReply = await handleDownloads(request, env);
@@ -434,6 +439,7 @@ const worker = {
                 "0021_staff_profiles",
                 "0022_internal_notes",
                 "0023_renewals_notifications",
+              "0024_archive_snapshots",
             ];
             const migrationRows = await env.DB.prepare(
               "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"
@@ -463,7 +469,11 @@ const worker = {
   async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
     if (env.APP_ENV !== "preview" || !env.DB || !env.DOCUMENTS?.delete) return;
     await cleanupDocuments(env.DB, { delete: keys => env.DOCUMENTS!.delete!(keys) }, Math.floor(controller.scheduledTime / 1000));
-    if (env.ENABLE_PREVIEW_DELIVERY === "true") await processNotifications(env);
+    await scheduledArchives(env, controller.scheduledTime);
+    if (env.ENABLE_PREVIEW_DELIVERY === "true") {
+      await queuePaymentReminders(env, controller.scheduledTime);
+      await processNotifications(env);
+    }
   },
 };
 

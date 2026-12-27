@@ -60,6 +60,7 @@ try {
     for (const { storage_key } of owned) {
       assert.match(storage_key, /^documents\/v1\/[0-9a-f-]{36}$/);
       wrangler("r2", "object", "delete", "if-sigorta-preview-documents/" + storage_key, "--remote", "--force", "--config=wrangler.toml");
+      sql("DELETE FROM document_integrity WHERE storage_key='" + storage_key + "'");
     }
     const rows = sql("SELECT id,client_id FROM insurance_requests WHERE source='partner' AND partner_id='" + partner + "'");
     for (const { id, client_id } of rows) {

@@ -4,6 +4,7 @@ interface Statement {bind(...v:unknown[]):Statement;first<T=unknown>():Promise<T
 interface Database extends AuthDatabase {prepare(sql:string):Statement;batch(s:Statement[]):Promise<unknown[]>}
 interface Env {
   APP_ENV:string;ENABLE_PREVIEW_AUTH?:string;ENABLE_PREVIEW_DELIVERY?:string;AUTH_ORIGIN?:string;DB?:Database;
+  ENABLE_PREVIEW_REMINDERS?:string;PREVIEW_REMINDERS_SINCE?:string;
   PREVIEW_ALLOWED_RECIPIENTS?:string;RESEND_API_KEY?:string;RESEND_FROM_EMAIL?:string;ADMIN_NOTIFICATION_EMAIL?:string;
   WHATSAPP_ACCESS_TOKEN?:string;WHATSAPP_PHONE_NUMBER_ID?:string;WHATSAPP_APP_SECRET?:string;WHATSAPP_WEBHOOK_VERIFY_TOKEN?:string;
 }
@@ -12,10 +13,10 @@ type Reply={status:number;body:Record<string,unknown>};
 const fail=(status:number,error:string):Reply=>({status,body:{success:false,error}});
 const allowed=(env:Env,value:string)=>!!value&&(env.PREVIEW_ALLOWED_RECIPIENTS??"").split(",").map(x=>x.trim().toLowerCase()).includes(value.toLowerCase());
 async function deliver(env:Env,event:Event):Promise<string>{
-  const row=await env.DB!.prepare("SELECT r.request_code,r.source,r.preferred_language,r.calculated_price_minor,c.first_name,c.last_name,"+
-    "c.whatsapp_country_code,c.whatsapp_number,p.company_name,p.whatsapp_country_code AS partner_country,p.whatsapp_number AS partner_phone "+
+  const row=await env.DB!.prepare("SELECT r.request_code,r.source,r.status,r.calculated_price_minor,r.preferred_language,c.first_name,c.last_name,"+
+    "c.whatsapp_country_code,c.whatsapp_number,p.company_name,p.preferred_language AS partner_language,p.is_active AS partner_active,p.whatsapp_country_code AS partner_country,p.whatsapp_number AS partner_phone "+
     "FROM insurance_requests r JOIN clients c ON c.id=r.client_id LEFT JOIN partners p ON p.id=r.partner_id WHERE r.id=?")
-    .bind(event.request_id).first<{request_code:string;source:string;preferred_language:string;calculated_price_minor:number;first_name:string;last_name:string;
+    .bind(event.request_id).first<{request_code:string;source:string;status:string;preferred_language:string;partner_language:string;partner_active:number;calculated_price_minor:number;first_name:string;last_name:string;
       whatsapp_country_code:string;whatsapp_number:string;company_name:string;partner_country:string;partner_phone:string}>();
   if(!row)throw Error("missing_request");
   let response:Response;
@@ -28,18 +29,53 @@ async function deliver(env:Env,event:Event):Promise<string>{
         text:"Un justificatif est disponible pour "+row.request_code+". Montant attendu : "+(row.calculated_price_minor/100).toFixed(2)+" TRY."})});
     const data=await response.json() as {id?:string};if(!response.ok||!data.id)throw Error("provider_result_unknown");return data.id;
   }
-  if(!["policy_available","partner_policy_available"].includes(event.template))throw Error("unknown_template");
-  const partner=event.template==="partner_policy_available",to=partner?row.partner_country+row.partner_phone:row.whatsapp_country_code+row.whatsapp_number;
+  const reminder=["payment_reminder","partner_payment_reminder"].includes(event.template);
+  if(!reminder&&event.template!=="policy_available"&&event.template!=="partner_policy_available")throw Error("unknown_template");
+  if(reminder){
+    if(env.ENABLE_PREVIEW_REMINDERS!=="true"||row.status!=="waiting_payment"||
+      await env.DB!.prepare("SELECT id FROM payments WHERE request_id=?").bind(event.request_id).first())throw Error("missing_request");
+  }
+  const partner=event.template.startsWith("partner_"),to=partner?row.partner_country+row.partner_phone:row.whatsapp_country_code+row.whatsapp_number;
+  if(partner&&(row.source!=="partner"||row.partner_active!==1)||!partner&&row.source!=="direct")throw Error("missing_request");
   if(!/^\d{5,25}$/.test(to)||!allowed(env,to)||!env.WHATSAPP_ACCESS_TOKEN||!/^\d+$/.test(env.WHATSAPP_PHONE_NUMBER_ID??""))throw Error("delivery_not_configured");
-  const lang=partner?"fr":["fr","en","tr"].includes(row.preferred_language)?row.preferred_language:"fr";
-  const name=partner?"partner_insurance_available_fr":"insurance_available_"+lang;
-  const params=partner?[row.company_name,row.first_name+" "+row.last_name,row.request_code]:[row.first_name||"Client",row.request_code];
+  const preferred=partner?row.partner_language:row.preferred_language;
+  const lang=partner&&!reminder?"fr":["fr","en","tr"].includes(preferred)?preferred:"fr";
+  const name=reminder?(partner?"partner_":"")+"payment_reminder_"+lang:partner?"partner_insurance_available_fr":"insurance_available_"+lang;
+  let params=partner?[row.company_name,row.first_name+" "+row.last_name,row.request_code]:[row.first_name||"Client",row.request_code];
+  if(reminder){
+    if(!env.AUTH_ORIGIN||!/^https:\/\/[a-z0-9.-]+$/i.test(env.AUTH_ORIGIN))throw Error("delivery_not_configured");
+    const link=new URL("/",env.AUTH_ORIGIN);
+    if(!partner)link.searchParams.set("code",row.request_code);
+    params=[partner?row.company_name:row.first_name||"Client",row.request_code,link.toString()];
+  }
   response=await fetch("https://graph.facebook.com/v23.0/"+env.WHATSAPP_PHONE_NUMBER_ID+"/messages",{method:"POST",signal:AbortSignal.timeout(15000),
     headers:{authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"content-type":"application/json"},
     body:JSON.stringify({messaging_product:"whatsapp",to,type:"template",biz_opaque_callback_data:event.lease_token,
       template:{name,language:{code:lang},components:[{type:"body",parameters:params.map(text=>({type:"text",text}))}]}})});
   const data=await response.json() as {messages?:{id?:string}[]};if(!response.ok||!data.messages?.[0]?.id)throw Error("provider_result_unknown");
   return data.messages[0].id;
+}
+
+// Reminders are opt-in and limited to explicitly allowlisted test recipients.
+// The unique event key prevents repeat reminders across concurrent cron runs.
+export async function queuePaymentReminders(env:Env,scheduledTime:number):Promise<void>{
+  if(env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_DELIVERY!=="true"||env.ENABLE_PREVIEW_REMINDERS!=="true"||!env.DB)return;
+  const since=Number(env.PREVIEW_REMINDERS_SINCE),now=Math.floor(scheduledTime/1000);
+  const recipients=[...new Set((env.PREVIEW_ALLOWED_RECIPIENTS??"").split(",").map(x=>x.trim()).filter(x=>/^\d{5,25}$/.test(x)))].slice(0,50);
+  if(!Number.isSafeInteger(since)||since<=0||since>now-900||!recipients.length)return;
+  const placeholders=recipients.map(()=>"?").join(",");
+  const rows=await env.DB.prepare("SELECT r.id,r.source FROM insurance_requests r JOIN clients c ON c.id=r.client_id LEFT JOIN partners p ON p.id=r.partner_id "+
+    "WHERE r.status='waiting_payment' AND unixepoch(r.created_at) BETWEEN ? AND ? "+
+    "AND (r.source='direct' OR (r.source='partner' AND p.is_active=1)) "+
+    "AND (CASE WHEN r.source='partner' THEN p.whatsapp_country_code||p.whatsapp_number ELSE c.whatsapp_country_code||c.whatsapp_number END) IN ("+placeholders+") "+
+    "AND NOT EXISTS (SELECT 1 FROM payments x WHERE x.request_id=r.id) "+
+    "AND NOT EXISTS (SELECT 1 FROM notification_outbox n WHERE n.event_key='payment-reminder:'||r.id) ORDER BY r.created_at,r.id LIMIT 3")
+    .bind(since,now-900,...recipients).all<{id:string;source:string}>();
+  if(!rows.results.length)return;
+  await env.DB.batch(rows.results.map(row=>env.DB!.prepare("INSERT OR IGNORE INTO notification_outbox(id,event_key,request_id,template) "+
+    "SELECT lower(hex(randomblob(16))),'payment-reminder:'||id,id,? FROM insurance_requests r WHERE id=? AND status='waiting_payment' "+
+    "AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.request_id=r.id)")
+    .bind(row.source==="partner"?"partner_payment_reminder":"payment_reminder",row.id)));
 }
 export async function processNotifications(env:Env):Promise<{sent:number;failed:number}>{
   if(env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_DELIVERY!=="true"||!env.DB)throw Error("delivery_disabled");

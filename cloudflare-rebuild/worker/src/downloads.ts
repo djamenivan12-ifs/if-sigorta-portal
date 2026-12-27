@@ -6,7 +6,7 @@ interface Statement {
   first<T = unknown>(): Promise<T | null>;
 }
 interface Database extends AuthDatabase { prepare(sql: string): Statement }
-export interface DownloadBucket { get(key: string): Promise<{ body: ReadableStream; size: number } | null> }
+export interface DownloadBucket { get(key: string): Promise<{ body: ReadableStream; size: number; arrayBuffer(): Promise<ArrayBuffer> } | null> }
 interface Env {
   APP_ENV: string; ENABLE_PREVIEW_DOWNLOADS?: string; ENABLE_PREVIEW_AUTH?: string; ENABLE_PREVIEW_ACCOUNTING?: string;
   AUTH_ORIGIN?: string; AUTH_RATE_LIMIT_KEY?: string; DB?: Database; DOCUMENTS?: Partial<DownloadBucket>;

@@ -7,6 +7,9 @@ Object.assign(translations.tr,{reportsTitle:"Raporlar ve dışa aktarma",reportM
 Object.assign(translations.fr,{renewalsTitle:"Renouvellements",notificationsTitle:"Notifications",contacted:"Contacté",interested:"Intéressé"});
 Object.assign(translations.en,{renewalsTitle:"Renewals",notificationsTitle:"Notifications",contacted:"Contacted",interested:"Interested"});
 Object.assign(translations.tr,{renewalsTitle:"Yenilemeler",notificationsTitle:"Bildirimler",contacted:"İletişime geçildi",interested:"İlgileniyor"});
+Object.assign(translations.fr,{archivesTitle:"Archives des dossiers annulés",archivesDescription:"Copies vérifiées en lecture seule. Les dossiers actifs restent conservés.",createArchive:"Créer une copie vérifiée",archiveDownload:"Télécharger la copie"});
+Object.assign(translations.en,{archivesTitle:"Cancelled request archives",archivesDescription:"Verified read-only copies. Live records are retained.",createArchive:"Create verified copy",archiveDownload:"Download copy"});
+Object.assign(translations.tr,{archivesTitle:"İptal edilen başvuruların arşivi",archivesDescription:"Doğrulanmış salt okunur kopyalar. Canlı kayıtlar korunur.",createArchive:"Doğrulanmış kopya oluştur",archiveDownload:"Kopyayı indir"});
 (() => {
   const words={
     staff:["Comptes","Accounts","Hesaplar"],bank:["Coordonnées bancaires","Bank details","Banka bilgileri"],
@@ -42,6 +45,28 @@ Object.assign(translations.tr,{renewalsTitle:"Yenilemeler",notificationsTitle:"B
   const panel=by("operations-panel"),kind=by("operations-kind"),form=by("operations-form"),fields=by("operations-fields"),list=by("operations-list"),result=by("operations-result");
   let operation=null,version=0,ticket=0;
   let renewalOffset=0,sessionRole=null;
+  async function archives(){
+    const list=by("archives-list"),result=by("archives-result");list.replaceChildren();result.textContent="";
+    try{
+      const {rows,pending}=await send("/api/admin/archives","GET");
+      for(const row of pending){
+        const item=document.createElement("div"),name=document.createElement("p"),button=document.createElement("button");
+        name.textContent=row.request_code;button.type="button";button.textContent=t("createArchive");
+        button.addEventListener("click",async()=>{button.disabled=true;try{await send("/api/admin/archives/"+row.id,"POST");await archives();}
+          catch{result.textContent=label("conflict");button.disabled=false;}});item.append(name,button);list.append(item);
+      }
+      for(const row of rows){
+        const item=document.createElement("div"),link=document.createElement("a");
+        link.href="/api/admin/archives/"+row.id;link.textContent=row.request_code+" · "+t("archiveDownload")+" · "+row.created_at;
+        item.append(link);
+        for(let i=0;i<row.file_count;i++){
+          const file=document.createElement("a");file.href="/api/admin/archives/"+row.id+"/files/"+i;
+          file.textContent=" · "+label("download")+" "+(i+1);item.append(file);
+        }
+        list.append(item);
+      }
+    }catch{result.textContent=label("conflict");}
+  }
   async function renewals(){
     const list=by("renewals-list");list.replaceChildren();
     try{
@@ -162,8 +187,10 @@ Object.assign(translations.tr,{renewalsTitle:"Yenilemeler",notificationsTitle:"B
     by("reports-panel").hidden=!["admin","agent"].includes(e.detail?.role);
     by("renewals-panel").hidden=!["admin","agent"].includes(sessionRole);
     by("notifications-panel").hidden=sessionRole!=="admin";
+    by("archives-panel").hidden=sessionRole!=="admin";
     if(["admin","agent"].includes(sessionRole))renewals();else by("renewals-list").replaceChildren();
     if(sessionRole==="admin")notifications();else by("notifications-list").replaceChildren();
+    if(sessionRole==="admin")archives();else by("archives-list").replaceChildren();
     if(!panel.hidden)load();else{fields.replaceChildren();list.replaceChildren();operation=null;}
   });
   by("renewals-more").addEventListener("click",()=>{renewalOffset+=100;renewals();});

@@ -6,7 +6,7 @@
 - D1: `if-sigorta-preview`, ID `6f1cbda0-ccb3-48b0-907d-12f7a7caf63b`
 - Private R2: `if-sigorta-preview-documents`, public access disabled
 - Last deployed Worker version: `98e1963a-99fc-4cfd-a2be-716489558112`
-- Remote migrations: 0001–0016. Local migrations: 0001–0023.
+- Remote migrations: 0001–0016. Local migrations: 0001–0024.
 
 The remote Worker has been exercised with synthetic request submission, private uploads, tracking, login, role restrictions, assignment, payment receipt review and private downloads. The latest local changes have not been deployed or tested remotely.
 
@@ -18,12 +18,13 @@ The preview contains 81 provinces, 973 districts, 32,254 neighborhoods and 8 pub
 
 ## Local implementation
 
-The local Worker adds partner drafts and submissions, policy preparation, insurer cost snapshots, cash entries and refunds, price and insurer administration, service settings, staff provisioning, notes, monthly PDF reports, XLSX exports, renewals and a notification outbox. External delivery is disabled. Local tests and Wrangler's local migration and dry-run checks passed. These features still need remote verification.
+The local Worker adds partner drafts and submissions, policy preparation, insurer cost snapshots, cash entries and refunds, price and insurer administration, service settings, staff provisioning, notes, monthly PDF reports, XLSX exports, renewals and a notification outbox. It also creates verified, read-only snapshots of cancelled requests and supports opt-in, allowlisted payment reminders. External delivery is disabled. Snapshots retain live records and do not purge them. Older documents without an original recorded checksum can only be verified against their snapshot checksum. These features still need remote verification.
 
 ## Remaining work
 
-- Apply migrations 0017–0023 to the isolated preview, deploy and run the synthetic smoke tests and browser regression checks.
-- Complete and verify parity for production archives, retention and reminder routines, notification delivery and any remaining source-specific workflows. Notification provider credentials and approved test recipients are not configured.
+- Apply migrations 0017–0024 to the isolated preview, deploy and run the synthetic smoke tests and browser regression checks.
+- Complete and verify archive retention and any authorized purge procedure. The current implementation preserves live records. Verify notification delivery and reminders with approved test recipients and provider credentials. Both remain disabled by default.
+- Verify any remaining source-specific workflows and compare the deployed interface with the existing site.
 - Design and rehearse secure account enrollment or password migration, and verify role and permission mapping.
 - Prepare a consistent production export only with explicit authorization. Reconcile all tables, relationships, financial totals and R2 object hashes, and rehearse restore and rollback.
 - Review performance, abuse protection, accessibility and security in the deployed environment. Obtain explicit approval before any production writes, traffic switch or DNS change.

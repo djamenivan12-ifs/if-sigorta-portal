@@ -99,11 +99,13 @@ async function upload(request: Request, env: Env, db: Database, secret: string, 
     .bind(tokenHash, key, type, name, mime, bytes.byteLength, now + 1800, now);
   if (partnerId) await db.batch([pending, db.prepare("INSERT INTO pending_document_owners(token_sha256,partner_id) VALUES (?,?)").bind(tokenHash, partnerId)]);
   else await pending.first();
+  const checksum = await hash(bytes);
   const written = await env.DOCUMENTS.put(key, bytes, {
-    onlyIf: new Headers({ "if-none-match": "*" }), sha256: await hash(bytes),
+    onlyIf: new Headers({ "if-none-match": "*" }), sha256: checksum,
     httpMetadata: { contentType: "application/octet-stream", contentDisposition: "attachment", cacheControl: "private, no-store" },
   });
   if (!written) return error(503, "upload_failed");
+  await db.prepare("INSERT INTO document_integrity(storage_key,sha256) VALUES (?,?)").bind(key, checksum).first();
   return { status: 200, body: { success: true, uploadToken: token, documentType: type, expiresIn: 1800 } };
 }
 

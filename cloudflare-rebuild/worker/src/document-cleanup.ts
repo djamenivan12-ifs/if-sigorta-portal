@@ -45,5 +45,8 @@ export async function cleanupDocuments(db: CleanupDatabase, bucket: CleanupBucke
   }
   // A failed object deletion leaves the queue intact for the next run.
   await bucket.delete(keys);
-  await db.batch(keys.map(key => db.prepare("DELETE FROM document_cleanup_queue WHERE storage_key=?").bind(key)));
+  await db.batch(keys.flatMap(key => [
+    db.prepare("DELETE FROM document_integrity WHERE storage_key=?").bind(key),
+    db.prepare("DELETE FROM document_cleanup_queue WHERE storage_key=?").bind(key),
+  ]));
 }

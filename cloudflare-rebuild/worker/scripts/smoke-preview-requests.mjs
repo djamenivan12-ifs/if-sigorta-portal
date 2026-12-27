@@ -79,6 +79,7 @@ try {
       wrangler("r2", "object", "delete", "if-sigorta-preview-documents/" + key,
         "--remote", "--force", "--config=wrangler.toml");
       sql("DELETE FROM pending_documents WHERE token_sha256='" + digest + "'");
+      sql("DELETE FROM document_integrity WHERE storage_key='" + key + "'");
     }
   }
   console.log("Synthetic preview request cleanup completed.");

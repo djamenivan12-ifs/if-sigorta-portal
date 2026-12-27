@@ -75,6 +75,7 @@ export async function handlePolicies(request: Request, env: Env): Promise<Reply 
       const written = await bucket.put(key, file.bytes, { onlyIf: new Headers({ "if-none-match": "*" }), sha256: file.sha,
         httpMetadata: { contentType: "application/octet-stream", contentDisposition: "attachment", cacheControl: "private, no-store" } });
       if (!written) return fail(503, "upload_failed");
+      await db.prepare("INSERT INTO document_integrity(storage_key,sha256) VALUES (?,?)").bind(key, file.sha).first();
       staged.push({ year: file.year, id: objectId });
     }
     const statements = [

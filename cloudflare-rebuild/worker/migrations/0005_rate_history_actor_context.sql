@@ -27,6 +27,11 @@ WHEN OLD.min_age IS NOT NEW.min_age
   OR OLD.effective_from IS NOT NEW.effective_from
   OR OLD.is_active IS NOT NEW.is_active
 BEGIN
+  SELECT CASE
+    WHEN (SELECT actor FROM accounting_rate_actor_context WHERE singleton_id = 1) IS NULL
+    THEN RAISE(ABORT, 'rate change requires authenticated actor context')
+  END;
+
   INSERT INTO insurance_cost_rate_history (
     id, insurance_cost_rate_id, insurance_company_id, min_age, max_age,
     duration_years, real_cost_minor, effective_from, is_active, changed_by, changed_at

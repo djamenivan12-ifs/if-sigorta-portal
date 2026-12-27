@@ -16,6 +16,7 @@ import { handleNotes } from "./notes.ts";
 import { handleReports } from "./reports.ts";
 import { handleRenewals } from "./renewals.ts";
 import { handleArchives, scheduledArchives } from "./archives.ts";
+import { handleRecovery } from "./account-recovery.ts";
 import { handleNotifications, processNotifications, queuePaymentReminders, whatsappWebhook } from "./notifications.ts";
 import { quoteAge } from "./quote.ts";
 
@@ -137,7 +138,7 @@ const worker = {
     const quoteEnabled = url.pathname === "/api/insurance/price" &&
       env.APP_ENV === "preview" && env.ENABLE_PREVIEW_PUBLIC_QUOTE === "true";
     const authMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
-      ["/api/auth/login", "/api/auth/logout"].includes(url.pathname);
+      ["/api/auth/login", "/api/auth/logout", "/api/auth/recover"].includes(url.pathname);
     const trackingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_TRACKING === "true" && url.pathname === "/api/tracking";
     const requestMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_REQUESTS === "true" && ["/api/requests", "/api/requests/upload"].includes(url.pathname);
     const staffMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
@@ -155,7 +156,8 @@ const worker = {
     const accountingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_ACCOUNTING === "true" &&
       (/^\/api\/admin\/accounting\/(?:insurance-deposits|insurance-withdrawals|refunds)$/.test(url.pathname) ||
        /^\/api\/admin\/pricing\/(?:insurance-companies|insurance-cost-rates|public-prices|partner-prices)$/.test(url.pathname) ||
-       /^\/api\/admin\/settings\/(?:bank|contact)$/.test(url.pathname) || url.pathname === "/api/admin/staff");
+       /^\/api\/admin\/settings\/(?:bank|contact)$/.test(url.pathname) ||
+       /^\/api\/admin\/staff\/[^/]+\/recovery$/.test(url.pathname) || url.pathname === "/api/admin/staff");
     const notificationMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
       /^\/api\/admin\/notifications\/(?:process|retry)$/.test(url.pathname);
     const allowedMethods = partnerMutation ? ["GET", "POST", "PUT", "PATCH", "OPTIONS"] :
@@ -204,6 +206,8 @@ const worker = {
     if (webhookReply) return webhookReply;
     const archiveReply = await handleArchives(request, env);
     if (archiveReply) return archiveReply;
+    const recoveryReply = await handleRecovery(request, env);
+    if (recoveryReply) return response(recoveryReply.body, recoveryReply.status, origin ?? undefined, allowed);
     const notificationReply = await handleNotifications(request, env);
     if (notificationReply) return response(notificationReply.body, notificationReply.status, origin ?? undefined, allowed);
     const downloadReply = await handleDownloads(request, env);
@@ -440,6 +444,8 @@ const worker = {
                 "0022_internal_notes",
                 "0023_renewals_notifications",
               "0024_archive_snapshots",
+              "0025_account_recovery",
+              "0026_atomic_assignments",
             ];
             const migrationRows = await env.DB.prepare(
               "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"

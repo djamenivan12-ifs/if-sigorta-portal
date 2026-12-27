@@ -74,6 +74,15 @@
           <button data-i18n="signIn">Se connecter</button>
         </form>
         <button id="logout" hidden data-i18n="signOut">Se déconnecter</button>
+        <details>
+          <summary data-i18n="recoverTitle">Récupérer un compte</summary>
+          <form id="recovery-form">
+            <label><span data-i18n="recoveryCode">Code de récupération</span><input name="code" minlength="64" maxlength="64" autocomplete="off" required></label>
+            <label><span data-i18n="newPassword">Nouveau mot de passe</span><input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+            <button data-i18n="recoverTitle">Récupérer un compte</button>
+          </form>
+          <p id="recovery-result" role="status"></p>
+        </details>
         <p class="result" id="staff-result" role="status" aria-live="polite"></p>
       </article>
     </section>
@@ -164,6 +173,9 @@
           <button data-i18n="save">Enregistrer</button>
         </form>
         <p id="operations-result" class="result" role="status" aria-live="polite"></p>
+        <label id="recovery-output" hidden><span data-i18n="recoveryCode">Code de récupération</span>
+          <textarea id="issued-recovery-code" readonly autocomplete="off"></textarea>
+        </label>
         <div id="operations-list" class="queue-list"></div>
       </section>
       <section id="reports-panel" class="card request-card" hidden>

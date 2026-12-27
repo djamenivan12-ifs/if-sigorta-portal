@@ -62,3 +62,11 @@ test("claim and assignment require authorization and preserve concurrent ownersh
   assert.equal(f.sqlite.prepare("SELECT assigned_agent_id FROM insurance_requests WHERE id='r1'").get().assigned_agent_id, "b");
   assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM request_activity WHERE request_id='r1'").get().n, 2);
 });
+
+test("an audit failure rolls back the assignment and its operation",async t=>{
+  const f=fixture(t);
+  f.sqlite.exec("CREATE TRIGGER reject_test_activity BEFORE INSERT ON request_activity BEGIN SELECT RAISE(ABORT,'test failure'); END;");
+  assert.equal((await f.call("a","/api/admin/requests/r1/claim","POST")).status,409);
+  assert.equal(f.sqlite.prepare("SELECT assigned_agent_id FROM insurance_requests WHERE id='r1'").get().assigned_agent_id,null);
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM request_assignment_operations").get().n,0);
+});

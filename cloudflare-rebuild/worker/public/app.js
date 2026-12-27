@@ -162,6 +162,16 @@ const trackingCode = new URLSearchParams(location.search).get("code");
 if (trackingCode && /^[A-Z0-9-]{1,64}$/.test(trackingCode)) {
   byId("tracking-form").elements.requestCode.value = trackingCode;
 }
+Object.assign(translations.fr,{recoverTitle:"Récupérer un compte",recoveryCode:"Code de récupération",newPassword:"Nouveau mot de passe",recovered:"Mot de passe modifié."});
+Object.assign(translations.en,{recoverTitle:"Recover account",recoveryCode:"Recovery code",newPassword:"New password",recovered:"Password changed."});
+Object.assign(translations.tr,{recoverTitle:"Hesabı kurtar",recoveryCode:"Kurtarma kodu",newPassword:"Yeni parola",recovered:"Parola değiştirildi."});
+byId("recovery-form").addEventListener("submit",async event=>{
+  event.preventDefault();const form=event.target,result=byId("recovery-result"),data=Object.fromEntries(new FormData(form));
+  try{
+    const response=await fetch("/api/auth/recover",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data)});
+    if(!response.ok)throw Error();form.reset();result.textContent=t("recovered");
+  }catch{result.textContent=t("failed");}
+});
 bindForm("tracking-form", "tracking-result", async (data, result) => {
   trackedIdentity = null; byId("receipt-form").hidden = true; byId("policy-actions").replaceChildren();
   const tracking = await api("/api/tracking", data);

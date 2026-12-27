@@ -10,6 +10,9 @@ Object.assign(translations.tr,{renewalsTitle:"Yenilemeler",notificationsTitle:"B
 Object.assign(translations.fr,{archivesTitle:"Archives des dossiers annulés",archivesDescription:"Copies vérifiées en lecture seule. Les dossiers actifs restent conservés.",createArchive:"Créer une copie vérifiée",archiveDownload:"Télécharger la copie"});
 Object.assign(translations.en,{archivesTitle:"Cancelled request archives",archivesDescription:"Verified read-only copies. Live records are retained.",createArchive:"Create verified copy",archiveDownload:"Download copy"});
 Object.assign(translations.tr,{archivesTitle:"İptal edilen başvuruların arşivi",archivesDescription:"Doğrulanmış salt okunur kopyalar. Canlı kayıtlar korunur.",createArchive:"Doğrulanmış kopya oluştur",archiveDownload:"Kopyayı indir"});
+Object.assign(translations.fr,{issueRecovery:"Créer un code de récupération"});
+Object.assign(translations.en,{issueRecovery:"Create recovery code"});
+Object.assign(translations.tr,{issueRecovery:"Kurtarma kodu oluştur"});
 (() => {
   const words={
     staff:["Comptes","Accounts","Hesaplar"],bank:["Coordonnées bancaires","Bank details","Banka bilgileri"],
@@ -156,6 +159,10 @@ Object.assign(translations.tr,{archivesTitle:"İptal edilen başvuruların arşi
         text.textContent=Object.entries(row).filter(([key])=>!["actor_id","proof_object_id"].includes(key)).map(([key,v])=>key+" "+(v??"")).join(" · ");
         item.append(text);
         if(k==="staff")item.append(actionButton(label("toggle"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id,active:!row.is_active,expectedActive:!!row.is_active})));
+        if(k==="staff"&&row.is_active&&row.email)item.append(actionButton(t("issueRecovery"),async()=>{
+          const data=await send(paths[k]+"/"+encodeURIComponent(row.id)+"/recovery","POST");
+          by("issued-recovery-code").value=data.code;by("recovery-output").hidden=false;
+        }));
         if(k==="withdrawals"&&!row.cancelled_at)item.append(actionButton(label("cancel"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id})));
         if(k==="refunds"&&!row.voided_at)item.append(actionButton(label("cancel"),async()=>{
           const reason=window.prompt(label("reason"));if(!reason)throw Error();return send(paths[k],"PATCH",{id:row.id,reason});}));
@@ -183,6 +190,7 @@ Object.assign(translations.tr,{archivesTitle:"İptal edilen başvuruların arşi
   });
   document.addEventListener("if-session",e=>{
     sessionRole=e.detail?.role??null;renewalOffset=0;
+    by("issued-recovery-code").value="";by("recovery-output").hidden=true;
     panel.hidden=e.detail?.role!=="admin";++ticket;
     by("reports-panel").hidden=!["admin","agent"].includes(e.detail?.role);
     by("renewals-panel").hidden=!["admin","agent"].includes(sessionRole);

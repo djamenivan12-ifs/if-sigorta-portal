@@ -35,6 +35,8 @@ export async function cleanupDocuments(db: CleanupDatabase, bucket: CleanupBucke
       "(SELECT partner_id FROM partner_request_drafts WHERE expires_at<=? LIMIT 20)").bind(now),
     db.prepare("DELETE FROM auth_rate_limits WHERE key_hash IN " +
       "(SELECT key_hash FROM auth_rate_limits WHERE window_start<? LIMIT 500)").bind(now - 86400),
+    db.prepare("DELETE FROM account_recovery_codes WHERE token_sha256 IN " +
+      "(SELECT token_sha256 FROM account_recovery_codes WHERE expires_at<? LIMIT 100)").bind(now - 86400),
   ]);
   const queued = await db.prepare("SELECT storage_key FROM document_cleanup_queue ORDER BY created_at LIMIT 20")
     .all<{ storage_key: string }>();

@@ -11,7 +11,6 @@ type Reply = { status: number; body: Record<string, unknown>; headers?: Record<s
 type Assignment = { id: string; request_code: string; assigned_agent_id: string | null; status: string };
 const fail = (status: number, error: string): Reply => ({ status, body: { success: false, error } });
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
-const claimable = "('waiting_payment','payment_review','payment_confirmed','policy_preparation')";
 
 async function smallBody(request: Request): Promise<string | null> {
   const reader = request.body?.getReader();
@@ -82,17 +81,11 @@ export async function handleStaffRequests(request: Request, env: Env): Promise<R
         if (current.assigned_agent_id && current.assigned_agent_id !== user.id) return fail(409, "already_claimed");
       }
       if (current.assigned_agent_id === target) return { status: 200, body: { success: true, unchanged: true, requestId: id, agentId: target } };
-      const updated = await db.prepare(
-        "UPDATE insurance_requests SET assigned_agent_id=?,assigned_at=CASE WHEN ? IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now') END," +
-        "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND assigned_agent_id IS ? " +
-        (action === "claim" ? "AND status IN " + claimable + " " : "") +
-        "AND (? IS NULL OR EXISTS (SELECT 1 FROM auth_identities WHERE id=? AND is_active=1 AND role IN ('admin','agent'))) RETURNING id"
-      ).bind(target, target, id, current.assigned_agent_id, target, target).first();
-      if (!updated) return fail(409, "assignment_changed");
       try {
-        await db.prepare("INSERT INTO request_activity(id,request_id,actor_id,action) VALUES (?,?,?,?)")
-          .bind(crypto.randomUUID(), id, user.id, action === "claim" ? "request_claimed" : "request_assigned").first();
-      } catch { /* An audit failure cannot reverse the completed assignment. */ }
+        // The database guard, assignment and audit event share one transaction.
+        await db.prepare("INSERT INTO request_assignment_operations(id,request_id,actor_id,previous_id,target_id,kind) VALUES (?,?,?,?,?,?)")
+          .bind(crypto.randomUUID(), id, user.id, current.assigned_agent_id, target, action).first();
+      } catch { return fail(409, "assignment_changed"); }
       return { status: 200, body: { success: true, requestId: id, agentId: target, unchanged: false } };
     }
     const access = scope(user, partner);

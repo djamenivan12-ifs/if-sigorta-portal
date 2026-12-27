@@ -39,6 +39,7 @@ const sections: Record<string, string> = {
   refundVoids: "SELECT v.* FROM client_refund_voids v JOIN client_refunds r ON r.id=v.refund_id WHERE r.request_id=? ORDER BY v.refund_id LIMIT 501",
   refundProofs: "SELECT p.id,p.storage_key,p.sha256,p.mime_type FROM refund_proof_objects p JOIN client_refunds r ON r.proof_object_id=p.id WHERE r.request_id=? AND p.state='adopted' ORDER BY p.id LIMIT 501",
   activity: "SELECT * FROM request_activity WHERE request_id=? ORDER BY id LIMIT 501",
+  assignments: "SELECT * FROM request_assignment_operations WHERE request_id=? ORDER BY id LIMIT 501",
   notes: "SELECT * FROM internal_notes WHERE request_id=? ORDER BY id LIMIT 501",
   noteRevisions: "SELECT v.* FROM internal_note_revisions v JOIN internal_notes n ON n.id=v.note_id WHERE n.request_id=? ORDER BY v.note_id,v.version LIMIT 501",
   decisions: "SELECT * FROM payment_decision_operations WHERE request_id=? ORDER BY id LIMIT 501",

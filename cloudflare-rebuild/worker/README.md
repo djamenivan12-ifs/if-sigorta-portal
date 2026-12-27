@@ -50,6 +50,8 @@ These tests create and remove synthetic records and private objects in the previ
 
 Sessions use opaque tokens stored as hashes, secure cookies, role checks and bounded login attempts. Private documents are authorized through the Worker. Administrative mutations require the exact preview origin. Prices and money use integer minor units. Rate changes and financial operations retain an audit trail.
 
+An administrator can issue a single-use account recovery code, valid for 30 minutes. Deliver it through an approved private channel after verifying the account holder. Redeeming it changes the password and revokes existing sessions. The code is shown once and is never sent by the application.
+
 External notifications are disabled by default. Delivery requires explicit preview configuration, provider secrets and a recipient allowlist. The webhook requires a valid provider signature. Never enable delivery to real customer recipients in this preview. Provider configuration and delivery have not been validated against live providers.
 
 ## Data migration

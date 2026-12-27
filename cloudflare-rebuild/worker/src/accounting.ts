@@ -1,5 +1,6 @@
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes, matchesFile, type Bucket } from "./requests.ts";
+import { summary, refundable } from "./accounting-summary.ts";
 
 interface Statement { bind(...values: unknown[]): Statement; first<T = unknown>(): Promise<T | null>; all<T = unknown>(): Promise<{ results: T[] }> }
 interface Database extends AuthDatabase { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown[]> }
@@ -38,10 +39,11 @@ const sha256 = async (b: ArrayBuffer) => Array.from(new Uint8Array(await crypto.
 
 export async function handleAccounting(request: Request, env: Env): Promise<Reply | null> {
   const path = new URL(request.url).pathname;
-  const match = path.match(/^\/api\/admin\/accounting\/(insurance-deposits|insurance-withdrawals|refunds)$/);
+  const match = path.match(/^\/api\/admin\/accounting\/(insurance-deposits|insurance-withdrawals|refunds|summary|refundable)$/);
   if (!match) return null;
   if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
   if (!["GET", "POST", "PATCH"].includes(request.method)) return fail(405, "method_not_allowed");
+  if (["summary","refundable"].includes(match[1]) && request.method !== "GET") return fail(405,"method_not_allowed");
   if (request.method !== "GET" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");
   const db = env.DB;
   if (!db) return fail(503, "service_unavailable");
@@ -52,10 +54,12 @@ export async function handleAccounting(request: Request, env: Env): Promise<Repl
     const kind = match[1];
     if (request.method === "GET") {
       const url = new URL(request.url), raw = url.searchParams.get("offset") ?? "0";
+      if(kind==="summary")return await summary(db,url.searchParams);
+      if(kind==="refundable")return await refundable(db,url.searchParams);
       if (!/^\d{1,6}$/.test(raw)) return fail(400, "invalid_pagination");
       const offset = Number(raw);
       const query = kind === "refunds"
-        ? "SELECT f.*,v.voided_at,v.actor_id AS voided_by,v.reason AS void_reason FROM client_refunds f LEFT JOIN client_refund_voids v ON v.refund_id=f.id ORDER BY f.created_at DESC,f.id DESC LIMIT 200 OFFSET ?"
+        ? "SELECT f.*,r.request_code,v.voided_at,v.actor_id AS voided_by,v.reason AS void_reason FROM client_refunds f JOIN insurance_requests r ON r.id=f.request_id LEFT JOIN client_refund_voids v ON v.refund_id=f.id ORDER BY f.created_at DESC,f.id DESC LIMIT 200 OFFSET ?"
         : "SELECT e.*,c.cancelled_at,c.actor_id AS cancelled_by FROM insurer_cash_entries e LEFT JOIN insurer_withdrawal_cancellations c ON c.entry_id=e.id " +
           "WHERE e.kind='" + (kind === "insurance-deposits" ? "deposit" : "withdrawal") + "' ORDER BY e.entry_date DESC,e.id DESC LIMIT 200 OFFSET ?";
       return { status: 200, body: { success: true, rows: (await db.prepare(query).bind(offset).all()).results } };
@@ -85,8 +89,6 @@ export async function handleAccounting(request: Request, env: Env): Promise<Repl
       if (kind === "refunds") {
         const refundId = body.id, reason = text(body.reason, 1000);
         if (!operation(refundId) || !reason) return fail(400, "invalid_body");
-        const previous = await db.prepare("SELECT refund_id FROM client_refund_voids WHERE refund_id=?").bind(refundId).first();
-        if (previous) return { status: 200, body: { success: true, id: refundId } };
         action = "void_refund"; op = "void-refund:" + refundId; payload = { id: refundId, reason };
         statements.push(db.prepare("INSERT INTO client_refund_voids(refund_id,actor_id,reason) VALUES (?,?,?)").bind(refundId, user.id, reason));
       } else if (kind === "insurance-withdrawals") {
@@ -117,7 +119,7 @@ export async function handleAccounting(request: Request, env: Env): Promise<Repl
         if (!await env.DOCUMENTS.put(key, proof.bytes, { onlyIf: new Headers({ "if-none-match": "*" }), sha256: proof.sha,
           httpMetadata: { contentType: "application/octet-stream", contentDisposition: "attachment", cacheControl: "private, no-store" } })) return fail(503, "upload_failed");
       }
-      statements[0].bind(op, paymentId, paymentId, amount, body.date, method, reason, reference, user.id, proofId);
+      statements[0]=statements[0].bind(op, paymentId, paymentId, amount, body.date, method, reason, reference, user.id, proofId);
       if (proofId) statements.push(db.prepare("UPDATE refund_proof_objects SET state='adopted' WHERE id=? AND actor_id=? AND state='staged'").bind(proofId, user.id));
     } else if (request.method === "POST") {
       const company = body.insuranceCompanyId, amount = minor(body.amount);

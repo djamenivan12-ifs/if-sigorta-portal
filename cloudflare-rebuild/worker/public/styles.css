@@ -26,3 +26,11 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:22px clamp(20
 #partner-prices table{border-collapse:collapse;margin-top:10px;width:100%;max-width:620px;font-variant-numeric:tabular-nums}
 #partner-prices th,#partner-prices td{border-bottom:1px solid #dfe7e8;padding:8px;text-align:right}
 #partner-prices th{background:#edf3f3}#partner-prices :is(th,td):first-child{text-align:left}
+#accounting-panel summary{cursor:pointer;font-weight:750;font-size:1.25rem}
+.card .summary-form{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));align-items:end}
+.summary-form label{min-width:0}.summary-totals{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr))}
+.summary-totals div{padding:14px;border-radius:12px;background:#f3f6f6}.summary-totals .summary-key{background:#eaf6cb}
+.summary-totals dt{font-size:.86rem;color:#385366}.summary-totals dd{font-weight:750;font-size:1.14rem;font-variant-numeric:tabular-nums;margin:6px 0 0;overflow-wrap:anywhere}
+#accounting-panel .summary-warning{color:#944300;font-weight:700}.queue-list button{flex-wrap:wrap;gap:3px}
+#queue-search label{min-width:0}.queue-detail form{white-space:normal}
+#refund-picker{display:grid;gap:8px;margin-top:18px}#refund-picker button{justify-self:start}

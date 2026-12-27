@@ -185,6 +185,39 @@ try {
     assert.equal(res.headers.get("cache-control"), "private, no-store");
     assert.equal(await res.text(), pdf("policy-" + year));
   }
+  const accounting="/api/admin/accounting/";
+  const readSummary=()=>json(accounting+"summary",{staff:true});
+  const summary=await readSummary();
+  assert.equal(summary.period.margin,13456);
+  const {rows:eligible}=await json(accounting+"refundable?code="+encodeURIComponent(requestCode),{staff:true});
+  assert.equal(eligible[0].remaining,23456);
+  const refundId=randomUUID();
+  const submitRefund=()=>{
+    const form=new FormData();
+    for(const [key,value] of Object.entries({paymentId:eligible[0].paymentId,operationId:refundId,
+      amount:"10.05",date:summary.today,method:"cash",reason:"Synthetic adjustment",reference:"LOCAL-TEST"}))form.set(key,value);
+    return call(accounting+"refunds",{staff:true,body:form});
+  };
+  await submitRefund();
+  await submitRefund();
+  assert.equal((await readSummary()).period.margin,12451);
+  await call(accounting+"refunds",{staff:true,method:"PATCH",json:{id:refundId,reason:"Synthetic correction"}});
+  assert.equal((await readSummary()).period.margin,13456);
+  console.log("Partial refund, duplicate protection, void and margin reconciliation passed.");
+  await db.batch(["one","two"].map(id=>db.prepare(
+    "INSERT INTO partners(id,code,company_name,manager_name,email,whatsapp_country_code,whatsapp_number) VALUES (?,?,?,'Test',?,'90','5550000000')"
+  ).bind(id,id,id,id+"@example.invalid")));
+  const grid="/api/admin/pricing/partner-grids";
+  const original=await json(grid,{staff:true});
+  assert.equal(original.partnerCount,2);
+  const submissionGrid={operationId:randomUUID(),revision:original.revision,rows:[
+    {minimum_age:0,maximum_age:120,one_year_price_minor:11500,two_year_price_minor:22500,is_active:1}
+  ]};
+  for(let i=0;i<2;i++)assert.equal((await json(grid,{staff:true,method:"PUT",json:submissionGrid})).partnerCount,2);
+  await call(grid,{staff:true,method:"PUT",json:{...submissionGrid,operationId:randomUUID()},status:409});
+  const verified=await json(grid,{staff:true});
+  assert.equal(verified.rangeCount,2);assert.deepEqual(verified.rows,submissionGrid.rows);
+  console.log("Partner grid applied to two partners, replayed and protected against stale changes.");
   await call("/api/auth/logout", { staff: true, method: "POST" });
   await call("/api/auth/session", { staff: true, status: 401 });
   console.log("Insurer cost, two policy years, protected PDF downloads and session revocation passed.");

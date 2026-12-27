@@ -35,7 +35,15 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     withdrawalDate:["Date du retrait","Withdrawal date","Çekim tarihi"],date:["Date","Date","Tarih"],
     reason:["Motif","Reason","Gerekçe"],reference:["Référence","Reference","Referans"],
     paymentMethod:["Mode de paiement","Payment method","Ödeme yöntemi"],method:["Mode","Method","Yöntem"],
-    note:["Note","Note","Not"],paymentId:["Identifiant paiement","Payment ID","Ödeme kimliği"],
+    note:["Note","Note","Not"],paymentId:["Dossier et montant remboursable","Request and refundable amount","Başvuru ve iade edilebilir tutar"],
+    refundSearch:["Référence du dossier","Request reference","Başvuru referansı"],
+    refundHint:["Sans référence, seuls les dossiers annulés avec un solde à vérifier sont proposés.","Leave blank to see cancelled requests with a balance to check.","Boş bırakıldığında bakiyesi olan iptal edilmiş başvurular gösterilir."],
+    choosePayment:["Choisir un paiement…","Select a payment…","Ödeme seçin…"],
+    noPayment:["Aucun paiement remboursable","No refundable payment","İade edilebilir ödeme yok"],
+    checkRefund:["Vérifier le solde","Check balance","Bakiyeyi kontrol et"],
+    tooMuch:["Montant supérieur au solde remboursable.","Amount exceeds the remaining balance.","Tutar iade edilebilir bakiyeyi aşıyor."],
+    confirmRefund:["Enregistrer ce remboursement dans la comptabilité de test ?","Record this refund in the test ledger?","Bu iade test muhasebesine kaydedilsin mi?"],
+    bank_transfer:["Virement","Bank transfer","Havale"],cash:["Espèces","Cash","Nakit"],card:["Carte","Card","Kart"],other:["Autre","Other","Diğer"],
     proof:["Justificatif","Proof","Belge"],saved:["Enregistré","Saved","Kaydedildi"],
     conflict:["Opération refusée. Vérifiez les valeurs et actualisez.","Operation refused. Check values and refresh.","İşlem reddedildi. Değerleri kontrol edip yenileyin."],
     toggle:["Activer / désactiver","Enable / disable","Etkinleştir / devre dışı bırak"],
@@ -175,10 +183,10 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
   function makeField(key) {
     const wrap=document.createElement("label"),caption=document.createElement("span");
     caption.textContent=label(key);
-    const input=["role","method","insuranceCompanyId"].includes(key)?document.createElement("select"):document.createElement("input");
+    const input=["role","method","insuranceCompanyId","paymentId"].includes(key)?document.createElement("select"):document.createElement("input");
     input.name=key;
     if(key==="role")for(const v of ["agent","partner","admin"])input.append(new Option(v,v));
-    if(key==="method")for(const v of ["bank_transfer","cash","card","other"])input.append(new Option(v,v));
+    if(key==="method")for(const v of ["bank_transfer","cash","card","other"])input.append(new Option(label(v),v));
     if(key==="password"){input.type="password";input.autocomplete="new-password";input.minLength=12;input.maxLength=128;}
     else if(key==="email")input.type="email";
     else if(["date","depositDate","withdrawalDate"].includes(key)){input.type="date";input.value=new Date(Date.now()+10800000).toISOString().slice(0,10);}
@@ -199,12 +207,63 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     b.addEventListener("click",async()=>{const current=ticket;b.disabled=true;try{await fn();if(current===ticket)await load();}catch{if(current===ticket)result.textContent=label("conflict");}finally{b.disabled=false;}});
     return b;
   }
+  const picker=document.createElement("form");picker.id="refund-picker";picker.hidden=true;
+  form.before(picker);
+  let selectedPayment=null,paymentTicket=0,translatePickerFields=null;
+  const money=minor=>new Intl.NumberFormat(language,{style:"currency",currency:"TRY"}).format(minor/100);
+  function refundPicker(){
+    const code=document.createElement("input"),wrap=document.createElement("label"),caption=document.createElement("span");
+    code.maxLength=64;code.autocomplete="off";
+    const hint=document.createElement("small"),search=document.createElement("button"),nav=document.createElement("div");
+    const prev=document.createElement("button"),next=document.createElement("button");
+    prev.type=next.type="button";prev.hidden=next.hidden=true;nav.className="queue-controls";
+    nav.append(prev,next);wrap.append(caption,code,hint);picker.replaceChildren(wrap,search,nav);
+    const choose=form.elements.paymentId,amount=form.elements.amount,date=form.elements.date;
+    date.max=new Date(Date.now()+10800000).toISOString().slice(0,10);
+    let offset=0,rows=[];
+    function translatePicker(){
+      caption.textContent=label("refundSearch");hint.textContent=label("refundHint");
+      search.textContent=label("checkRefund");prev.textContent=t("previous");next.textContent=t("next");
+      for(const option of form.elements.method.options)option.textContent=label(option.value);
+      const value=choose.value;
+      const prompt=new Option(label(rows.length?"choosePayment":"noPayment"),"");prompt.disabled=true;
+      choose.replaceChildren(prompt,...rows.map(r=>new Option(r.requestCode+" · "+money(r.remaining),r.paymentId)));
+      choose.value=value;
+    }
+    translatePickerFields=translatePicker;
+    function resetPayment(){
+      ++paymentTicket;selectedPayment=null;operation=null;rows=[];amount.value="";date.min="";
+      prev.hidden=next.hidden=true;choose.replaceChildren();translatePicker();
+    }
+    async function query(){
+      resetPayment();const id=paymentTicket;result.textContent="";
+      try{
+        const data=await send("/api/admin/accounting/refundable?"+new URLSearchParams({code:code.value.trim(),offset:String(offset)}),"GET");
+        if(id!==paymentTicket)return;
+        rows=data.rows;translatePicker();prev.hidden=offset===0;next.hidden=!data.more;
+        if(code.value.trim()&&rows.length===1){choose.value=rows[0].paymentId;choose.dispatchEvent(new Event("change"));}
+      }catch{if(id===paymentTicket)result.textContent=label("conflict");}
+    }
+    choose.addEventListener("change",()=>{
+      selectedPayment=rows.find(r=>r.paymentId===choose.value)??null;
+      date.min=selectedPayment?.paidOn??"";amount.value="";operation=null;
+    });
+    code.addEventListener("input",resetPayment);
+    picker.onsubmit=e=>{e.preventDefault();offset=0;query();};
+    prev.onclick=()=>{offset=Math.max(0,offset-50);query();};next.onclick=()=>{offset+=50;query();};
+    query();
+  }
+  function clearPicker(){
+    ++paymentTicket;selectedPayment=null;picker.hidden=true;picker.replaceChildren();picker.onsubmit=null;translatePickerFields=null;
+  }
   async function load() {
     const current=++ticket,k=kind.value; fields.replaceChildren();list.replaceChildren();operation=null;version=0;
     directoryRequest?.abort();insurers=new Map();
     const save=form.querySelector("button");save.disabled=true;
     result.textContent="";
     for(const key of defs[k])fields.append(makeField(key));
+    clearPicker();
+    if(k==="refunds"){picker.hidden=false;refundPicker();}
     partnerFields();
     try {
       const company=form.elements.insuranceCompanyId;
@@ -224,6 +283,9 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
           text.textContent=[owner?pricingDirectory.name(owner):row.company_id,row.entry_date,
             new Intl.NumberFormat(language,{style:"currency",currency:"TRY"}).format(row.amount_minor/100),
             row.reference,row.payment_method,row.reason,row.note,row.cancelled_at?label("cancelled"):""].filter(Boolean).join(" · ");
+        }else if(k==="refunds"){
+          text.textContent=[row.request_code,row.refund_date,money(row.amount_minor),label(row.method),
+            row.reference,row.reason,row.voided_at?label("cancelled")+" · "+row.void_reason:""].filter(Boolean).join(" · ");
         }else text.textContent=Object.entries(row).filter(([key])=>!["actor_id","proof_object_id"].includes(key)).map(([key,v])=>key+" "+(v??"")).join(" · ");
         item.append(text);
         if(k==="staff")item.append(actionButton(label("toggle"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id,active:!row.is_active,expectedActive:!!row.is_active})));
@@ -232,9 +294,13 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
           if(ticket!==current)return;
           by("issued-recovery-code").value=data.code;by("recovery-output").hidden=false;
         }));
-        if(k==="withdrawals"&&!row.cancelled_at)item.append(actionButton(label("cancel"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id})));
+        if(k==="withdrawals"&&!row.cancelled_at)item.append(actionButton(label("cancel"),async()=>{
+          await send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id});
+          document.dispatchEvent(new CustomEvent("if-accounting-saved"));
+        }));
         if(k==="refunds"&&!row.voided_at)item.append(actionButton(label("cancel"),async()=>{
-          const reason=window.prompt(label("reason"));if(!reason)throw Error();return send(paths[k],"PATCH",{id:row.id,reason});}));
+          const reason=window.prompt(label("reason"));if(!reason)throw Error();await send(paths[k],"PATCH",{id:row.id,reason});
+          document.dispatchEvent(new CustomEvent("if-accounting-saved"));}));
         if(k==="refunds"&&row.proof_object_id){const a=document.createElement("a");a.href=paths[k]+"/"+encodeURIComponent(row.id)+"/proof";a.textContent=label("download");item.append(a);}
         list.append(item);
       }
@@ -248,6 +314,13 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
   form.addEventListener("submit",async e=>{
     e.preventDefault();if(panel.hidden||form.querySelector("button").disabled)return;
     const current=ticket,k=kind.value,values=new FormData(form);
+    if(k==="refunds"){
+      const [whole,fraction=""]=String(values.get("amount")).replace(",",".").split(".");
+      const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));
+      if(!selectedPayment||selectedPayment.paymentId!==values.get("paymentId")){result.textContent=label("choosePayment");return;}
+      if(cents>selectedPayment.remaining){result.textContent=label("tooMuch");return;}
+      if(!window.confirm(label("confirmRefund")+"\n"+selectedPayment.requestCode+" · "+money(cents)))return;
+    }
     if(!operation)operation=crypto.randomUUID();
     values.set("operationId",operation);
     const button=form.querySelector("button");button.disabled=true;
@@ -259,11 +332,12 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
         await send(paths[k],k==="bank"||k==="contact"?"PUT":"POST",body);
       }
       if(current!==ticket)return;
+      if(["deposits","withdrawals","refunds"].includes(k))document.dispatchEvent(new CustomEvent("if-accounting-saved"));
       await load();if(current+1===ticket&&!result.textContent)result.textContent=label("saved");
     }catch{if(current===ticket)result.textContent=label("conflict");}finally{if(current===ticket)button.disabled=false;}
   });
   document.addEventListener("if-session",e=>{
-    ++sessionEpoch;sessionRole=e.detail?.role??null;renewalOffset=0;
+    ++sessionEpoch;clearPicker();sessionRole=e.detail?.role??null;renewalOffset=0;
     ++clientTicket;++dashboardTicket;clientOffset=0;clientQuery="";
     for(const id of ["insights-list","clients-list","clients-detail","agents-list"])by(id).replaceChildren();
     for(const id of ["insights-panel","clients-panel"])by(id).hidden=!["admin","agent"].includes(sessionRole);
@@ -306,6 +380,7 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     for(const el of fields.children)el.firstElementChild.textContent=label(el.dataset.key);
     const company=form.elements.insuranceCompanyId;
     if(company)pricingDirectory.populate(company,insurers,company.value);
+    translatePickerFields?.();
   });
   document.addEventListener("if-tracking",async e=>{
     const target=by("bank-details");target.textContent="";

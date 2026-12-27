@@ -142,6 +142,7 @@ function translate() {
   document.documentElement.lang = language;
   document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-try-minor]").forEach(el => { el.textContent = formatLira(Number(el.dataset.tryMinor)); });
+  document.querySelectorAll("[data-created-at]").forEach(el => { el.textContent = queueDate(el.dataset.createdAt); });
 }
 byId("language").addEventListener("change", event => { language = event.target.value; translate(); });
 
@@ -231,7 +232,7 @@ function showSession(user) {
   currentUser = user;
   byId("quote-result").textContent = "";
   byId("request-result").textContent = "";
-  byId("queue-search").reset();
+  configureQueue(user);
   byId("partner-prices")?.remove();
   if (user?.role === "partner") renderPartnerPrices();
   document.dispatchEvent(new CustomEvent("if-session", { detail: user }));
@@ -244,7 +245,7 @@ function showSession(user) {
   byId("queue-detail").replaceChildren();
   byId("queue-detail").hidden = true;
   byId("queue-status").textContent = "";
-  if (user) { queueOffset = 0; queueQuery = ""; loadQueue(); }
+  if (user) loadQueue();
 }
 bindForm("login-form", "staff-result", async (data, result, form) => {
   await api("/api/auth/login", data);
@@ -432,7 +433,39 @@ byId("draft-load").addEventListener("click", async () => {
   } catch { result.textContent = t("failed"); }
 });
 
-let currentUser = null, queueOffset = 0, queueQuery = "", queueVersion = 0;
+Object.assign(translations.fr, {
+  queueAll: "Tous", queueSource: "Origine", queueDirect: "Client direct", queuePartner: "Partenaire",
+  queueAgent: "Responsable", queueMe: "Mes dossiers", queueUnassigned: "Sans responsable",
+  queueFrom: "Créé à partir du (Istanbul)", queueTo: "Créé jusqu’au (Istanbul)", queueReset: "Réinitialiser",
+  queueDates: "La date de fin doit être égale ou postérieure à la date de début.",
+  queueAssign: "Enregistrer l’attribution", queueSaved: "Attribution enregistrée.",
+  queueConflict: "L’attribution a changé. Rouvrez le dossier pour vérifier le responsable.",
+  queueWaiting: "Justificatif à envoyer", queueProcessing: "Assurance en préparation",
+  queueStaffSearch: "Référence, nom, WhatsApp, passeport, Kimlik ou partenaire", queuePartnerSearch: "Référence ou nom du client"
+});
+Object.assign(translations.en, {
+  queueAll: "All", queueSource: "Source", queueDirect: "Direct client", queuePartner: "Partner",
+  queueAgent: "Assigned to", queueMe: "My requests", queueUnassigned: "Unassigned",
+  queueFrom: "Created from (Istanbul)", queueTo: "Created through (Istanbul)", queueReset: "Reset",
+  queueDates: "The end date must be on or after the start date.",
+  queueAssign: "Save assignment", queueSaved: "Assignment saved.",
+  queueConflict: "The assignment changed. Reopen the request to check the assignee.",
+  queueWaiting: "Receipt needed", queueProcessing: "Insurance in preparation",
+  queueStaffSearch: "Reference, name, WhatsApp, passport, Kimlik or partner", queuePartnerSearch: "Reference or client name"
+});
+Object.assign(translations.tr, {
+  queueAll: "Tümü", queueSource: "Kaynak", queueDirect: "Doğrudan müşteri", queuePartner: "İş ortağı",
+  queueAgent: "Sorumlu", queueMe: "Başvurularım", queueUnassigned: "Atanmamış",
+  queueFrom: "İlk başvuru tarihi (İstanbul)", queueTo: "Son başvuru tarihi (İstanbul)", queueReset: "Sıfırla",
+  queueDates: "Bitiş tarihi başlangıç tarihinden önce olamaz.",
+  queueAssign: "Atamayı kaydet", queueSaved: "Atama kaydedildi.",
+  queueConflict: "Atama değişti. Sorumluyu kontrol etmek için başvuruyu tekrar açın.",
+  queueWaiting: "Dekont bekleniyor", queueProcessing: "Sigorta hazırlanıyor",
+  queueStaffSearch: "Referans, ad, WhatsApp, pasaport, kimlik veya iş ortağı", queuePartnerSearch: "Referans veya müşteri adı"
+});
+let currentUser = null, queueOffset = 0, queueQuery = "", queueVersion = 0, queueAgents = [];
+const queueSize = 20;
+const queueForm = byId("queue-search");
 const queuePath = () => currentUser?.role === "partner" ? "/api/partner/requests" : "/api/admin/requests";
 async function getJson(path) {
   const response = await fetch(path, { credentials: "same-origin" });
@@ -444,6 +477,102 @@ function translatedElement(tag, key) {
   element.dataset.i18n = key;
   element.textContent = t(key);
   return element;
+}
+function queueOption(value, key) {
+  const option = translatedElement("option", key);
+  option.value = value;
+  return option;
+}
+function configureQueue(user) {
+  queueOffset = 0; queueQuery = ""; queueAgents = [];
+  queueForm.reset();
+  const partner = user?.role === "partner";
+  const input = queueForm.elements.q, submit = queueForm.querySelector('button[data-i18n="search"]');
+  input.type = "search"; input.maxLength = partner ? 200 : 100;
+  const search = document.createElement("label");
+  search.append(translatedElement("span", partner ? "queuePartnerSearch" : "queueStaffSearch"), input);
+  queueForm.replaceChildren(search, submit);
+  if (!user) return;
+  const fields = document.createElement("div"), controls = document.createElement("div");
+  fields.className = "fields"; controls.className = "queue-controls";
+  function addField(name, key, options) {
+    const label = document.createElement("label");
+    const field = document.createElement(options ? "select" : "input");
+    field.name = name;
+    if (options) field.append(queueOption("", "queueAll"), ...options.map(([value, text]) => queueOption(value, text)));
+    else field.type = "date";
+    label.append(translatedElement("span", key), field); fields.append(label);
+  }
+  addField("status", "status", partner
+    ? [["waiting", "queueWaiting"], ["review", "payment_review"], ["processing", "queueProcessing"],
+      ["available", "policy_available"], ["cancelled", "cancelled"]]
+    : ["draft", "waiting_payment", "payment_review", "payment_confirmed", "policy_preparation",
+      "policy_available", "payment_rejected", "cancelled"].map(status => [status, status]));
+  if (!partner) {
+    addField("source", "queueSource", [["direct", "queueDirect"], ["partner", "queuePartner"]]);
+    addField("duration", "duration", [["1", "oneYear"], ["2", "twoYears"]]);
+    addField("nationality", "nationality", []);
+    addField("agent", "queueAgent", [["me", "queueMe"], ["unassigned", "queueUnassigned"]]);
+    addField("dateFrom", "queueFrom"); addField("dateTo", "queueTo");
+  }
+  const reset = translatedElement("button", "queueReset"); reset.type = "button";
+  reset.addEventListener("click", () => {
+    queueForm.reset(); queueQuery = ""; queueOffset = 0; loadQueue();
+  });
+  controls.append(submit, reset);
+  queueForm.append(fields, controls);
+}
+function refreshQueueOptions(data) {
+  if (currentUser.role === "partner") return;
+  queueAgents = currentUser.role === "admin" ? data.agents ?? [] : [];
+  function update(select, options) {
+    const previous = select.value;
+    select.querySelectorAll("option:not([data-i18n])").forEach(option => option.remove());
+    select.append(...options);
+    if (previous && ![...select.options].some(option => option.value === previous)) select.append(new Option(previous, previous));
+    select.value = previous;
+  }
+  update(queueForm.elements.nationality, (data.nationalities ?? []).map(name => new Option(name, name)));
+  update(queueForm.elements.agent, queueAgents.filter(agent => agent.id !== currentUser.id).map(agent => new Option(agent.name, agent.id)));
+}
+function queueDate(value) {
+  return new Intl.DateTimeFormat(language, { timeZone: "Europe/Istanbul", dateStyle: "short" }).format(new Date(value));
+}
+function renderAssignment(detail, base, row) {
+  const form = document.createElement("form"), label = document.createElement("label");
+  const select = document.createElement("select"), submit = translatedElement("button", "queueAssign");
+  const message = document.createElement("p"); message.setAttribute("role", "status");
+  select.name = "agentId";
+  select.append(queueOption("", "queueUnassigned"), ...queueAgents.map(agent => new Option(agent.name, agent.id)));
+  if (row.assigned_agent_id && !queueAgents.some(agent => agent.id === row.assigned_agent_id)) {
+    const previous = new Option(row.assigned_agent_id, row.assigned_agent_id); previous.disabled = true; select.append(previous);
+  }
+  const original = row.assigned_agent_id ?? "";
+  select.value = original; submit.disabled = true;
+  select.addEventListener("change", () => { submit.disabled = select.value === original; });
+  label.append(translatedElement("span", "queueAgent"), select);
+  form.append(label, submit, message); detail.append(form);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled || currentUser?.role !== "admin") return;
+    submit.disabled = true; select.disabled = true;
+    const session = sessionVersion;
+    try {
+      const response = await fetch(base + "/assign", { method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ agentId: select.value || null, expectedAgentId: original || null }) });
+      if (!form.isConnected || session !== sessionVersion) return;
+      if (response.status === 409 || response.status === 404) {
+        message.replaceChildren(translatedElement("span", "queueConflict")); return;
+      }
+      if (!response.ok) throw new Error("failed");
+      await loadQueue();
+      if (session === sessionVersion) byId("queue-status").prepend(translatedElement("span", "queueSaved"), " ");
+    } catch {
+      message.replaceChildren(translatedElement("span", "failed"));
+      submit.disabled = false; select.disabled = false;
+    }
+  });
 }
 function formatLira(minor) {
   return new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(minor / 100);
@@ -527,20 +656,39 @@ function renderPartnerPayment(detail, base, payment) {
 }
 async function loadQueue() {
   const version = ++queueVersion;
+  byId("queue-prev").disabled = true; byId("queue-next").disabled = true;
   byId("queue-list").replaceChildren();
   byId("queue-detail").hidden = true;
   byId("queue-detail").replaceChildren();
   try {
-    const data = await getJson(queuePath() + "?limit=25&offset=" + queueOffset + "&q=" + encodeURIComponent(queueQuery));
+    const params = new URLSearchParams(queueQuery);
+    params.set("limit", String(queueSize)); params.set("offset", String(queueOffset));
+    const data = await getJson(queuePath() + "?" + params);
     if (version !== queueVersion || !currentUser) return;
+    if (queueOffset && queueOffset >= data.total) {
+      queueOffset = Math.max(0, Math.ceil(data.total / queueSize) - 1) * queueSize;
+      return loadQueue();
+    }
+    refreshQueueOptions(data);
     byId("queue-status").replaceChildren(translatedElement("span", data.total ? "requestCount" : "noRequests"),
       data.total ? " · " + data.total : "");
     byId("queue-prev").disabled = queueOffset === 0;
-    byId("queue-next").disabled = queueOffset + 25 >= data.total;
+    byId("queue-next").disabled = queueOffset + queueSize >= data.total;
     for (const row of data.rows) {
       const button = document.createElement("button");
       button.type = "button";
       button.append([row.request_code, row.first_name, row.last_name].join(" · ") + " · ", translatedElement("span", row.status));
+      if (row.created_at) {
+        const date = document.createElement("time");
+        date.dateTime = date.dataset.createdAt = row.created_at; date.textContent = queueDate(row.created_at);
+        button.append(" · ", date);
+      }
+      if (currentUser.role !== "partner") {
+        button.append(" · ", translatedElement("span", row.source === "partner" ? "queuePartner" : "queueDirect"));
+        if (row.company_name) button.append(" · " + row.company_name);
+        const agent = queueAgents.find(person => person.id === row.assigned_agent_id);
+        button.append(" · ", agent?.name ?? translatedElement("span", row.assigned_agent_id ? "queueMe" : "queueUnassigned"));
+      }
       button.addEventListener("click", () => showRequest(row.id));
       byId("queue-list").append(button);
     }
@@ -564,6 +712,7 @@ async function showRequest(id) {
     text.append("\n", translatedElement("span", row.insurance_duration_years === 1 ? "oneYear" : "twoYears"), " · ", price);
     detail.replaceChildren(text);
     const base = queuePath() + "/" + encodeURIComponent(id);
+    if (currentUser.role === "admin") renderAssignment(detail, base, row);
     if (currentUser.role === "admin" || (currentUser.role === "agent" && row.assigned_agent_id === currentUser.id)) {
       renderNotes(detail, base + "/notes");
       renderNotes(detail, "/api/admin/clients/" + encodeURIComponent(row.client_id) + "/notes", "clientNotes");
@@ -679,12 +828,18 @@ async function showRequest(id) {
     detail.hidden = false;
   } catch { if (version === queueVersion) byId("queue-status").textContent = t("failed"); }
 }
-byId("queue-search").addEventListener("submit", event => {
-  event.preventDefault(); queueQuery = new FormData(event.target).get("q")?.toString().trim() ?? "";
+queueForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const filters = new URLSearchParams();
+  for (const [key, value] of new FormData(queueForm)) if (value.trim()) filters.set(key, value.trim());
+  if (filters.get("dateFrom") && filters.get("dateTo") && filters.get("dateFrom") > filters.get("dateTo")) {
+    byId("queue-status").replaceChildren(translatedElement("span", "queueDates")); return;
+  }
+  queueQuery = filters.toString();
   queueOffset = 0; loadQueue();
 });
-byId("queue-prev").addEventListener("click", () => { queueOffset = Math.max(0, queueOffset - 25); loadQueue(); });
-byId("queue-next").addEventListener("click", () => { queueOffset += 25; loadQueue(); });
+byId("queue-prev").addEventListener("click", () => { queueOffset = Math.max(0, queueOffset - queueSize); loadQueue(); });
+byId("queue-next").addEventListener("click", () => { queueOffset += queueSize; loadQueue(); });
 
 Object.assign(translations.fr,{notes:"Notes du dossier",clientNotes:"Notes du client",addNote:"Ajouter une note",edit:"Modifier",remove:"Supprimer"});
 Object.assign(translations.en,{notes:"Request notes",clientNotes:"Client notes",addNote:"Add a note",edit:"Edit",remove:"Delete"});

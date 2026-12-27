@@ -26,6 +26,14 @@ The local D1 database is separate from the remote preview. Use `npx wrangler dev
 
 After signing in as an administrator, open the configuration checks to review the age bands with missing insurer costs, account and price coverage, and the presence of bank and contact settings. The checks never send a notification or make a transfer. The controls lead to the relevant forms. Refresh the checks after saving changes.
 
+## Preview workflows
+
+The professional request list supports searches, dates in Istanbul, status, source, duration, nationality and assignment. Agents see their own and unassigned requests. Administrators can assign or release a request. Partner searches use a restricted set of fields on their own requests.
+
+The partner grid editor can copy a public or partner price grid into a draft. Selecting all partners includes inactive partners. Review the number of affected partners and bands before confirming a replacement. The API checks the complete selected snapshot again in the D1 transaction. A conflicting edit requires a fresh comparison. An oversized combined grid may require updates by individual partner.
+
+The administrator accounting panel filters payments and refunds over an inclusive Istanbul period. It uses the current policy status to identify issued policies and the payment confirmation date for the period cost. Insurer deposits, active withdrawals and costs consumed are cumulative through today. This is a current balance, not a reconstruction of an earlier closing balance. Check flagged items before relying on totals. Find eligible refunds by request reference, or leave the reference empty to list cancelled requests with an outstanding payment. The ledger records a refund, without transferring money.
+
 ## Preview deployment
 
 The configuration targets only `if-sigorta-api-preview`, D1 `if-sigorta-preview` and the private R2 bucket `if-sigorta-preview-documents`. No custom domain or production route is configured. Check the account and configuration before each remote operation.

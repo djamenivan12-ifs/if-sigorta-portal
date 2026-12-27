@@ -63,6 +63,36 @@ test("claim and assignment require authorization and preserve concurrent ownersh
   assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM request_activity WHERE request_id='r1'").get().n, 2);
 });
 
+test("queue filters respect Istanbul boundaries, combined criteria and role visibility",async t=>{
+  const f=fixture(t);
+  f.sqlite.exec("UPDATE insurance_requests SET created_at=CASE id WHEN 'r1' THEN '2025-01-31T21:00:00Z' WHEN 'r2' THEN '2025-02-01T20:59:59.999Z' ELSE '2025-02-01T21:00:00Z' END");
+  const list=async (user,params)=>(await f.call(user,"/api/"+(user==="p"?"partner":"admin")+"/requests?"+params)).json();
+  const q="dateFrom=2025-02-01&dateTo=2025-02-01&source=direct&duration=1&nationality=TR&status=waiting_payment";
+  const admin=await list("admin",q);
+  assert.deepEqual(admin.rows.map(r=>r.id),["r2","r1"]);
+  assert.deepEqual(admin.nationalities,["TR"]);
+  assert.deepEqual((await list("a",q)).rows.map(r=>r.id),["r1"]);
+  assert.equal((await list("a",q+"&agent=b")).total,0);
+  assert.equal((await list("b",q+"&agent=me")).total,1);
+  assert.equal((await list("admin","q=TEST3")).total,1);
+  assert.equal((await list("admin","q=%2B90%205550000000")).total,3);
+  const partner=await list("p","status=waiting");
+  assert.deepEqual(partner.rows.map(r=>r.id),["r3"]);
+  assert.equal("agents" in partner,false);assert.equal("assigned_agent_id" in partner.rows[0],false);
+  assert.equal((await list("p","q=TEST3")).total,0);
+  assert.equal((await f.call("p","/api/partner/requests?agent=b")).status,400);
+  for(const query of ["dateFrom=2025-02-30","dateFrom=2025-03-01&dateTo=2025-01-01","duration=3","status=fake"])
+    assert.equal((await f.call("admin","/api/admin/requests?"+query)).status,400);
+});
+
+test("a stale browser tab cannot overwrite an assignment",async t=>{
+  const f=fixture(t);
+  await f.call("a","/api/admin/requests/r1/claim","POST");
+  const change=expectedAgentId=>f.call("admin","/api/admin/requests/r1/assign","PATCH",{agentId:"b",expectedAgentId});
+  assert.equal((await change(null)).status,409);assert.equal((await change("a")).status,200);
+  assert.equal(f.sqlite.prepare("SELECT assigned_agent_id FROM insurance_requests WHERE id='r1'").get().assigned_agent_id,"b");
+});
+
 test("an audit failure rolls back the assignment and its operation",async t=>{
   const f=fixture(t);
   f.sqlite.exec("CREATE TRIGGER reject_test_activity BEFORE INSERT ON request_activity BEGIN SELECT RAISE(ABORT,'test failure'); END;");

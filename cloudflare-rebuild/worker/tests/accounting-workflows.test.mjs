@@ -193,3 +193,79 @@ test("refunds adopt private proof, limit the amount and preserve void history", 
   assert.equal((await call("refunds","admin","PATCH",{id:op,reason:"Correction"})).status,200);
   assert.equal(sql.prepare("SELECT count(*) n FROM client_refund_voids").get().n,1);
 });
+
+test("accounting reads are admin-only and reject invalid periods or unknown companies",async t=>{
+  const {call}=fixture(t);
+  for(const endpoint of ["summary","refundable"]){
+    assert.equal((await call(endpoint,"unknown")).status,401);
+    assert.equal((await call(endpoint,"agent")).status,403);
+    assert.equal((await call(endpoint,"admin","POST",{})).status,405);
+    assert.match((await call(endpoint,"admin")).headers.get("cache-control"),/no-store/);
+  }
+  for(const filter of ["from=2024-02-30","from=2024-02-01&to=2024-01-31","to=2999-01-01","company=bad%20id"])
+    assert.equal((await call("summary?"+filter,"admin")).status,400);
+  assert.equal((await call("summary?company=nonexistent","admin")).status,404);
+});
+
+test("confirmed receipts and margin are separate from insurer movements and provisional costs",async t=>{
+  const {sql,call}=fixture(t);
+  const summary=async(filter="")=>(await call("summary"+filter,"admin")).json();
+  sql.exec("UPDATE payments SET verified_at='2024-01-31T21:00:00.000Z';"+
+    "UPDATE insurance_requests SET status='policy_preparation',insurance_company_id='company',"+
+    "actual_insurance_cost_minor=4000,insurance_company_selected_at='2024-02-02T00:00:00Z';"+
+    "INSERT INTO insurance_companies(id,name) VALUES ('other','Other')");
+  const deposit={operationId:randomUUID(),insuranceCompanyId:"company",amount:"200.00",depositDate:"2024-01-01"};
+  assert.equal((await call("insurance-deposits","admin","POST",deposit)).status,200);
+  const withdrawal={operationId:randomUUID(),insuranceCompanyId:"company",amount:"50",withdrawalDate:"2024-02-01",reason:"Test"};
+  assert.equal((await call("insurance-withdrawals","admin","POST",withdrawal)).status,200);
+  const period="?company=company&from=2024-02-01&to=2024-02-01";
+  const prepared=await summary(period);
+  assert.equal(prepared.period.collected,12345);assert.equal(prepared.period.margin,0);
+  assert.equal(prepared.current.committed,4000);assert.equal(prepared.current.available,15000);
+  sql.exec("UPDATE insurance_requests SET status='policy_available'");
+  const issued=await summary(period);
+  assert.deepEqual(issued.period,{collected:12345,refunds:0,net:12345,policyRevenue:12345,policyCost:4000,margin:8345});
+  assert.deepEqual(issued.current,{withdrawals:5000,deposits:20000,consumed:4000,committed:0,available:11000});
+  assert.equal((await summary("?from=2024-01-01&to=2024-01-31")).period.collected,0);
+  assert.equal((await summary("?company=other")).current.available,0);
+  assert.equal((await call("insurance-withdrawals","admin","PATCH",{operationId:randomUUID(),id:withdrawal.operationId})).status,200);
+  assert.equal((await summary()).current.available,16000);
+});
+
+test("refund lookup hides contacts and tracks outstanding cancellations, partial refunds and voids",async t=>{
+  const {sql,call}=fixture(t),get=async path=>(await call(path,"admin")).json();
+  const day=new Date(Date.now()+10800000).toISOString().slice(0,10);
+  assert.equal((await get("refundable")).rows.length,0);
+  assert.deepEqual((await get("refundable?code=if-test")).rows,[{paymentId:"p",requestCode:"IF-TEST",paidOn:day,remaining:12345}]);
+  sql.exec("UPDATE insurance_requests SET status='cancelled'");
+  assert.equal((await get("summary")).checks.cancelledWithBalance,1);
+  const id=randomUUID(),body={operationId:id,paymentId:"p",date:day,amount:"23.45",method:"cash",reason:"Demo",reference:"TEST"};
+  const refund=values=>{
+    const form=new FormData();
+    for(const [k,v] of Object.entries(values))form.set(k,v);
+    return call("refunds","admin","POST",form);
+  };
+  assert.equal((await refund(body)).status,200);
+  assert.equal((await get("refundable")).rows[0].remaining,10000);
+  assert.equal((await get("summary")).period.net,10000);
+  assert.equal((await get("refunds")).rows[0].request_code,"IF-TEST");
+  const cancel=reason=>call("refunds","admin","PATCH",{id,reason});
+  assert.equal((await cancel("Correction")).status,200);
+  assert.equal((await cancel("Correction")).status,200);
+  assert.equal((await cancel("Other")).status,409);
+  assert.equal((await get("summary")).period.refunds,0);
+  assert.equal((await get("refundable")).rows[0].remaining,12345);
+  assert.equal((await refund({...body,operationId:randomUUID(),amount:"123.45"})).status,200);
+  assert.equal((await get("refundable")).rows.length,0);
+  assert.equal((await get("summary")).checks.cancelledWithBalance,0);
+});
+
+test("missing costs, missing payment dates and unconfirmed policies cannot imply a known margin",async t=>{
+  const {sql,call}=fixture(t);
+  sql.exec("UPDATE insurance_requests SET status='policy_available';UPDATE payments SET verified_at=NULL");
+  const data=await (await call("summary","admin")).json();
+  assert.equal(data.period.net,null);assert.equal(data.period.margin,null);assert.equal(data.current.available,null);
+  assert.equal(data.checks.undatedPayments,1);assert.equal(data.checks.incompleteCosts,1);
+  sql.exec("UPDATE payments SET status='waiting'");
+  assert.equal((await (await call("summary","admin")).json()).checks.unpaidPolicies,1);
+});

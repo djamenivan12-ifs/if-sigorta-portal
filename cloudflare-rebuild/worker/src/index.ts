@@ -10,6 +10,7 @@ import { handleWorkflow } from "./request-workflow.ts";
 import { handlePolicies } from "./policies.ts";
 import { handleAccounting } from "./accounting.ts";
 import { handlePricingAdmin } from "./pricing-admin.ts";
+import { handlePriceGrids } from "./price-grids.ts";
 import { handleSettings } from "./settings.ts";
 import { handleStaffAdmin } from "./staff-admin.ts";
 import { handleNotes } from "./notes.ts";
@@ -157,7 +158,7 @@ const worker = {
       ["/api/partner/draft", "/api/partner/insurance/price", "/api/partner/requests", "/api/partner/requests/upload"].includes(url.pathname);
     const accountingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_ACCOUNTING === "true" &&
       (/^\/api\/admin\/accounting\/(?:insurance-deposits|insurance-withdrawals|refunds)$/.test(url.pathname) ||
-       /^\/api\/admin\/pricing\/(?:insurance-companies|insurance-cost-rates|public-prices|partner-prices)$/.test(url.pathname) ||
+       /^\/api\/admin\/pricing\/(?:insurance-companies|insurance-cost-rates|public-prices|partner-prices|partner-grids)$/.test(url.pathname) ||
        /^\/api\/admin\/settings\/(?:bank|contact)$/.test(url.pathname) ||
        /^\/api\/admin\/staff\/[^/]+\/recovery$/.test(url.pathname) || url.pathname === "/api/admin/staff");
     const notificationMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
@@ -220,6 +221,8 @@ const worker = {
     if (downloadReply) return downloadReply;
     const accountingReply = await handleAccounting(request, env);
     if (accountingReply) return response(accountingReply.body, accountingReply.status, origin ?? undefined, allowed);
+    const gridsReply = await handlePriceGrids(request, env);
+    if (gridsReply) return response(gridsReply.body, gridsReply.status, origin ?? undefined, allowed);
     const pricingReply = await handlePricingAdmin(request, env);
     if (pricingReply) return response(pricingReply.body, pricingReply.status, origin ?? undefined, allowed);
     const settingsReply = await handleSettings(request, env);

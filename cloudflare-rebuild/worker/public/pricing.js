@@ -136,6 +136,19 @@ Object.assign(translations.tr, {pricingTitle:"Sigortacılar ve fiyatlar",pricing
     panel.hidden=event.detail?.role!=="admin";
     if (!panel.hidden) reset(); else {clear();by("pricing-result").textContent="";}
   });
+  document.addEventListener("if-price-grids-saved",()=>{
+    if(panel.hidden||resource.value!=="partner-prices")return;
+    if(!selected && !form.elements.partner_id?.value){reset();return;}
+    by("pricing-result").textContent=[
+      "La grille a changé. Rechargez la catégorie avant d’enregistrer.",
+      "The grid changed. Reload the category before saving.",
+      "Tarife değişti. Kaydetmeden önce kategoriyi yenileyin."
+    ][["fr","en","tr"].indexOf(language)];
+    save.disabled=true;
+    const refresh=document.createElement("button");
+    refresh.type="button";refresh.textContent=["Recharger","Reload","Yenile"][["fr","en","tr"].indexOf(language)];
+    refresh.addEventListener("click",reset);by("pricing-result").append(" ",refresh);
+  });
   by("language").addEventListener("change",()=>{
     for (const option of resource.options) option.textContent=label(option.value);
     for (const caption of fields.querySelectorAll("label span")) caption.textContent=label(caption.nextElementSibling.name);

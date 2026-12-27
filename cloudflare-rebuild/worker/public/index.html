@@ -6,11 +6,14 @@
   <meta name="theme-color" content="#011a2e">
   <title>IF Sigorta | Préproduction</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/price-grids.css">
   <script src="/app.js" defer></script>
   <script src="/pricing-directory.js" defer></script>
   <script src="/pricing.js" defer></script>
   <script src="/operations.js" defer></script>
   <script src="/setup-status.js" defer></script>
+  <script src="/accounting-summary.js" defer></script>
+  <script type="module" src="/price-grids.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -160,6 +163,7 @@
         <button id="insights-refresh" type="button" data-i18n="search">Consulter</button>
         <div id="insights-list" class="queue-list"></div>
       </section>
+      <section id="accounting-panel" class="card request-card" hidden></section>
       <section id="clients-panel" class="card request-card" hidden>
         <h2 data-i18n="clientsTitle">Clients</h2>
         <form id="clients-search">
@@ -192,12 +196,13 @@
           <button type="button" id="pricing-more" hidden data-i18n="next">Suivant</button>
         </div>
       </section>
+      <section id="price-grids-panel" class="card request-card" hidden></section>
       <section id="operations-panel" class="card request-card" hidden>
         <h2 data-i18n="operationsTitle">Administration</h2>
         <label><span data-i18n="operationsCategory">Opération</span><select id="operations-kind"></select></label>
         <form id="operations-form">
           <div id="operations-fields" class="fields"></div>
-          <button data-i18n="save">Enregistrer</button>
+          <button id="operations-save" data-i18n="save">Enregistrer</button>
         </form>
         <p id="operations-result" class="result" role="status" aria-live="polite"></p>
         <label id="recovery-output" hidden><span data-i18n="recoveryCode">Code de récupération</span>

@@ -126,3 +126,41 @@ The live catalog query located the database-side entrypoints and the exact perio
 6. Add synthetic concurrency tests for two simultaneous submissions with the same passport, same Kimlik, different identity keys, same period but different duration, cancelled prior request, direct-vs-partner collision, same-partner replay, and mismatched WhatsApp.
 
 The catalog inspection reads function definitions only; it did not execute these RPCs or inspect customer records. These are production behavior findings, not evidence that the Cloudflare Worker implements them yet.
+
+
+## 10. Tracked SQL source cross-check
+
+The repository contains the two relevant migrations and their wrapper functions:
+
+- `20260930135042_direct_request_deduplication.sql`: creates the SHA-256 form fingerprint, a partial non-unique recent-fingerprint index, and the original direct-request transaction. It uses a transaction-scoped advisory lock keyed by fingerprint, searches the preceding ten minutes, requires a passport and (when applicable) both Kimlik sides before reusing a recent candidate, and inserts the client, request, document rows and activity log in one database transaction.
+- `20261207130238_prevent_duplicate_insurance_requests.sql`: adds normalized passport/Kimlik lookup indexes and `find_same_insurance_request`, then wraps direct and partner request creation with the broader identity/period check. It locks normalized identity keys in stable order, compares insurance duration and the appropriate period date, and excludes cancelled requests.
+- `20261207131257_weekly_cancelled_request_cleanup.sql` and `20261207132558_activate_weekly_cancelled_archives.sql`: the source defines the archive queue, deterministic version-1 snapshot, archive-first finalizer and scheduled dispatch. The activation migration schedules a weekly queue and a ten-minute dispatcher. This is source evidence only; the live retention cleanup described earlier remains explicitly disabled and no schedule was modified by this work.
+
+This cross-check confirms that the key logic exists in tracked SQL source. It does not by itself prove that every live function is byte-for-byte identical to these migration definitions; the production-only migration ledger entries and effective deployed definitions remain a separate reconciliation task.
+
+## 11. Acceptance matrix for the future D1 implementation
+
+These are required tests, not tests claimed to have run:
+
+| Synthetic scenario | Required result |
+|---|---|
+| Same normalized passport, same period and duration; first request active | Prevent second active dossier; apply direct/partner source-specific response rules |
+| Same Kimlik digits despite punctuation/spaces; same expiry and duration | Detect duplicate |
+| Same identity and period but different insurance duration | Do not classify as duplicate under this rule |
+| Same identity and duration but different period | Do not classify as duplicate under this rule |
+| Matching prior dossier is cancelled | Ignore it for duplicate matching |
+| Same direct form submitted twice inside ten minutes, identity/period rule has no match | Fingerprint fallback may reuse only a complete eligible dossier |
+| Same direct form after ten minutes, with no identity/period match | Recent fingerprint fallback alone must not reuse it |
+| Passport and Kimlik both supplied, concurrent requests | Lock both keys in stable order; avoid deadlock and duplicate creation |
+| Direct request collides with another partner's request and WhatsApp differs | Return tracking-required response only; never expose request code or dossier fields |
+| Partner collides with a different partner's dossier | Fail closed with a duplicate error; disclose no foreign dossier |
+| Same partner resubmits same submission ID and identical payload | Return idempotent existing result |
+| Same submission ID is replayed with changed actor or payload | Reject replay |
+| Archive object uploaded, finalization interrupted, retry starts | Verify existing object bytes/hash and safely retry finalization |
+| Request/child data changes between snapshot and finalization | Reject finalization; keep source records |
+| Temporary-copy source and target differ by one byte | Do not delete source or mark cleanup complete |
+| Cleanup lease expires during worker interruption | Reclaim safely without allowing a stale worker to finalize another lease |
+
+### Implementation boundary
+
+Do not build a superficial fingerprint-only D1 check and call it parity. The period/identity check and the ten-minute direct fingerprint fallback are different rules with different time windows and response behavior. Implement them only after the D1 request/client/partner schema, verified authentication, transaction strategy and archive/document ownership checks are ready.

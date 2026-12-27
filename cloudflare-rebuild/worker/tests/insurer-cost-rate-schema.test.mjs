@@ -283,6 +283,12 @@ test("D1 insurer cost-rate history is append-only", () => {
       () => db.prepare("DELETE FROM insurance_cost_rate_history WHERE id = ?").run(snapshot.id),
       /insurance cost rate history is immutable/i
     );
+    // REPLACE is a distinct SQLite conflict action and must not bypass append-only audit guards.
+    assert.throws(
+      () => db.prepare("INSERT OR REPLACE INTO insurance_cost_rate_history (id, insurance_cost_rate_id, insurance_company_id, min_age, max_age, duration_years, real_cost_minor, effective_from, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(snapshot.id, "rate-immutable-history", "insurer-1", 0, 17, 1, 1, "2027-01-01", 1),
+      /insurance cost rate history is immutable/i
+    );
     assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rate_history WHERE id = ?").get(snapshot.id).real_cost_minor, 12500);
     assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0007_immutable_rate_history").n, 1);
   } finally {

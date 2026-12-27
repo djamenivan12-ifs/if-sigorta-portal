@@ -20,6 +20,8 @@ The preview contains 81 provinces, 973 districts, 32,254 neighborhoods and 8 pub
 
 The local Worker adds partner drafts and submissions, policy preparation, insurer cost snapshots, cash entries and refunds, price and insurer administration, service settings, staff provisioning and account recovery, notes, monthly PDF reports, XLSX exports, renewals and a notification outbox. It also creates verified, read-only snapshots of cancelled requests and supports opt-in, allowlisted payment reminders. External delivery is disabled. Snapshots retain live records and do not purge them. Older documents without an original recorded checksum can only be verified against their snapshot checksum. These features still need remote verification.
 
+The Worker test suite passed 183 tests locally and both GitHub checks passed on the latest implementation. The dependency audit reported zero vulnerabilities for the Worker lockfile. The separate legacy application lockfile reported 20 vulnerabilities, including 2 critical and 9 high. Review and remediate these before any continued use or cutover of that application. No production dependency was changed.
+
 ## Remaining work
 
 - Apply migrations 0017–0027 to the isolated preview, deploy and run the synthetic smoke tests and browser regression checks.

@@ -74,3 +74,26 @@ Important distinction: this preparation cleanup is not the same policy as deleti
 - Inspect the exact live definitions and schedules for verified temporary-copy cleanup, policy PDF retention, and archive worker error handling.
 - Compare these behaviors with tracked migrations and deployed edge-function source before writing D1 schema or Worker routes.
 - Validate archive snapshot parity against synthetic fixtures; no production archive files or customer rows were read in this audit.
+
+
+## 6. Follow-up verification: deployed Edge Functions and cleanup guards
+
+Read-only inspection of the currently deployed Edge Function source found:
+
+- `archive-cancelled-requests` is active and uses a one-time database token. It claims a batch, reads the versioned snapshot, downloads every referenced uploaded document, policy PDF and refund proof, hashes each source object, writes a JSON manifest to the archive bucket, downloads the written object again to verify its digest, then calls finalization. On failure it records a generic error and leaves the dossier for retry. A prior archive upload is accepted only after its bytes match the expected hash.
+- The archive finalizer verifies that the supplied archive object exists and that the current snapshot still matches. Source document paths are indexed by bucket and path before the cancelled dossier is removed. This order must be preserved in D1/R2.
+- `if-document-copy-cleanup` is active. It accepts a one-time token, claims at most 20 candidates, checks that source and target are within expected paths and size bounds, downloads both objects and compares bytes, rechecks the candidate through the database, deletes the source only after the byte comparison succeeds, and calls a guarded finish function. A failed check returns the item to a blocked/retry state rather than marking it deleted.
+- `if-retention-cleanup` currently responds HTTP 410 with an explicit message that cleanup is disabled due to a storage-quota restriction. Do not re-enable or replace it as part of the migration without a separate approved retention plan.
+- The generic `document_preparations` cleanup and the verified temporary-copy cleanup are separate flows with different guards. Keep them separate in the target design.
+- The database functions for temporary-copy cleanup require a candidate in `prepared` state, a fresh `deleting` lease, expected source/request/size tuple, and post-delete verification that the source object no longer exists. A unique cleanup-log key on source path makes recording idempotent.
+
+## 7. Remaining duplicate-prevention gap
+
+The live trigger inventory for `insurance_requests` did not expose a dedicated duplicate-prevention trigger. The fingerprint function and its non-unique index are confirmed, but the full request-creation transaction/Edge Function that checks the fingerprint is not yet established by this catalog query. Do not claim the duplicate rule is fully reproduced until that caller is found in repository and deployed function source, and its race behavior is covered by tests.
+
+## 8. Next safe implementation work
+
+- Identify the deployed request-creation entrypoint that calls `direct_request_fingerprint` and compare it to the tracked repository version.
+- Recover schedule metadata only for inventory purposes; do not edit or trigger production schedules.
+- Build synthetic tests for matching normalized fingerprints, cancelled-request exclusion, concurrent duplicate submissions, archive retries after upload-but-before-finalize, snapshot mutation between read and finalize, source-document byte mismatch, and cleanup lease expiry.
+- The cleanup function currently disabled with HTTP 410 remains disabled; target migration should represent this as a guarded, explicitly disabled workflow until the owner approves a replacement policy.

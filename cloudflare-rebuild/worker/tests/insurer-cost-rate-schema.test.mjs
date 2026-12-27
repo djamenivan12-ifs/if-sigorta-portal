@@ -295,3 +295,26 @@ test("D1 insurer cost-rate history is append-only", () => {
     db.close();
   }
 });
+
+
+test("D1 foundation migrations are safely re-applicable without rewriting immutable history", () => {
+  const db = freshDb();
+  try {
+    db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-rerun", "Rerun insurer");
+    insertRate(db, { id: "rate-rerun", minAge: 0, maxAge: 17, costMinor: 12345 });
+    db.prepare("UPDATE insurance_cost_rates SET real_cost_minor = ? WHERE id = ?").run(12346, "rate-rerun");
+    const historyBefore = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
+
+    for (const file of readdirSync(migrationsDir).filter((name) => /^\\d{4}_[a-z0-9_-]+\\.sql$/.test(name)).sort()) {
+      db.exec(readFileSync(join(migrationsDir, file), "utf8"));
+    }
+
+    const historyAfter = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
+    assert.deepEqual({ ...historyAfter }, { ...historyBefore });
+    assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rates WHERE id = ?").get("rate-rerun").real_cost_minor, 12346);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n, 7);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
+});

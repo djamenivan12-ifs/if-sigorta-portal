@@ -19,10 +19,12 @@ VALUES (1, NULL);
 DROP TRIGGER IF EXISTS insurance_cost_rates_capture_history;
 
 CREATE TRIGGER insurance_cost_rates_capture_history
-BEFORE UPDATE OF min_age, max_age, real_cost_minor, effective_from, is_active
+BEFORE UPDATE OF insurance_company_id, min_age, max_age, duration_years, real_cost_minor, effective_from, is_active
 ON insurance_cost_rates
-WHEN OLD.min_age IS NOT NEW.min_age
+WHEN OLD.insurance_company_id IS NOT NEW.insurance_company_id
+  OR OLD.min_age IS NOT NEW.min_age
   OR OLD.max_age IS NOT NEW.max_age
+  OR OLD.duration_years IS NOT NEW.duration_years
   OR OLD.real_cost_minor IS NOT NEW.real_cost_minor
   OR OLD.effective_from IS NOT NEW.effective_from
   OR OLD.is_active IS NOT NEW.is_active

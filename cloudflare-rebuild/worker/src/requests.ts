@@ -206,6 +206,12 @@ async function submit(request: Request, env: Env, db: Database, secret: string, 
   const id = crypto.randomUUID(), client = crypto.randomUUID();
   const code = "IF-" + new Date(now * 1000).getUTCFullYear() + "-" + crypto.randomUUID().slice(0, 8).toUpperCase();
   const statements: Statement[] = [
+    // An address always comes from the server catalogue. Materialize the FK
+    // row in the same transaction as the client, including partner requests.
+    db.prepare("INSERT INTO neighborhoods(id,external_id,district_id,name) " +
+      "SELECT id,external_id,district_id,name FROM neighborhoods_catalog WHERE district_id=? AND id=? " +
+      "AND NOT EXISTS (SELECT 1 FROM neighborhoods WHERE id=?)")
+      .bind(district, neighborhood, neighborhood),
     db.prepare("INSERT INTO clients(id,last_name,first_name,father_name,birth_date,gender,nationality,whatsapp_country_code,whatsapp_number,province_id,district_id,neighborhood_id,street,building_number,apartment_number) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(client, last.toLocaleUpperCase("fr-FR"), first.toLocaleUpperCase("fr-FR"), father.toLocaleUpperCase("fr-FR"), p.birthDate,
         p.gender, nationality, country, phone, province, district, neighborhood, street, building, apartment),

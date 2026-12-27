@@ -74,7 +74,7 @@ test("catalog SQL failures return a generic error without leaking database detai
 });
 
 test("neighborhood lookup binds district ID and returns public fields", async () => {
-  const query = "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? AND id > ? ORDER BY id LIMIT ?";
+  const query = "SELECT id, district_id, name FROM neighborhoods_catalog WHERE district_id = ? AND id > ? ORDER BY id LIMIT ?";
   const configured = { ...env, ...catalogEnv({ [query]: [{ id: 33, district_id: 12, name: "Kızılay" }] }) };
   const response = await worker.fetch(new Request("https://api.test/api/catalog/districts/12/neighborhoods"), configured);
   assert.equal(response.status, 200);

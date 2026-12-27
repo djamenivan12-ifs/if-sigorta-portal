@@ -49,7 +49,8 @@ async function seed(db) {
       .bind(email, salt, hash),
     db.prepare("INSERT INTO provinces(id,name) VALUES (1,'Province')"),
     db.prepare("INSERT INTO districts(id,province_id,name) VALUES (10,1,'District')"),
-    db.prepare("INSERT INTO neighborhoods(id,district_id,name) VALUES (100,10,'Neighborhood')"),
+    db.prepare("INSERT INTO district_catalog(district_id,entries,entry_count) VALUES (10,?,1)")
+      .bind(JSON.stringify([[100,501,"Neighborhood"]])),
     db.prepare("INSERT INTO insurance_price_ranges(id,minimum_age,maximum_age,one_year_price_minor,two_year_price_minor) VALUES (1,0,120,12345,23456)"),
     db.prepare("INSERT INTO insurance_companies(id,name) VALUES ('company','Synthetic')"),
     db.prepare("INSERT INTO insurance_cost_rates(id,insurance_company_id,min_age,max_age,duration_years,real_cost_minor,effective_from) VALUES ('rate','company',0,120,2,10000,'2020-01-01')"),

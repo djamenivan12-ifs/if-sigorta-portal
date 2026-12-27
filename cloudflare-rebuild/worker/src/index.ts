@@ -394,7 +394,7 @@ const worker = {
             return response({ error: "invalid_pagination" }, 400, origin ?? undefined, allowed);
           }
           const result = await env.DB.prepare(
-            "SELECT id, district_id, name FROM neighborhoods WHERE district_id = ? AND id > ? ORDER BY id LIMIT ?"
+            "SELECT id, district_id, name FROM neighborhoods_catalog WHERE district_id = ? AND id > ? ORDER BY id LIMIT ?"
           ).bind(districtId, afterId, limit + 1).all<{ id: number; district_id: number; name: string }>();
           const hasMore = result.results.length > limit;
           const data = hasMore ? result.results.slice(0, limit) : result.results;
@@ -456,6 +456,7 @@ const worker = {
               "0025_account_recovery",
               "0026_atomic_assignments",
               "0027_insight_indexes",
+              "0028_district_catalog",
             ];
             const migrationRows = await env.DB.prepare(
               "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"

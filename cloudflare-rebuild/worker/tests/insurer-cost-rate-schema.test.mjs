@@ -203,7 +203,7 @@ test("accounting operation idempotency registry enforces unique keys and operati
 
     const link = db.prepare("INSERT INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)");
     link.run("payment.verify:req-1:attempt-1", "op-1");
-    assert.throws(() => link.run("payment.verify:req-1:attempt-1", "op-2"), /UNIQUE constraint failed/i);
+    assert.throws(() => link.run("payment.verify:req-1:attempt-1", "op-2"), /accounting operation idempotency keys are immutable|UNIQUE constraint failed/i);
     assert.throws(() => link.run("payment.verify:req-2:attempt-1", "op-1"), /UNIQUE constraint failed/i);
     assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operation_idempotency").get().n, 1);
     assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0006_accounting_operation_idempotency").n, 1);
@@ -343,8 +343,80 @@ test("D1 foundation migrations are safely re-applicable without rewriting immuta
     const historyAfter = db.prepare("SELECT id, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-rerun");
     assert.deepEqual({ ...historyAfter }, { ...historyBefore });
     assert.equal(db.prepare("SELECT real_cost_minor FROM insurance_cost_rates WHERE id = ?").get("rate-rerun").real_cost_minor, 12346);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n, 7);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations").get().n, 8);
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
+});
+
+
+test("D1 accounting operations are append-only, including REPLACE conflict writes", () => {
+  const db = freshDb();
+  try {
+    const payload = JSON.stringify({ requestId: "req-audit" });
+    const result = JSON.stringify({ ok: true });
+    db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)")
+      .run("op-immutable", "admin:42", "payment.verify", payload, result);
+
+    assert.throws(
+      () => db.prepare("UPDATE accounting_operations SET action = ? WHERE id = ?").run("payment.refund", "op-immutable"),
+      /accounting operations are immutable/i
+    );
+    assert.throws(
+      () => db.prepare("DELETE FROM accounting_operations WHERE id = ?").run("op-immutable"),
+      /accounting operations are immutable/i
+    );
+    assert.throws(
+      () => db.prepare("INSERT OR REPLACE INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)")
+        .run("op-immutable", "admin:99", "payment.refund", JSON.stringify({}), JSON.stringify({ changed: true })),
+      /accounting operations are immutable/i
+    );
+
+    const row = db.prepare("SELECT actor, action, payload_json, result_json FROM accounting_operations WHERE id = ?").get("op-immutable");
+    assert.deepEqual({ ...row }, { actor: "admin:42", action: "payment.verify", payload_json: payload, result_json: result });
+  } finally {
+    db.close();
+  }
+});
+
+test("D1 accounting idempotency bindings cannot be updated, deleted, or replaced", () => {
+  const db = freshDb();
+  try {
+    const payload = JSON.stringify({});
+    const result = JSON.stringify({ ok: true });
+    const op = db.prepare("INSERT INTO accounting_operations (id, actor, action, payload_json, result_json) VALUES (?, ?, ?, ?, ?)");
+    op.run("op-idem-a", "admin:42", "payment.verify", payload, result);
+    op.run("op-idem-b", "admin:42", "payment.verify", payload, result);
+    db.prepare("INSERT INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)")
+      .run("payment.verify:req-a:attempt-1", "op-idem-a");
+
+    assert.throws(
+      () => db.prepare("UPDATE accounting_operation_idempotency SET accounting_operation_id = ? WHERE operation_key = ?")
+        .run("op-idem-b", "payment.verify:req-a:attempt-1"),
+      /accounting operation idempotency keys are immutable/i
+    );
+    assert.throws(
+      () => db.prepare("DELETE FROM accounting_operation_idempotency WHERE operation_key = ?").run("payment.verify:req-a:attempt-1"),
+      /accounting operation idempotency keys are immutable/i
+    );
+    assert.throws(
+      () => db.prepare("INSERT OR REPLACE INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)")
+        .run("payment.verify:req-a:attempt-1", "op-idem-b"),
+      /accounting operation idempotency keys are immutable/i
+    );
+    assert.throws(
+      () => db.prepare("INSERT OR REPLACE INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)")
+        .run("payment.verify:req-b:attempt-1", "op-idem-a"),
+      /accounting operation idempotency keys are immutable/i
+    );
+
+    assert.equal(
+      db.prepare("SELECT accounting_operation_id FROM accounting_operation_idempotency WHERE operation_key = ?")
+        .get("payment.verify:req-a:attempt-1").accounting_operation_id,
+      "op-idem-a"
+    );
+    assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operation_idempotency").get().n, 1);
   } finally {
     db.close();
   }

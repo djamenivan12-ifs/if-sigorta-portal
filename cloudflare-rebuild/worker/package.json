@@ -4,5 +4,17 @@
   "type": "module",
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "wrangler": "4.177.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs tests/*.test.cjs",
+    "preflight": "node scripts/assert-preview-config.mjs",
+    "deploy:preview": "node scripts/assert-preview-config.mjs && wrangler deploy --config=wrangler.toml",
+    "resume:preview": "node --experimental-strip-types scripts/resume-preview.mjs --remote-preview"
   }
 }

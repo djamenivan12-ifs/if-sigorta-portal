@@ -1,0 +1,563 @@
+const translations = {
+  fr: {
+    quote: "Tarif", tracking: "Suivi", staff: "Espace professionnel", language: "Langue",
+    preview: "Préproduction · Tests uniquement", title: "Votre assurance santé en Turquie.",
+    intro: "Retrouvez les services IF Sigorta en cours de migration vers Cloudflare.",
+    trackAction: "Suivre un dossier", quoteTitle: "Calculer un tarif",
+    quoteText: "Estimez le prix selon la date de naissance et la durée.", birth: "Date de naissance",
+    duration: "Durée", oneYear: "1 an", twoYears: "2 ans", calculate: "Calculer",
+    trackTitle: "Suivre mon dossier", trackText: "Consultez l’état avec la référence et le numéro WhatsApp.",
+    reference: "Référence", country: "Indicatif", phone: "WhatsApp", search: "Consulter",
+    staffText: "Connexion des comptes de test autorisés.", email: "Adresse e-mail", password: "Mot de passe",
+    signIn: "Se connecter", signOut: "Se déconnecter", footer: "Environnement de préproduction isolé",
+    unavailable: "Aucun tarif disponible pour cette demande.", failed: "La demande a échoué.",
+    missing: "Aucun dossier correspondant.", limited: "Trop de tentatives. Réessayez plus tard.",
+    signedIn: "Session ouverte", signedOut: "Session fermée", invalid: "Identifiants invalides.",
+    status: "État", policy: "Police disponible", yes: "Oui", no: "Non",
+    waiting_payment: "En attente de paiement", payment_review: "Paiement en vérification",
+    payment_confirmed: "Paiement confirmé", policy_preparation: "Préparation de la police",
+    policy_available: "Police disponible", payment_rejected: "Paiement refusé", cancelled: "Annulé", draft: "Brouillon",
+  },
+  en: {
+    quote: "Quote", tracking: "Tracking", staff: "Staff area", language: "Language",
+    preview: "Preview · Testing only", title: "Your health insurance in Türkiye.",
+    intro: "Explore IF Sigorta services being migrated to Cloudflare.",
+    trackAction: "Track a request", quoteTitle: "Calculate a quote",
+    quoteText: "Estimate the price by birth date and duration.", birth: "Date of birth",
+    duration: "Duration", oneYear: "1 year", twoYears: "2 years", calculate: "Calculate",
+    trackTitle: "Track my request", trackText: "Check the status using your reference and WhatsApp number.",
+    reference: "Reference", country: "Country code", phone: "WhatsApp", search: "Check",
+    staffText: "Sign in with an authorized test account.", email: "Email address", password: "Password",
+    signIn: "Sign in", signOut: "Sign out", footer: "Isolated preview environment",
+    unavailable: "No quote is available for this request.", failed: "The request failed.",
+    missing: "No matching request.", limited: "Too many attempts. Try again later.",
+    signedIn: "Signed in", signedOut: "Signed out", invalid: "Invalid credentials.",
+    status: "Status", policy: "Policy available", yes: "Yes", no: "No",
+    waiting_payment: "Awaiting payment", payment_review: "Payment under review",
+    payment_confirmed: "Payment confirmed", policy_preparation: "Policy preparation",
+    policy_available: "Policy available", payment_rejected: "Payment rejected", cancelled: "Cancelled", draft: "Draft",
+  },
+  tr: {
+    quote: "Fiyat", tracking: "Takip", staff: "Personel alanı", language: "Dil",
+    preview: "Önizleme · Yalnızca test", title: "Türkiye’de sağlık sigortanız.",
+    intro: "Cloudflare’e taşınmakta olan IF Sigorta hizmetlerini keşfedin.",
+    trackAction: "Başvuruyu takip et", quoteTitle: "Fiyat hesapla",
+    quoteText: "Doğum tarihi ve süreye göre fiyatı hesaplayın.", birth: "Doğum tarihi",
+    duration: "Süre", oneYear: "1 yıl", twoYears: "2 yıl", calculate: "Hesapla",
+    trackTitle: "Başvurumu takip et", trackText: "Referans ve WhatsApp numaranızla durumu kontrol edin.",
+    reference: "Referans", country: "Ülke kodu", phone: "WhatsApp", search: "Kontrol et",
+    staffText: "Yetkili test hesaplarıyla giriş yapın.", email: "E-posta adresi", password: "Şifre",
+    signIn: "Giriş yap", signOut: "Çıkış yap", footer: "İzole önizleme ortamı",
+    unavailable: "Bu başvuru için fiyat bulunamadı.", failed: "İstek başarısız oldu.",
+    missing: "Eşleşen başvuru bulunamadı.", limited: "Çok fazla deneme. Daha sonra tekrar deneyin.",
+    signedIn: "Oturum açıldı", signedOut: "Oturum kapatıldı", invalid: "Geçersiz giriş bilgileri.",
+    status: "Durum", policy: "Poliçe mevcut", yes: "Evet", no: "Hayır",
+    waiting_payment: "Ödeme bekleniyor", payment_review: "Ödeme inceleniyor",
+    payment_confirmed: "Ödeme onaylandı", policy_preparation: "Poliçe hazırlanıyor",
+    policy_available: "Poliçe mevcut", payment_rejected: "Ödeme reddedildi", cancelled: "İptal edildi", draft: "Taslak",
+  },
+};
+Object.assign(translations.fr, {
+  cancelRequest: "Annuler le dossier", confirmCancel: "Annuler ce dossier ?", insurer: "Assureur",
+  startPolicy: "Commencer la préparation", policyStart: "Début de police", policyEnd: "Fin de police",
+  policyFile: "Police PDF, année", savePolicies: "Enregistrer les polices",
+  loadDraft: "Charger le brouillon", saveDraft: "Enregistrer le brouillon", draftSaved: "Brouillon enregistré",
+  draftLoaded: "Brouillon chargé", noDraft: "Aucun brouillon", draftConflict: "Brouillon modifié dans une autre fenêtre.",
+  receiptFile: "Justificatif de paiement", sendReceipt: "Envoyer le justificatif de test", receiptSent: "Justificatif enregistré",
+  confirmPayment: "Confirmer le paiement", rejectPayment: "Refuser le paiement", rejectionReason: "Motif du refus",
+  decisionSaved: "Décision enregistrée", download: "Télécharger", policyYear: "Police, année",
+  workspace: "Dossiers professionnels", searchLabel: "Rechercher un dossier", previous: "Précédent", next: "Suivant",
+  claim: "Prendre en charge", noRequests: "Aucun dossier.", requestCount: "Dossiers", assigned: "Dossier pris en charge",
+  newRequest: "Nouvelle demande", requestWarning: "Préproduction. Utilisez uniquement des données et documents fictifs.",
+  personal: "Informations personnelles", firstName: "Prénom", lastName: "Nom", fatherName: "Prénom du père",
+  gender: "Sexe", female: "Féminin", male: "Masculin", nationality: "Nationalité", address: "Adresse en Turquie",
+  province: "Province", district: "District", neighborhood: "Quartier", street: "Rue", building: "Numéro du bâtiment",
+  apartment: "Appartement", coverage: "Couverture et documents", passportNumber: "Numéro de passeport",
+  hasKimlik: "Kimlik", startDate: "Début de couverture", kimlikNumber: "Numéro Kimlik", kimlikExpiry: "Expiration du Kimlik",
+  passportFile: "Passeport (PDF, JPEG, PNG)", kimlikFront: "Recto Kimlik", kimlikBack: "Verso Kimlik",
+  submitRequest: "Envoyer la demande de test", requestCreated: "Demande enregistrée", catalogFailed: "Impossible de charger les adresses.",
+  invalidFile: "Choisissez un document PDF, JPEG ou PNG de 10 Mo maximum.", priceUnavailable: "Aucun tarif disponible pour cet âge.",
+  duplicate: "Une demande similaire existe déjà.", uploadFailed: "Le document n’a pas pu être envoyé."
+});
+Object.assign(translations.en, {
+  cancelRequest: "Cancel request", confirmCancel: "Cancel this request?", insurer: "Insurer",
+  startPolicy: "Start preparation", policyStart: "Policy start", policyEnd: "Policy end",
+  policyFile: "Policy PDF, year", savePolicies: "Save policies",
+  loadDraft: "Load draft", saveDraft: "Save draft", draftSaved: "Draft saved",
+  draftLoaded: "Draft loaded", noDraft: "No draft", draftConflict: "Draft changed in another window.",
+  receiptFile: "Payment receipt", sendReceipt: "Send test receipt", receiptSent: "Receipt saved",
+  confirmPayment: "Confirm payment", rejectPayment: "Reject payment", rejectionReason: "Reason for rejection",
+  decisionSaved: "Decision saved", download: "Download", policyYear: "Policy, year",
+  workspace: "Professional requests", searchLabel: "Search requests", previous: "Previous", next: "Next",
+  claim: "Claim request", noRequests: "No requests.", requestCount: "Requests", assigned: "Request claimed",
+  newRequest: "New request", requestWarning: "Preview. Use fictional data and documents only.",
+  personal: "Personal information", firstName: "First name", lastName: "Last name", fatherName: "Father's name",
+  gender: "Gender", female: "Female", male: "Male", nationality: "Nationality", address: "Address in Türkiye",
+  province: "Province", district: "District", neighborhood: "Neighborhood", street: "Street", building: "Building number",
+  apartment: "Apartment", coverage: "Coverage and documents", passportNumber: "Passport number",
+  hasKimlik: "Kimlik", startDate: "Coverage start", kimlikNumber: "Kimlik number", kimlikExpiry: "Kimlik expiry",
+  passportFile: "Passport (PDF, JPEG, PNG)", kimlikFront: "Kimlik front", kimlikBack: "Kimlik back",
+  submitRequest: "Submit test request", requestCreated: "Request saved", catalogFailed: "Unable to load addresses.",
+  invalidFile: "Choose a PDF, JPEG or PNG document up to 10 MB.", priceUnavailable: "No price is available for this age.",
+  duplicate: "A similar request already exists.", uploadFailed: "The document could not be uploaded."
+});
+Object.assign(translations.tr, {
+  cancelRequest: "Başvuruyu iptal et", confirmCancel: "Bu başvuru iptal edilsin mi?", insurer: "Sigorta şirketi",
+  startPolicy: "Hazırlığı başlat", policyStart: "Poliçe başlangıcı", policyEnd: "Poliçe bitişi",
+  policyFile: "Poliçe PDF yılı", savePolicies: "Poliçeleri kaydet",
+  loadDraft: "Taslağı yükle", saveDraft: "Taslağı kaydet", draftSaved: "Taslak kaydedildi",
+  draftLoaded: "Taslak yüklendi", noDraft: "Taslak yok", draftConflict: "Taslak başka bir pencerede değişti.",
+  receiptFile: "Ödeme dekontu", sendReceipt: "Test dekontunu gönder", receiptSent: "Dekont kaydedildi",
+  confirmPayment: "Ödemeyi onayla", rejectPayment: "Ödemeyi reddet", rejectionReason: "Ret nedeni",
+  decisionSaved: "Karar kaydedildi", download: "İndir", policyYear: "Poliçe yılı",
+  workspace: "Başvurular", searchLabel: "Başvuru ara", previous: "Önceki", next: "Sonraki",
+  claim: "Başvuruyu üstlen", noRequests: "Başvuru yok.", requestCount: "Başvurular", assigned: "Başvuru üstlenildi",
+  newRequest: "Yeni başvuru", requestWarning: "Önizleme. Yalnızca kurgusal veri ve belgeler kullanın.",
+  personal: "Kişisel bilgiler", firstName: "Ad", lastName: "Soyad", fatherName: "Baba adı",
+  gender: "Cinsiyet", female: "Kadın", male: "Erkek", nationality: "Uyruk", address: "Türkiye adresi",
+  province: "İl", district: "İlçe", neighborhood: "Mahalle", street: "Sokak", building: "Bina numarası",
+  apartment: "Daire", coverage: "Teminat ve belgeler", passportNumber: "Pasaport numarası",
+  hasKimlik: "Kimlik", startDate: "Teminat başlangıcı", kimlikNumber: "Kimlik numarası", kimlikExpiry: "Kimlik bitiş tarihi",
+  passportFile: "Pasaport (PDF, JPEG, PNG)", kimlikFront: "Kimlik ön yüzü", kimlikBack: "Kimlik arka yüzü",
+  submitRequest: "Test başvurusunu gönder", requestCreated: "Başvuru kaydedildi", catalogFailed: "Adresler yüklenemedi.",
+  invalidFile: "En fazla 10 MB boyutunda PDF, JPEG veya PNG seçin.", priceUnavailable: "Bu yaş için fiyat bulunamadı.",
+  duplicate: "Benzer bir başvuru zaten var.", uploadFailed: "Belge yüklenemedi."
+});
+let language = "fr";
+const t = key => translations[language][key] ?? key;
+const byId = id => document.getElementById(id);
+function translate() {
+  document.documentElement.lang = language;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+}
+byId("language").addEventListener("change", event => { language = event.target.value; translate(); });
+
+async function api(path, body) {
+  const response = await fetch(path, { method: "POST", credentials: "same-origin",
+    headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) throw new Error(response.status === 429 ? "limited" : response.status === 404 ? "missing" :
+    response.status === 401 ? "invalid" : "failed");
+  return data;
+}
+function bindForm(id, resultId, action) {
+  const form = byId(id), result = byId(resultId);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.textContent = "";
+    try { await action(Object.fromEntries(new FormData(form)), result, form); }
+    catch (error) { result.textContent = t(error.message); }
+    finally { button.disabled = false; }
+  });
+}
+bindForm("quote-form", "quote-result", async (data, result) => {
+  const quote = await api(currentUser?.role === "partner" ? "/api/partner/insurance/price" : "/api/insurance/price", { ...data, duration: Number(data.duration) });
+  result.textContent = quote.available ? new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(quote.price) : t("unavailable");
+});
+let trackedIdentity = null, receiptOperation = null;
+bindForm("tracking-form", "tracking-result", async (data, result) => {
+  trackedIdentity = null; byId("receipt-form").hidden = true; byId("policy-actions").replaceChildren();
+  const tracking = await api("/api/tracking", data);
+    document.dispatchEvent(new CustomEvent("if-tracking", { detail: tracking.request.status }));
+  trackedIdentity = data; receiptOperation = crypto.randomUUID();
+  result.textContent = t("status") + " · " + t(tracking.request.status) + "\n" +
+    t("policy") + " · " + t(tracking.policy.available ? "yes" : "no");
+  byId("receipt-form").hidden = !["waiting_payment", "payment_rejected"].includes(tracking.request.status);
+  for (const policy of tracking.policies ?? []) {
+    if (!policy.available) continue;
+    const button = document.createElement("button");
+    button.type = "button"; button.textContent = t("download") + " · " + t("policyYear") + " " + policy.policyYear;
+    button.addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/tracking/policy", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...trackedIdentity, policyYear: policy.policyYear }) });
+        if (!response.ok) throw new Error("failed");
+        const url = URL.createObjectURL(await response.blob()), link = document.createElement("a");
+        link.href = url; link.download = "policy-" + policy.policyYear + ".pdf"; link.click(); URL.revokeObjectURL(url);
+      } catch { result.textContent = t("failed"); }
+    });
+    byId("policy-actions").append(button);
+  }
+});
+byId("receipt-form").elements.file.addEventListener("change", () => { receiptOperation = crypto.randomUUID(); });
+bindForm("receipt-form", "tracking-result", async (data, result, form) => {
+  if (!trackedIdentity || !receiptOperation) throw new Error("failed");
+  const body = new FormData(form);
+  for (const [key, value] of Object.entries(trackedIdentity)) body.set(key, value);
+  body.set("operationId", receiptOperation);
+  const response = await fetch("/api/tracking/payment-receipt", { method: "POST", body });
+  if (!response.ok) throw new Error(response.status === 429 ? "limited" : "failed");
+  result.textContent = t("receiptSent"); form.reset(); form.hidden = true; receiptOperation = null;
+});
+function showSession(user) {
+  const wasPartner = currentUser?.role === "partner";
+  byId("login-form").hidden = !!user;
+  byId("logout").hidden = !user;
+  if (user) byId("staff-result").textContent = t("signedIn") + " · " + user.role;
+  currentUser = user;
+  document.dispatchEvent(new CustomEvent("if-session", { detail: user }));
+  byId("draft-controls").hidden = user?.role !== "partner";
+  byId("draft-result").textContent = "";
+  draftVersion = 0; submissionId = null; uploadedFiles.clear();
+  if (wasPartner && !user) { requestForm.reset(); resetSelect(districtSelect); resetSelect(neighborhoodSelect); updateKimlik(); }
+  byId("workspace").hidden = !user;
+  byId("queue-list").replaceChildren();
+  byId("queue-detail").replaceChildren();
+  byId("queue-detail").hidden = true;
+  byId("queue-status").textContent = "";
+  if (user) { queueOffset = 0; queueQuery = ""; loadQueue(); }
+}
+bindForm("login-form", "staff-result", async (data, result, form) => {
+  await api("/api/auth/login", data);
+  form.reset();
+  const response = await fetch("/api/auth/session", { credentials: "same-origin" });
+  if (!response.ok) throw new Error("failed");
+  showSession((await response.json()).user);
+});
+byId("logout").addEventListener("click", async () => {
+  try {
+    await api("/api/auth/logout", {});
+    showSession(null);
+    byId("staff-result").textContent = t("signedOut");
+  } catch (error) { byId("staff-result").textContent = t(error.message); }
+});
+fetch("/api/auth/session", { credentials: "same-origin" }).then(async response => {
+  if (response.ok) showSession((await response.json()).user);
+}).catch(() => {});
+
+const requestForm = byId("request-form");
+const field = name => requestForm.elements.namedItem(name);
+const provinceSelect = field("provinceId"), districtSelect = field("districtId"), neighborhoodSelect = field("neighborhoodId");
+let catalogVersion = 0;
+function resetSelect(select) {
+  select.replaceChildren(new Option("—", ""));
+  select.disabled = true;
+}
+function fillSelect(select, rows) {
+  select.replaceChildren(new Option("—", ""), ...rows.map(row => new Option(row.name, String(row.id))));
+  select.disabled = false;
+}
+async function catalog(path) {
+  const response = await fetch("/api/catalog/" + path);
+  if (!response.ok) throw new Error("catalogFailed");
+  return response.json();
+}
+function catalogError() { byId("request-result").textContent = t("catalogFailed"); }
+catalog("provinces").then(data => fillSelect(provinceSelect, data.data)).catch(catalogError);
+provinceSelect.addEventListener("change", async () => {
+  const version = ++catalogVersion;
+  resetSelect(districtSelect); resetSelect(neighborhoodSelect);
+  if (!provinceSelect.value) return;
+  try {
+    const data = await catalog("provinces/" + provinceSelect.value + "/districts");
+    if (version === catalogVersion) fillSelect(districtSelect, data.data);
+  } catch { if (version === catalogVersion) catalogError(); }
+});
+districtSelect.addEventListener("change", async () => {
+  const version = ++catalogVersion;
+  resetSelect(neighborhoodSelect);
+  if (!districtSelect.value) return;
+  try {
+    let cursor = 0, rows = [];
+    do {
+      const data = await catalog("districts/" + districtSelect.value + "/neighborhoods?limit=500&afterId=" + cursor);
+      if (version !== catalogVersion) return;
+      rows.push(...data.data);
+      cursor = data.pagination.nextCursor;
+    } while (cursor);
+    rows.sort((a, b) => a.name.localeCompare(b.name, "tr"));
+    fillSelect(neighborhoodSelect, rows);
+  } catch { if (version === catalogVersion) catalogError(); }
+});
+function updateKimlik() {
+  const enabled = field("hasKimlik").value === "yes";
+  document.querySelectorAll(".kimlik-field").forEach(label => {
+    label.hidden = !enabled;
+    const input = label.querySelector("input");
+    input.disabled = !enabled; input.required = enabled;
+  });
+  byId("start-date-field").hidden = enabled;
+  field("insuranceStartDate").disabled = enabled;
+  field("insuranceStartDate").required = !enabled;
+}
+field("hasKimlik").addEventListener("change", updateKimlik);
+field("insuranceStartDate").min = new Date().toISOString().slice(0, 10);
+updateKimlik();
+const uploadedFiles = new Map();
+let submissionId = null, draftVersion = 0;
+async function uploadDocument(file, type, partner) {
+  if (!file || !["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024 || !file.size) {
+    throw new Error("invalidFile");
+  }
+  if (uploadedFiles.has(file)) return uploadedFiles.get(file);
+  const response = await fetch((partner ? "/api/partner/requests/upload" : "/api/requests/upload") + "?type=" + type, { method: "POST", credentials: "same-origin",
+    headers: { "content-type": file.type, "x-file-name": encodeURIComponent(file.name) }, body: file });
+  if (!response.ok) throw new Error(response.status === 429 ? "limited" : "uploadFailed");
+  const data = await response.json();
+  const document = { documentType: type, uploadToken: data.uploadToken };
+  uploadedFiles.set(file, document);
+  return document;
+}
+requestForm.addEventListener("input", () => { submissionId = null; });
+requestForm.addEventListener("change", () => { submissionId = null; });
+bindForm("request-form", "request-result", async (data, result, form) => {
+  const hasKimlik = data.hasKimlik === "yes";
+  const partner = currentUser?.role === "partner";
+  const documents = [await uploadDocument(field("passportFile").files[0], "passport", partner)];
+  if (hasKimlik) {
+    documents.push(await uploadDocument(field("kimlikFront").files[0], "kimlik_front", partner));
+    documents.push(await uploadDocument(field("kimlikBack").files[0], "kimlik_back", partner));
+  }
+  const { provinceId, districtId, neighborhoodId, street, buildingNumber, apartmentNumber } = data;
+  const payload = { firstName: data.firstName, lastName: data.lastName, fatherName: data.fatherName,
+    birthDate: data.birthDate, gender: data.gender, nationality: data.nationality,
+    whatsappCountryCode: data.whatsappCountryCode, whatsappNumber: data.whatsappNumber,
+    passportNumber: data.passportNumber, duration: Number(data.duration), hasKimlik,
+    kimlikNumber: data.kimlikNumber, kimlikExpirationDate: data.kimlikExpirationDate,
+    insuranceStartDate: data.insuranceStartDate, preferredLanguage: language,
+    address: { provinceId, districtId, neighborhoodId, street, buildingNumber, apartmentNumber } };
+  if (partner && !submissionId) submissionId = crypto.randomUUID();
+  const response = await fetch(partner ? "/api/partner/requests" : "/api/requests", { method: "POST", credentials: "same-origin",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ payload, documents, ...(partner ? { submissionId } : {}) }) });
+  const reply = await response.json();
+  if (!response.ok) throw new Error(reply.error === "price_unavailable" ? "priceUnavailable" :
+    reply.error === "duplicate_request" ? "duplicate" : response.status === 429 ? "limited" : "failed");
+  result.textContent = t("requestCreated") + " · " + reply.requestCode;
+  form.reset(); ++catalogVersion; resetSelect(districtSelect); resetSelect(neighborhoodSelect); updateKimlik();
+  uploadedFiles.clear(); submissionId = null; draftVersion = 0;
+});
+
+byId("draft-save").addEventListener("click", async () => {
+  const result = byId("draft-result");
+  try {
+    const payload = Object.fromEntries([...new FormData(requestForm)].filter(([, value]) => typeof value === "string"));
+    const response = await fetch("/api/partner/draft", { method: "PUT", credentials: "same-origin",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ version: draftVersion, payload }) });
+    if (!response.ok) throw new Error(response.status === 409 ? "draftConflict" : "failed");
+    draftVersion = (await response.json()).version; result.textContent = t("draftSaved");
+  } catch (error) { result.textContent = t(error.message); }
+});
+byId("draft-load").addEventListener("click", async () => {
+  const result = byId("draft-result");
+  try {
+    const data = await getJson("/api/partner/draft");
+    if (!data.draft) { result.textContent = t("noDraft"); return; }
+    const p = data.draft.payload;
+    const version = ++catalogVersion;
+    requestForm.reset(); uploadedFiles.clear(); submissionId = null;
+    resetSelect(districtSelect); resetSelect(neighborhoodSelect);
+    for (const [key, value] of Object.entries(p)) {
+      const input = field(key);
+      if (input && typeof value === "string" && !["file", "select-one"].includes(input.type)) input.value = value;
+    }
+    for (const key of ["gender", "hasKimlik", "duration"]) if (typeof p[key] === "string") field(key).value = p[key];
+    updateKimlik();
+    if (p.provinceId) {
+      provinceSelect.value = p.provinceId;
+      const districts = await catalog("provinces/" + encodeURIComponent(p.provinceId) + "/districts");
+      if (version !== catalogVersion) return;
+      fillSelect(districtSelect, districts.data); districtSelect.value = p.districtId ?? "";
+      if (districtSelect.value) {
+        let cursor = 0, rows = [];
+        do {
+          const page = await catalog("districts/" + encodeURIComponent(districtSelect.value) + "/neighborhoods?limit=500&afterId=" + cursor);
+          if (version !== catalogVersion) return;
+          rows.push(...page.data); cursor = page.pagination.nextCursor;
+        } while (cursor);
+        fillSelect(neighborhoodSelect, rows.sort((a,b) => a.name.localeCompare(b.name, "tr")));
+        neighborhoodSelect.value = p.neighborhoodId ?? "";
+      }
+    }
+    draftVersion = data.draft.version; result.textContent = t("draftLoaded");
+  } catch { result.textContent = t("failed"); }
+});
+
+let currentUser = null, queueOffset = 0, queueQuery = "", queueVersion = 0;
+const queuePath = () => currentUser?.role === "partner" ? "/api/partner/requests" : "/api/admin/requests";
+async function getJson(path) {
+  const response = await fetch(path, { credentials: "same-origin" });
+  if (!response.ok) throw new Error("failed");
+  return response.json();
+}
+async function loadQueue() {
+  const version = ++queueVersion;
+  byId("queue-list").replaceChildren();
+  byId("queue-detail").hidden = true;
+  byId("queue-detail").replaceChildren();
+  try {
+    const data = await getJson(queuePath() + "?limit=25&offset=" + queueOffset + "&q=" + encodeURIComponent(queueQuery));
+    if (version !== queueVersion || !currentUser) return;
+    byId("queue-status").textContent = data.total ? t("requestCount") + " · " + data.total : t("noRequests");
+    byId("queue-prev").disabled = queueOffset === 0;
+    byId("queue-next").disabled = queueOffset + 25 >= data.total;
+    for (const row of data.rows) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = [row.request_code, row.first_name, row.last_name, t(row.status)].join(" · ");
+      button.addEventListener("click", () => showRequest(row.id));
+      byId("queue-list").append(button);
+    }
+  } catch { if (version === queueVersion) byId("queue-status").textContent = t("failed"); }
+}
+async function showRequest(id) {
+  const detail = byId("queue-detail");
+  const version = queueVersion;
+  try {
+    const data = await getJson(queuePath() + "/" + encodeURIComponent(id));
+    if (version !== queueVersion || !currentUser) return;
+    const row = data.request;
+    const text = document.createElement("p");
+    text.textContent = [row.request_code, row.first_name + " " + row.last_name, t(row.status),
+      row.whatsapp_country_code + " " + row.whatsapp_number,
+      [row.street, row.building_number, row.apartment_number].filter(Boolean).join(" · "),
+      new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(row.calculated_price_minor / 100)].join("\n");
+    detail.replaceChildren(text);
+    const base = queuePath() + "/" + encodeURIComponent(id);
+    if (currentUser.role === "admin" || (currentUser.role === "agent" && row.assigned_agent_id === currentUser.id)) {
+      renderNotes(detail, base + "/notes");
+      renderNotes(detail, "/api/admin/clients/" + encodeURIComponent(row.client_id) + "/notes", "clientNotes");
+    }
+    for (const doc of data.documents ?? []) {
+      const link = document.createElement("a");
+      link.href = base + "/documents/" + encodeURIComponent(doc.id);
+      link.textContent = t("download") + " · " + doc.document_type;
+      detail.append(link, document.createElement("br"));
+    }
+    if (data.payment?.status === "submitted") {
+      const link = document.createElement("a"); link.href = base + "/payment-receipt"; link.textContent = t("download") + " · " + t("receiptFile");
+      detail.append(link, document.createElement("br"));
+      if (currentUser.role !== "partner" && (currentUser.role === "admin" || row.assigned_agent_id === currentUser.id)) {
+        const reason = document.createElement("input"); reason.placeholder = t("rejectionReason"); reason.maxLength = 4000;
+        const operations = { confirm_payment: crypto.randomUUID(), reject_payment: crypto.randomUUID() };
+        for (const action of ["confirm_payment", "reject_payment"]) {
+          const button = document.createElement("button");
+          button.textContent = t(action === "confirm_payment" ? "confirmPayment" : "rejectPayment");
+          button.addEventListener("click", async () => {
+            if (action === "reject_payment" && !reason.value.trim()) { reason.focus(); return; }
+            button.disabled = true;
+            try {
+              await api(base + "/status", { operationId: operations[action], paymentId: data.payment.id,
+                paymentSubmittedAt: data.payment.submitted_at, action, rejectionReason: reason.value.trim() });
+              await loadQueue(); byId("queue-status").textContent = t("decisionSaved");
+            } catch { byId("queue-status").textContent = t("failed"); button.disabled = false; }
+          });
+          detail.append(button);
+        }
+        detail.append(reason);
+      }
+    }
+    const canManage = currentUser.role === "admin" || (currentUser.role === "agent" && row.assigned_agent_id === currentUser.id);
+    if (canManage && row.status === "payment_confirmed") {
+      const options = await getJson(base + "/insurance-options");
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", t("insurer"));
+      for (const item of options.options) select.append(new Option(item.name, item.id));
+      const start = document.createElement("button"); start.textContent = t("startPolicy"); start.disabled = !options.options.length;
+      start.addEventListener("click", async () => {
+        start.disabled = true;
+        try { await api(base + "/status", { action: "start_policy", insuranceCompanyId: select.value }); await loadQueue(); }
+        catch { byId("queue-status").textContent = t("failed"); start.disabled = false; }
+      });
+      detail.append(select, start);
+    }
+    if (canManage && ["policy_preparation", "policy_available"].includes(row.status)) {
+      const form = document.createElement("form");
+      const addField = (labelText, type, name, value, required) => {
+        const label = document.createElement("label"), input = document.createElement("input");
+        label.textContent = labelText; input.type = type; input.name = name; input.required = required;
+        if (type === "file") input.accept = "application/pdf"; else input.value = value ?? "";
+        label.append(input); form.append(label); return input;
+      };
+      addField(t("policyStart"), "date", "policyStartDate", row.policy_start_date, true);
+      addField(t("policyEnd"), "date", "policyEndDate", row.policy_end_date, true);
+      for (let year = 1; year <= row.insurance_duration_years; year++) addField(t("policyFile") + " " + year, "file", "year" + year, "", false);
+      let operation = crypto.randomUUID();
+      form.addEventListener("input", () => { operation = crypto.randomUUID(); });
+      const button = document.createElement("button"); button.textContent = t("savePolicies"); form.append(button);
+      form.addEventListener("submit", async event => {
+        event.preventDefault(); button.disabled = true;
+        try {
+          const body = new FormData(form);
+          for (const year of [1, 2]) if (!form.elements["year" + year]?.files?.length) body.delete("year" + year);
+          body.set("operationId", operation);
+          const response = await fetch(base + "/policy", { method: "POST", credentials: "same-origin", body });
+          if (!response.ok) throw new Error("failed");
+          await loadQueue(); byId("queue-status").textContent = t("decisionSaved");
+        } catch { byId("queue-status").textContent = t("failed"); button.disabled = false; }
+      });
+      detail.append(form);
+    }
+    if (canManage && !["policy_available", "cancelled"].includes(row.status)) {
+      const cancel = document.createElement("button"); cancel.textContent = t("cancelRequest");
+      cancel.addEventListener("click", async () => {
+        if (!window.confirm(t("confirmCancel"))) return;
+        cancel.disabled = true;
+        try { await api(base + "/status", { action: "cancel_request" }); await loadQueue(); }
+        catch { byId("queue-status").textContent = t("failed"); cancel.disabled = false; }
+      });
+      detail.append(cancel);
+    }
+    if (currentUser.role !== "partner" && !row.assigned_agent_id &&
+        ["waiting_payment", "payment_review", "payment_confirmed", "policy_preparation"].includes(row.status)) {
+      const claim = document.createElement("button");
+      claim.textContent = t("claim");
+      claim.addEventListener("click", async () => {
+        claim.disabled = true;
+        try {
+          const response = await fetch("/api/admin/requests/" + encodeURIComponent(id) + "/claim", { method: "POST", credentials: "same-origin" });
+          if (!response.ok) throw new Error("failed");
+          await loadQueue();
+          byId("queue-status").textContent = t("assigned");
+        } catch { byId("queue-status").textContent = t("failed"); claim.disabled = false; }
+      });
+      detail.append(claim);
+    }
+    detail.hidden = false;
+  } catch { byId("queue-status").textContent = t("failed"); }
+}
+byId("queue-search").addEventListener("submit", event => {
+  event.preventDefault(); queueQuery = new FormData(event.target).get("q")?.toString().trim() ?? "";
+  queueOffset = 0; loadQueue();
+});
+byId("queue-prev").addEventListener("click", () => { queueOffset = Math.max(0, queueOffset - 25); loadQueue(); });
+byId("queue-next").addEventListener("click", () => { queueOffset += 25; loadQueue(); });
+
+Object.assign(translations.fr,{notes:"Notes du dossier",clientNotes:"Notes du client",addNote:"Ajouter une note",edit:"Modifier",remove:"Supprimer"});
+Object.assign(translations.en,{notes:"Request notes",clientNotes:"Client notes",addNote:"Add a note",edit:"Edit",remove:"Delete"});
+Object.assign(translations.tr,{notes:"Başvuru notları",clientNotes:"Müşteri notları",addNote:"Not ekle",edit:"Düzenle",remove:"Sil"});
+function renderNotes(detail, path, titleKey="notes") {
+  const section=document.createElement("section"),title=document.createElement("h3"),items=document.createElement("div");
+  title.textContent=t(titleKey);section.append(title,items);detail.append(section);
+  async function write(url,method,body) {
+    const r=await fetch(url,{method,credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+    if(!r.ok)throw Error();
+  }
+  async function reload(){
+    try {
+      const data=await getJson(path);items.replaceChildren();
+      for(const note of data.notes){
+        const row=document.createElement("p");row.textContent=note.content;items.append(row);
+        if(currentUser?.role==="admin"||currentUser?.id===note.author_id)for(const action of ["edit","remove"]){
+          const b=document.createElement("button");b.type="button";b.textContent=t(action);
+          b.addEventListener("click",async()=>{
+            const content=action==="edit"?window.prompt(t("edit"),note.content):null;
+            if(action==="edit"&&!content?.trim()||action==="remove"&&!window.confirm(t("remove")+" ?"))return;
+            try{await write(path+"/"+encodeURIComponent(note.id),action==="edit"?"PATCH":"DELETE",{version:note.version,...(content?{content}:{})});await reload();}
+            catch{byId("queue-status").textContent=t("failed");}
+          });row.append(b);
+        }
+      }
+      const form=document.createElement("form"),input=document.createElement("input"),button=document.createElement("button");
+      input.required=true;input.maxLength=2000;input.setAttribute("aria-label",t("addNote"));button.textContent=t("addNote");
+      let operation=crypto.randomUUID();input.addEventListener("input",()=>{operation=crypto.randomUUID();});
+      form.append(input,button);items.append(form);
+      form.addEventListener("submit",async e=>{e.preventDefault();button.disabled=true;
+        try{await write(path,"POST",{id:operation,content:input.value});await reload();}
+        catch{byId("queue-status").textContent=t("failed");button.disabled=false;}});
+    }catch{items.textContent=t("failed");}
+  }
+  reload();
+}

@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { validatePreviewConfig } from "./assert-preview-config.mjs";
+import { derivePassword } from "../src/auth.ts";
+
+// Explicit opt-in. Only a freshly generated synthetic identity is created
+// and removed. Run from the worker directory with Wrangler already logged in.
+if (!process.argv.includes("--remote-preview")) throw new Error("Pass --remote-preview to run the isolated smoke test");
+const config = readFileSync("wrangler.toml", "utf8");
+assert.deepEqual(validatePreviewConfig(config), { ok: true, errors: [] });
+assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
+const origin = "https://if-sigorta-api-preview.djamenivan12.workers.dev";
+const id = "preview-smoke-" + randomUUID();
+const partnerId = id + "-partner";
+const clientId = id + "-client";
+const requestId = id + "-request";
+const requestCode = "IF-SMOKE-" + randomUUID().replaceAll("-", "").toUpperCase();
+const email = id + "@example.invalid";
+const password = randomBytes(32).toString("hex");
+const salt = randomBytes(16).toString("hex");
+const hash = await derivePassword(password, salt);
+const directory = ".wrangler/smoke-" + randomUUID();
+mkdirSync(resolve(directory), { recursive: true });
+const seed = directory + "/seed.sql";
+const cleanup = directory + "/cleanup.sql";
+const run = file => execFileSync(process.env.ComSpec || "cmd.exe",
+  ["/d", "/c", "npx.cmd", "--offline", "--yes", "wrangler@4", "d1", "execute",
+    "if-sigorta-preview", "--remote", "--config=wrangler.toml", "--file=" + file],
+  { stdio: "pipe", env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } });
+const wrangler = (...args) => execFileSync(process.execPath,
+  [resolve("node_modules/wrangler/bin/wrangler.js"), ...args],
+  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } });
+const query = sql => JSON.parse(wrangler("d1", "execute", "if-sigorta-preview", "--remote", "--config=wrangler.toml", "--command", sql, "--json"))[0].results;
+let attempted = false;
+try {
+  writeFileSync(seed, "INSERT INTO auth_identities(id,role,is_active) VALUES ('" + id + "','admin',1);\n" +
+    "INSERT INTO auth_identities(id,role,is_active) VALUES ('" + partnerId + "','partner',1);\n" +
+    "INSERT INTO auth_credentials(user_id,email,scheme,salt_hex,hash_hex) VALUES ('" +
+    [id, email, "scrypt-v1", salt, hash].join("','") + "');\n" +
+    "INSERT INTO auth_credentials(user_id,email,scheme,salt_hex,hash_hex) VALUES ('" +
+    [partnerId, partnerId + "@example.invalid", "scrypt-v1", salt, hash].join("','") + "');\n" +
+    "INSERT INTO partners(id,code,company_name,manager_name,email,whatsapp_country_code,whatsapp_number,auth_user_id) VALUES ('" +
+    [partnerId, partnerId, "Synthetic", "Synthetic", partnerId + "@example.invalid", "90", "0000000000", partnerId].join("','") + "');\n" +
+    "INSERT INTO clients(id,last_name,first_name,father_name,birth_date,gender,nationality,whatsapp_country_code,whatsapp_number,street,building_number) VALUES ('" +
+    [clientId, "Synthetic", "Test", "Synthetic", "1990-01-01", "male", "TR", "90", "5550000000", "Test", "1"].join("','") + "');\n" +
+    "INSERT INTO insurance_requests(id,request_code,client_id,passport_number,insurance_duration_years,calculated_age,calculated_price_minor,status,has_kimlik,source) VALUES ('" +
+    [requestId, requestCode, clientId, "SYNTHETIC", "2", "36", "12345", "waiting_payment", "0", "direct"].join("','") + "');\n", { flag: "wx" });
+  attempted = true;
+  run(seed);
+  const login = await fetch(origin + "/api/auth/login", { method: "POST",
+    headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+  assert.equal(login.status, 200, "login status");
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert.match(cookie ?? "", /^__Host-if_session=[0-9a-f]{64}$/);
+  const session = await fetch(origin + "/api/auth/session", { headers: { cookie, origin } });
+  assert.equal(session.status, 200, "session status");
+  assert.equal((await session.json()).user.id, id);
+  assert.equal((await fetch(origin + "/api/partner/me", { headers: { cookie, origin } })).status, 403);
+  const queue = await fetch(origin + "/api/admin/requests?q=" + encodeURIComponent(requestCode), { headers: { cookie, origin } });
+  assert.equal(queue.status, 200);
+  assert.equal((await queue.json()).rows[0].id, requestId);
+  const claim = await fetch(origin + "/api/admin/requests/" + requestId + "/claim", {
+    method: "POST", headers: { cookie, origin } });
+  assert.equal(claim.status, 200);
+  const unassign = await fetch(origin + "/api/admin/requests/" + requestId + "/assign", {
+    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify({ agentId: null }) });
+  assert.equal(unassign.status, 200);
+  const sendReceipt = operationId => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ operationId, requestCode, whatsappCountryCode: "+90", whatsappNumber: "5550000000" })) form.set(key, value);
+    form.set("file", new Blob(["%PDF-1.7\nSynthetic receipt\n%%EOF"], { type: "application/pdf" }), "synthetic.pdf");
+    return fetch(origin + "/api/tracking/payment-receipt", { method: "POST", headers: { origin }, body: form });
+  };
+  const receiptOperation = randomUUID();
+  assert.equal((await sendReceipt(receiptOperation)).status, 200, "receipt upload");
+  assert.equal((await sendReceipt(receiptOperation)).status, 200, "receipt replay");
+  const detail = async () => {
+    const response = await fetch(origin + "/api/admin/requests/" + requestId, { headers: { cookie, origin } });
+    assert.equal(response.status, 200); return response.json();
+  };
+  const receipt = await fetch(origin + "/api/admin/requests/" + requestId + "/payment-receipt", { headers: { cookie, origin } });
+  assert.equal(receipt.status, 200, "private receipt download");
+  assert.match(await receipt.text(), /^%PDF-1.7/);
+  assert.equal((await fetch(origin + "/api/admin/requests/" + requestId + "/payment-receipt")).status, 401);
+  const decide = body => fetch(origin + "/api/admin/requests/" + requestId + "/status", {
+    method: "POST", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify(body) });
+  let payment = (await detail()).payment;
+  const rejection = { operationId: randomUUID(), paymentId: payment.id, paymentSubmittedAt: payment.submitted_at,
+    action: "reject_payment", rejectionReason: "Synthetic test" };
+  assert.equal((await decide(rejection)).status, 200, "reject");
+  assert.equal((await decide(rejection)).status, 200, "decision replay");
+  assert.equal((await sendReceipt(randomUUID())).status, 200, "receipt reupload");
+  payment = (await detail()).payment;
+  assert.equal((await decide({ operationId: randomUUID(), paymentId: payment.id, paymentSubmittedAt: payment.submitted_at,
+    action: "confirm_payment" })).status, 200, "confirm");
+  const partnerLogin = await fetch(origin + "/api/auth/login", { method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ email: partnerId + "@example.invalid", password }) });
+  assert.equal(partnerLogin.status, 200);
+  const partnerCookie = partnerLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(partnerCookie);
+  const profile = await fetch(origin + "/api/partner/me?id=other", { headers: { cookie: partnerCookie, origin } });
+  assert.equal(profile.status, 200);
+  assert.equal((await profile.json()).partner.id, partnerId);
+  assert.equal((await fetch(origin + "/api/admin/requests/" + requestId, { headers: { cookie: partnerCookie, origin } })).status, 403);
+  assert.equal((await fetch(origin + "/api/partner/requests/" + requestId, { headers: { cookie: partnerCookie, origin } })).status, 404);
+  const track = phone => fetch(origin + "/api/tracking", { method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ requestCode, whatsappCountryCode: "+90", whatsappNumber: phone }) });
+  const tracking = await track("5550000000");
+  assert.equal(tracking.status, 200);
+  const tracked = await tracking.json();
+  assert.equal(tracked.request.requestCode, requestCode);
+  assert.equal(tracked.payment.status, "confirmed");
+  assert.equal((await track("5551111111")).status, 404);
+  const logout = await fetch(origin + "/api/auth/logout", { method: "POST", headers: { cookie, origin } });
+  assert.equal(logout.status, 200, "logout status");
+  assert.equal((await fetch(origin + "/api/auth/session", { headers: { cookie, origin } })).status, 401);
+  console.log("Preview authentication smoke test passed.");
+} finally {
+  if (attempted) {
+    const objects = query("SELECT storage_key FROM payment_receipt_objects WHERE request_id='" + requestId + "'");
+    for (const { storage_key } of objects) {
+      assert.match(storage_key, /^documents\/v1\/[0-9a-f-]{36}$/);
+      wrangler("r2", "object", "delete", "if-sigorta-preview-documents/" + storage_key, "--remote", "--force", "--config=wrangler.toml");
+    }
+    writeFileSync(cleanup, "DELETE FROM payment_decision_operations WHERE request_id = '" + requestId + "';\n" +
+      "DELETE FROM payment_receipt_current WHERE payment_id IN (SELECT id FROM payments WHERE request_id = '" + requestId + "');\n" +
+      "DELETE FROM request_activity WHERE request_id = '" + requestId + "';\n" +
+      "DELETE FROM notification_outbox WHERE request_id = '" + requestId + "';\n" +
+      "DELETE FROM insurance_renewals WHERE request_id = '" + requestId + "';\n" +
+      "DELETE FROM payments WHERE request_id = '" + requestId + "';\n" +
+      "DELETE FROM payment_receipt_objects WHERE request_id = '" + requestId + "';\n" +
+      "DELETE FROM insurance_requests WHERE id = '" + requestId + "';\n" +
+      "DELETE FROM clients WHERE id = '" + clientId + "';\n" +
+      "DELETE FROM partners WHERE id = '" + partnerId + "';\n" +
+      "DELETE FROM auth_identities WHERE id IN ('" + id + "','" + partnerId + "');\n", { flag: "wx" });
+    run(cleanup);
+  }
+  for (const file of [seed, cleanup]) {
+    try { unlinkSync(resolve(file)); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
+  rmdirSync(resolve(directory));
+}

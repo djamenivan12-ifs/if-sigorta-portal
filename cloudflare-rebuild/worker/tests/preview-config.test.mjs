@@ -10,7 +10,7 @@ function linesStartingWith(prefix) {
 }
 
 test("Worker config stays in preview environment", () => {
-  assert.deepEqual(linesStartingWith("name ="), ['name = "if-sigorta-api"']);
+  assert.deepEqual(linesStartingWith("name ="), ['name = "if-sigorta-api-preview"']);
   assert.deepEqual(linesStartingWith("workers_dev ="), ["workers_dev = true"]);
   assert.match(config, /^APP_ENV = "preview"$/m);
 });
@@ -21,9 +21,9 @@ test("D1 binding is named and migration directory is explicit", () => {
   assert.match(config, /^migrations_dir = "migrations"$/m);
 });
 
-test("unprovisioned D1 ID remains an explicit blocker rather than a guessed ID", () => {
-  assert.match(config, /^database_id = "REPLACE_WITH_PREVIEW_D1_DATABASE_ID"$/m);
-  assert.doesNotMatch(config, /^database_id = "[0-9a-f-]{36}"$/m);
+test("D1 uses the provisioned preview database ID", () => {
+  assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
+  assert.doesNotMatch(config, /REPLACE_WITH_PREVIEW_D1_DATABASE_ID/);
 });
 
 test("document binding uses the preview-only R2 bucket", () => {
@@ -33,6 +33,6 @@ test("document binding uses the preview-only R2 bucket", () => {
 });
 
 test("browser origin allowlist is explicit and does not use wildcard", () => {
-  assert.match(config, /^ALLOWED_ORIGINS = "https:\/\/ifsigorta\.com,https:\/\/www\.ifsigorta\.com"$/m);
+  assert.match(config, /^ALLOWED_ORIGINS = "https:\/\/if-sigorta-api-preview\.djamenivan12\.workers\.dev"$/m);
   assert.doesNotMatch(config, /^ALLOWED_ORIGINS = "\*"$/m);
 });

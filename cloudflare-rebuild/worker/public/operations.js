@@ -1,0 +1,198 @@
+Object.assign(translations.fr,{operationsTitle:"Administration",operationsCategory:"Opération"});
+Object.assign(translations.en,{operationsTitle:"Administration",operationsCategory:"Operation"});
+Object.assign(translations.tr,{operationsTitle:"Yönetim",operationsCategory:"İşlem"});
+Object.assign(translations.fr,{reportsTitle:"Rapports et export",reportMonth:"Mois du rapport",reportDownload:"Télécharger le rapport PDF",dateFrom:"Depuis",dateTo:"Jusqu’au",exportDownload:"Exporter les dossiers Excel"});
+Object.assign(translations.en,{reportsTitle:"Reports and export",reportMonth:"Report month",reportDownload:"Download PDF report",dateFrom:"From",dateTo:"To",exportDownload:"Export requests to Excel"});
+Object.assign(translations.tr,{reportsTitle:"Raporlar ve dışa aktarma",reportMonth:"Rapor ayı",reportDownload:"PDF raporunu indir",dateFrom:"Başlangıç",dateTo:"Bitiş",exportDownload:"Başvuruları Excel olarak indir"});
+Object.assign(translations.fr,{renewalsTitle:"Renouvellements",notificationsTitle:"Notifications",contacted:"Contacté",interested:"Intéressé"});
+Object.assign(translations.en,{renewalsTitle:"Renewals",notificationsTitle:"Notifications",contacted:"Contacted",interested:"Interested"});
+Object.assign(translations.tr,{renewalsTitle:"Yenilemeler",notificationsTitle:"Bildirimler",contacted:"İletişime geçildi",interested:"İlgileniyor"});
+(() => {
+  const words={
+    staff:["Comptes","Accounts","Hesaplar"],bank:["Coordonnées bancaires","Bank details","Banka bilgileri"],
+    contact:["Contact WhatsApp","WhatsApp contact","WhatsApp iletişim"],
+    deposits:["Dépôts assureurs","Insurer deposits","Sigortacı yatırımları"],
+    withdrawals:["Retraits assureurs","Insurer withdrawals","Sigortacı çekimleri"],
+    refunds:["Remboursements","Refunds","İadeler"],role:["Rôle","Role","Rol"],name:["Nom","Name","Ad"],
+    email:["E-mail","Email","E-posta"],password:["Mot de passe","Password","Şifre"],
+    companyName:["Société partenaire","Partner company","Ortak şirket"],countryCode:["Indicatif","Country code","Ülke kodu"],
+    phone:["Téléphone","Phone","Telefon"],beneficiary:["Bénéficiaire","Beneficiary","Alıcı"],
+    bankName:["Banque","Bank","Banka"],iban:["IBAN","IBAN","IBAN"],
+    whatsappCountryCode:["Indicatif WhatsApp","WhatsApp country code","WhatsApp ülke kodu"],
+    whatsappNumber:["Numéro WhatsApp","WhatsApp number","WhatsApp numarası"],
+    insuranceCompanyId:["Identifiant assureur","Insurer ID","Sigortacı kimliği"],
+    amount:["Montant en TRY","Amount in TRY","Tutar TRY"],depositDate:["Date du dépôt","Deposit date","Yatırma tarihi"],
+    withdrawalDate:["Date du retrait","Withdrawal date","Çekim tarihi"],date:["Date","Date","Tarih"],
+    reason:["Motif","Reason","Gerekçe"],reference:["Référence","Reference","Referans"],
+    paymentMethod:["Mode de paiement","Payment method","Ödeme yöntemi"],method:["Mode","Method","Yöntem"],
+    note:["Note","Note","Not"],paymentId:["Identifiant paiement","Payment ID","Ödeme kimliği"],
+    proof:["Justificatif","Proof","Belge"],saved:["Enregistré","Saved","Kaydedildi"],
+    conflict:["Opération refusée. Vérifiez les valeurs et actualisez.","Operation refused. Check values and refresh.","İşlem reddedildi. Değerleri kontrol edip yenileyin."],
+    toggle:["Activer / désactiver","Enable / disable","Etkinleştir / devre dışı bırak"],
+    cancel:["Annuler","Cancel","İptal et"],download:["Télécharger","Download","İndir"]
+  };
+  const defs={staff:["role","name","email","password","companyName","countryCode","phone"],
+    bank:["beneficiary","bankName","iban"],contact:["whatsappCountryCode","whatsappNumber"],
+    deposits:["insuranceCompanyId","amount","depositDate","reference","paymentMethod","note"],
+    withdrawals:["insuranceCompanyId","amount","withdrawalDate","reason","reference","paymentMethod"],
+    refunds:["paymentId","amount","date","method","reason","reference","proof"]};
+  const paths={staff:"/api/admin/staff",bank:"/api/admin/settings/bank",contact:"/api/admin/settings/contact",
+    deposits:"/api/admin/accounting/insurance-deposits",withdrawals:"/api/admin/accounting/insurance-withdrawals",refunds:"/api/admin/accounting/refunds"};
+  const by=id=>document.getElementById(id), label=k=>words[k]?.[["fr","en","tr"].indexOf(language)]??k;
+  const panel=by("operations-panel"),kind=by("operations-kind"),form=by("operations-form"),fields=by("operations-fields"),list=by("operations-list"),result=by("operations-result");
+  let operation=null,version=0,ticket=0;
+  let renewalOffset=0,sessionRole=null;
+  async function renewals(){
+    const list=by("renewals-list");list.replaceChildren();
+    try{
+      const {rows}=await send("/api/admin/renewals?offset="+renewalOffset,"GET");
+      for(const row of rows){
+        const item=document.createElement("div"),text=document.createElement("p");
+        text.textContent=[row.request_code,row.first_name,row.last_name,row.policy_end_date,row.status].join(" · ");item.append(text);
+        for(const action of ["contact","interest"]){
+          const b=document.createElement("button");b.type="button";b.textContent=t(action==="contact"?"contacted":"interested");
+          b.disabled=row.status==="interested"||(action==="contact"&&row.status==="contacted");
+          b.addEventListener("click",async()=>{try{await send("/api/admin/renewals/"+row.id+"/"+action,"POST");await renewals();}
+            catch{by("renewals-result").textContent=label("conflict");}});item.append(b);
+        }
+        list.append(item);
+      }
+      by("renewals-more").hidden=rows.length<100;
+    }catch{by("renewals-result").textContent=label("conflict");}
+  }
+  async function notifications(){
+    const list=by("notifications-list");list.replaceChildren();
+    try{
+      const data=await send("/api/admin/notifications/diagnostics","GET");
+      by("notifications-status").textContent=data.deliveryEnabled?t("yes"):t("no");
+      for(const row of data.rows){
+        const item=document.createElement("div"),p=document.createElement("p");
+        p.textContent=[row.request_id,row.template,row.status,row.last_error].filter(Boolean).join(" · ");item.append(p);
+        if(row.status==="failed"){
+          const b=document.createElement("button");b.type="button";b.textContent=label("toggle");
+          b.addEventListener("click",async()=>{
+            const reason=window.prompt(label("reason")+" · "+label("conflict"));if(!reason)return;
+            if(!window.confirm("Le fournisseur confirme-t-il la non-livraison ? / Provider confirmed non-delivery?"))return;
+            try{await send("/api/admin/notifications/retry","POST",{id:row.id,reason,providerConfirmedNotDelivered:true});await notifications();}
+            catch{by("notifications-status").textContent=label("conflict");}
+          });item.append(b);
+        }
+        list.append(item);
+      }
+    }catch{by("notifications-status").textContent=label("conflict");}
+  }
+  for(const k of Object.keys(defs))kind.append(new Option(label(k),k));
+  async function send(path,method,body) {
+    const multipart=body instanceof FormData;
+    const r=await fetch(path,{method,credentials:"same-origin",...(body?{body:multipart?body:JSON.stringify(body),
+      ...(multipart?{}:{headers:{"content-type":"application/json"}})}:{})});
+    if(!r.ok)throw Error();return r.json();
+  }
+  function makeField(key) {
+    const wrap=document.createElement("label"),caption=document.createElement("span");
+    caption.textContent=label(key);
+    const input=["role","method"].includes(key)?document.createElement("select"):document.createElement("input");
+    input.name=key;
+    if(key==="role")for(const v of ["agent","partner","admin"])input.append(new Option(v,v));
+    if(key==="method")for(const v of ["bank_transfer","cash","card","other"])input.append(new Option(v,v));
+    if(key==="password"){input.type="password";input.autocomplete="new-password";input.minLength=12;input.maxLength=128;}
+    else if(key==="email")input.type="email";
+    else if(["date","depositDate","withdrawalDate"].includes(key)){input.type="date";input.value=new Date(Date.now()+10800000).toISOString().slice(0,10);}
+    else if(key==="proof"){input.type="file";input.accept="application/pdf,image/jpeg,image/png";}
+    else if(key==="amount"){input.inputMode="decimal";input.pattern="[0-9]{1,9}([.,][0-9]{1,2})?";}
+    input.required=!["proof","note","paymentMethod"].includes(key);
+    wrap.append(caption,input);wrap.dataset.key=key;return wrap;
+  }
+  function partnerFields() {
+    if(kind.value!=="staff")return;
+    const partner=form.elements.role.value==="partner";
+    for(const el of fields.children)if(["companyName","countryCode","phone"].includes(el.dataset.key)){
+      el.hidden=!partner;el.querySelector("input").disabled=!partner;
+    }
+  }
+  function actionButton(text,fn) {
+    const b=document.createElement("button");b.type="button";b.textContent=text;
+    b.addEventListener("click",async()=>{b.disabled=true;try{await fn();await load();}catch{result.textContent=label("conflict");}finally{b.disabled=false;}});
+    return b;
+  }
+  async function load() {
+    const current=++ticket,k=kind.value; fields.replaceChildren();list.replaceChildren();operation=null;version=0;
+    result.textContent="";
+    for(const key of defs[k])fields.append(makeField(key));
+    partnerFields();
+    try {
+      const data=await send(paths[k],"GET");if(current!==ticket)return;
+      if(k==="bank"||k==="contact"){
+        version=data.version;
+        for(const [key,value] of Object.entries(data.values??{}))if(form.elements[key])form.elements[key].value=value;
+      }
+      for(const row of data.rows??[]){
+        const item=document.createElement("div"),text=document.createElement("p");
+        text.textContent=Object.entries(row).filter(([key])=>!["actor_id","proof_object_id"].includes(key)).map(([key,v])=>key+" "+(v??"")).join(" · ");
+        item.append(text);
+        if(k==="staff")item.append(actionButton(label("toggle"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id,active:!row.is_active,expectedActive:!!row.is_active})));
+        if(k==="withdrawals"&&!row.cancelled_at)item.append(actionButton(label("cancel"),()=>send(paths[k],"PATCH",{operationId:crypto.randomUUID(),id:row.id})));
+        if(k==="refunds"&&!row.voided_at)item.append(actionButton(label("cancel"),async()=>{
+          const reason=window.prompt(label("reason"));if(!reason)throw Error();return send(paths[k],"PATCH",{id:row.id,reason});}));
+        if(k==="refunds"&&row.proof_object_id){const a=document.createElement("a");a.href=paths[k]+"/"+encodeURIComponent(row.id)+"/proof";a.textContent=label("download");item.append(a);}
+        list.append(item);
+      }
+    } catch {if(current===ticket)result.textContent=label("conflict");}
+  }
+  kind.addEventListener("change",load);
+  form.addEventListener("input",()=>{operation=null;partnerFields();});
+  form.addEventListener("submit",async e=>{
+    e.preventDefault();const k=kind.value,values=new FormData(form);
+    if(!operation)operation=crypto.randomUUID();
+    values.set("operationId",operation);
+    const button=form.querySelector("button");button.disabled=true;
+    try {
+      if(k==="refunds")await send(paths[k],"POST",values);
+      else {
+        const body=Object.fromEntries(values);
+        if(k==="bank"||k==="contact")body.version=version;
+        await send(paths[k],k==="bank"||k==="contact"?"PUT":"POST",body);
+      }
+      await load();result.textContent=label("saved");
+    }catch{result.textContent=label("conflict");}finally{button.disabled=false;}
+  });
+  document.addEventListener("if-session",e=>{
+    sessionRole=e.detail?.role??null;renewalOffset=0;
+    panel.hidden=e.detail?.role!=="admin";++ticket;
+    by("reports-panel").hidden=!["admin","agent"].includes(e.detail?.role);
+    by("renewals-panel").hidden=!["admin","agent"].includes(sessionRole);
+    by("notifications-panel").hidden=sessionRole!=="admin";
+    if(["admin","agent"].includes(sessionRole))renewals();else by("renewals-list").replaceChildren();
+    if(sessionRole==="admin")notifications();else by("notifications-list").replaceChildren();
+    if(!panel.hidden)load();else{fields.replaceChildren();list.replaceChildren();operation=null;}
+  });
+  by("renewals-more").addEventListener("click",()=>{renewalOffset+=100;renewals();});
+  by("reports-form").elements.month.value=new Date(Date.now()+10800000).toISOString().slice(0,7);
+  for(const [id,endpoint] of [["reports-form","/api/admin/reports/monthly"],["export-form","/api/admin/exports/dossiers"]]){
+    by(id).addEventListener("submit",async e=>{
+      e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),params=new URLSearchParams();
+      if(id==="reports-form"){const [year,month]=String(data.month).split("-");params.set("year",year);params.set("month",month);}
+      else for(const [key,value] of Object.entries(data))if(value)params.set(key,value);
+      try{
+        const r=await fetch(endpoint+"?"+params,{credentials:"same-origin"});if(!r.ok)throw Error();
+        const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
+        a.href=url;a.download=id==="reports-form"?"rapport-"+data.month+".pdf":"dossiers.xlsx";a.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);by("reports-result").textContent="";
+      }catch{by("reports-result").textContent=label("conflict");}
+    });
+  }
+  by("language").addEventListener("change",()=>{
+    for(const option of kind.options)option.textContent=label(option.value);
+    for(const el of fields.children)el.firstElementChild.textContent=label(el.dataset.key);
+  });
+  document.addEventListener("if-tracking",async e=>{
+    const target=by("bank-details");target.textContent="";
+    if(!["waiting_payment","payment_rejected"].includes(e.detail))return;
+    try{const data=await send("/api/bank-settings","GET");target.textContent=[data.beneficiary,data.bankName,data.iban].join(" · ");}catch{}
+  });
+  send("/api/contact-settings","GET").then(data=>{
+    if(/^\d{5,25}$/.test(data.whatsappNumber)){
+      const link=by("contact-link");link.href="https://wa.me/"+data.whatsappNumber;link.rel="noopener noreferrer";link.hidden=false;
+    }
+  }).catch(()=>{});
+})();

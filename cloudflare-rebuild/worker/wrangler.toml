@@ -1,18 +1,34 @@
-name = "if-sigorta-api"
+name = "if-sigorta-api-preview"
+account_id = "0df3e42981e9643906980d94796acba3"
 main = "src/index.ts"
 compatibility_date = "2026-12-26"
 workers_dev = true
 
+[triggers]
+crons = ["*/15 * * * *"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
 [vars]
 APP_ENV = "preview"
 ENABLE_PREVIEW_ADMIN_READS = "false"
-ENABLE_PREVIEW_PUBLIC_QUOTE = "false"
-ALLOWED_ORIGINS = "https://ifsigorta.com,https://www.ifsigorta.com"
+ENABLE_PREVIEW_PUBLIC_QUOTE = "true"
+ENABLE_PREVIEW_AUTH = "true"
+ENABLE_PREVIEW_TRACKING = "true"
+ENABLE_PREVIEW_REQUESTS = "true"
+ENABLE_PREVIEW_STAFF = "true"
+ENABLE_PREVIEW_PAYMENTS = "true"
+ENABLE_PREVIEW_DOWNLOADS = "true"
+ENABLE_PREVIEW_ACCOUNTING = "true"
+AUTH_ORIGIN = "https://if-sigorta-api-preview.djamenivan12.workers.dev"
+ALLOWED_ORIGINS = "https://if-sigorta-api-preview.djamenivan12.workers.dev"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "if-sigorta-preview"
-database_id = "REPLACE_WITH_PREVIEW_D1_DATABASE_ID"
+database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"
 migrations_dir = "migrations"
 
 [[r2_buckets]]

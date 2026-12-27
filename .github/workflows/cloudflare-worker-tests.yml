@@ -23,5 +23,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Install Worker dependencies
+        working-directory: cloudflare-rebuild/worker
+        run: npm ci
+      - name: Check Worker types and preview configuration
+        working-directory: cloudflare-rebuild/worker
+        run: npm run typecheck && npm run preflight
       - name: Run Worker unit tests
         run: node --experimental-strip-types --test cloudflare-rebuild/worker/tests/*.test.mjs cloudflare-rebuild/worker/tests/*.test.cjs

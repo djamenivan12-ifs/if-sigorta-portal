@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#011a2e">
+  <title>IF Sigorta | Préproduction</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+  <script src="/pricing.js" defer></script>
+  <script src="/operations.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="IF Sigorta"><img src="/wordmark.png" alt="IF Sigorta"></a>
+    <nav aria-label="Navigation">
+      <a href="#quote" data-i18n="quote">Tarif</a>
+      <a href="#request" data-i18n="newRequest">Nouvelle demande</a>
+      <a href="#tracking" data-i18n="tracking">Suivi</a>
+      <a href="#staff" data-i18n="staff">Espace professionnel</a>
+    </nav>
+    <label class="language"><span class="sr-only" data-i18n="language">Langue</span>
+      <select id="language"><option value="fr">FR</option><option value="en">EN</option><option value="tr">TR</option></select>
+    </label>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-content">
+        <span class="eyebrow" data-i18n="preview">Préproduction · Tests uniquement</span>
+        <h1 data-i18n="title">Votre assurance santé en Turquie.</h1>
+        <p data-i18n="intro">Retrouvez les services IF Sigorta en cours de migration vers Cloudflare.</p>
+        <a class="primary" href="#tracking" data-i18n="trackAction">Suivre un dossier</a>
+      </div>
+    </section>
+    <section class="services" aria-label="Services">
+      <article id="quote" class="card">
+        <span class="number">01</span>
+        <h2 data-i18n="quoteTitle">Calculer un tarif</h2>
+        <p data-i18n="quoteText">Estimez le prix selon la date de naissance et la durée.</p>
+        <form id="quote-form">
+          <label><span data-i18n="birth">Date de naissance</span><input name="birthDate" type="date" required></label>
+          <label><span data-i18n="duration">Durée</span><select name="duration"><option value="1" data-i18n="oneYear">1 an</option><option value="2" data-i18n="twoYears">2 ans</option></select></label>
+          <button data-i18n="calculate">Calculer</button>
+        </form>
+        <p class="result" id="quote-result" role="status" aria-live="polite"></p>
+      </article>
+      <article id="tracking" class="card">
+        <span class="number">02</span>
+        <h2 data-i18n="trackTitle">Suivre mon dossier</h2>
+        <p data-i18n="trackText">Consultez l’état avec la référence et le numéro WhatsApp.</p>
+        <form id="tracking-form">
+          <label><span data-i18n="reference">Référence</span><input name="requestCode" maxlength="64" autocomplete="off" required></label>
+          <div class="row">
+            <label><span data-i18n="country">Indicatif</span><input name="whatsappCountryCode" type="tel" value="+90" maxlength="6" required></label>
+            <label><span data-i18n="phone">WhatsApp</span><input name="whatsappNumber" type="tel" maxlength="24" autocomplete="off" required></label>
+          </div>
+          <button data-i18n="search">Consulter</button>
+        </form>
+        <p class="result" id="tracking-result" role="status" aria-live="polite"></p>
+        <p class="result" id="bank-details"></p>
+        <form id="receipt-form" hidden>
+          <label><span data-i18n="receiptFile">Justificatif de paiement</span><input name="file" type="file" accept="application/pdf,image/jpeg,image/png" required></label>
+          <button data-i18n="sendReceipt">Envoyer le justificatif de test</button>
+        </form>
+        <div id="policy-actions"></div>
+      </article>
+      <article id="staff" class="card">
+        <span class="number">03</span>
+        <h2 data-i18n="staff">Espace professionnel</h2>
+        <p data-i18n="staffText">Connexion des comptes de test autorisés.</p>
+        <form id="login-form">
+          <label><span data-i18n="email">Adresse e-mail</span><input name="email" type="email" autocomplete="username" required></label>
+          <label><span data-i18n="password">Mot de passe</span><input name="password" type="password" autocomplete="current-password" required></label>
+          <button data-i18n="signIn">Se connecter</button>
+        </form>
+        <button id="logout" hidden data-i18n="signOut">Se déconnecter</button>
+        <p class="result" id="staff-result" role="status" aria-live="polite"></p>
+      </article>
+    </section>
+    <section id="request" class="card request-card">
+      <h2 data-i18n="newRequest">Nouvelle demande</h2>
+      <p data-i18n="requestWarning">Préproduction. Utilisez uniquement des données et documents fictifs.</p>
+      <div id="draft-controls" class="queue-controls" hidden>
+        <button id="draft-load" type="button" data-i18n="loadDraft">Charger le brouillon</button>
+        <button id="draft-save" type="button" data-i18n="saveDraft">Enregistrer le brouillon</button>
+      </div>
+      <p class="result" id="draft-result" role="status" aria-live="polite"></p>
+      <form id="request-form">
+        <fieldset>
+          <legend data-i18n="personal">Informations personnelles</legend>
+          <div class="fields">
+            <label><span data-i18n="firstName">Prénom</span><input name="firstName" maxlength="120" required></label>
+            <label><span data-i18n="lastName">Nom</span><input name="lastName" maxlength="120" required></label>
+            <label><span data-i18n="fatherName">Prénom du père</span><input name="fatherName" maxlength="120" required></label>
+            <label><span data-i18n="birth">Date de naissance</span><input name="birthDate" type="date" required></label>
+            <label><span data-i18n="gender">Sexe</span><select name="gender" required><option value="female" data-i18n="female">Féminin</option><option value="male" data-i18n="male">Masculin</option></select></label>
+            <label><span data-i18n="nationality">Nationalité</span><input name="nationality" maxlength="120" required></label>
+            <label><span data-i18n="country">Indicatif</span><input name="whatsappCountryCode" type="tel" value="+90" maxlength="6" required></label>
+            <label><span data-i18n="phone">WhatsApp</span><input name="whatsappNumber" type="tel" maxlength="24" required></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend data-i18n="address">Adresse en Turquie</legend>
+          <div class="fields">
+            <label><span data-i18n="province">Province</span><select name="provinceId" required><option value="">—</option></select></label>
+            <label><span data-i18n="district">District</span><select name="districtId" required disabled><option value="">—</option></select></label>
+            <label><span data-i18n="neighborhood">Quartier</span><select name="neighborhoodId" required disabled><option value="">—</option></select></label>
+            <label><span data-i18n="street">Rue</span><input name="street" maxlength="120" required></label>
+            <label><span data-i18n="building">Numéro du bâtiment</span><input name="buildingNumber" maxlength="40" required></label>
+            <label><span data-i18n="apartment">Appartement</span><input name="apartmentNumber" maxlength="40"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend data-i18n="coverage">Couverture et documents</legend>
+          <div class="fields">
+            <label><span data-i18n="passportNumber">Numéro de passeport</span><input name="passportNumber" maxlength="64" required></label>
+            <label><span data-i18n="duration">Durée</span><select name="duration"><option value="1" data-i18n="oneYear">1 an</option><option value="2" data-i18n="twoYears">2 ans</option></select></label>
+            <label><span data-i18n="hasKimlik">Kimlik</span><select name="hasKimlik"><option value="no" data-i18n="no">Non</option><option value="yes" data-i18n="yes">Oui</option></select></label>
+            <label id="start-date-field"><span data-i18n="startDate">Début de couverture</span><input name="insuranceStartDate" type="date" required></label>
+            <label class="kimlik-field" hidden><span data-i18n="kimlikNumber">Numéro Kimlik</span><input name="kimlikNumber" maxlength="11" inputmode="numeric"></label>
+            <label class="kimlik-field" hidden><span data-i18n="kimlikExpiry">Expiration du Kimlik</span><input name="kimlikExpirationDate" type="date"></label>
+            <label><span data-i18n="passportFile">Passeport (PDF, JPEG, PNG)</span><input name="passportFile" type="file" accept="application/pdf,image/jpeg,image/png" required></label>
+            <label class="kimlik-field" hidden><span data-i18n="kimlikFront">Recto Kimlik</span><input name="kimlikFront" type="file" accept="application/pdf,image/jpeg,image/png"></label>
+            <label class="kimlik-field" hidden><span data-i18n="kimlikBack">Verso Kimlik</span><input name="kimlikBack" type="file" accept="application/pdf,image/jpeg,image/png"></label>
+          </div>
+        </fieldset>
+        <button data-i18n="submitRequest">Envoyer la demande de test</button>
+      </form>
+      <p class="result" id="request-result" role="status" aria-live="polite"></p>
+    </section>
+    <section id="workspace" class="card request-card" hidden>
+      <h2 data-i18n="workspace">Dossiers professionnels</h2>
+      <form id="queue-search">
+        <label><span data-i18n="searchLabel">Rechercher un dossier</span><input name="q" maxlength="100"></label>
+        <button data-i18n="search">Consulter</button>
+      </form>
+      <p class="result" id="queue-status" role="status" aria-live="polite"></p>
+      <div id="queue-list" class="queue-list"></div>
+      <div class="queue-controls">
+        <button id="queue-prev" type="button" data-i18n="previous">Précédent</button>
+        <button id="queue-next" type="button" data-i18n="next">Suivant</button>
+      </div>
+      <div id="queue-detail" class="queue-detail" hidden></div>
+    </section>
+      <section id="pricing-panel" class="card request-card" hidden>
+        <h2 data-i18n="pricingTitle">Assureurs et tarifs</h2>
+        <label><span data-i18n="pricingResource">Catégorie</span><select id="pricing-resource"></select></label>
+        <form id="pricing-form">
+          <div id="pricing-fields" class="fields"></div>
+          <div class="queue-controls">
+            <button data-i18n="save">Enregistrer</button>
+            <button type="button" id="pricing-new" data-i18n="newItem">Nouvel élément</button>
+          </div>
+        </form>
+        <p id="pricing-result" class="result" role="status" aria-live="polite"></p>
+        <div id="pricing-list" class="queue-list"></div>
+        <button type="button" id="pricing-more" hidden data-i18n="next">Suivant</button>
+      </section>
+      <section id="operations-panel" class="card request-card" hidden>
+        <h2 data-i18n="operationsTitle">Administration</h2>
+        <label><span data-i18n="operationsCategory">Opération</span><select id="operations-kind"></select></label>
+        <form id="operations-form">
+          <div id="operations-fields" class="fields"></div>
+          <button data-i18n="save">Enregistrer</button>
+        </form>
+        <p id="operations-result" class="result" role="status" aria-live="polite"></p>
+        <div id="operations-list" class="queue-list"></div>
+      </section>
+      <section id="reports-panel" class="card request-card" hidden>
+        <h2 data-i18n="reportsTitle">Rapports et export</h2>
+        <form id="reports-form">
+          <label><span data-i18n="reportMonth">Mois du rapport</span><input name="month" type="month" min="2020-01" max="2100-12" required></label>
+          <button data-i18n="reportDownload">Télécharger le rapport PDF</button>
+        </form>
+        <form id="export-form">
+          <div class="fields">
+            <label><span data-i18n="searchLabel">Rechercher un dossier</span><input name="q" maxlength="100"></label>
+            <label><span data-i18n="dateFrom">Depuis</span><input name="dateFrom" type="date"></label>
+            <label><span data-i18n="dateTo">Jusqu’au</span><input name="dateTo" type="date"></label>
+          </div>
+          <button data-i18n="exportDownload">Exporter les dossiers Excel</button>
+        </form>
+        <p id="reports-result" class="result" role="status"></p>
+      </section>
+      <section id="renewals-panel" class="card request-card" hidden>
+        <h2 data-i18n="renewalsTitle">Renouvellements</h2>
+        <div id="renewals-list" class="queue-list"></div>
+        <button id="renewals-more" type="button" hidden data-i18n="next">Suivant</button>
+        <p id="renewals-result" role="status"></p>
+      </section>
+      <section id="notifications-panel" class="card request-card" hidden>
+        <h2 data-i18n="notificationsTitle">Notifications</h2>
+        <p id="notifications-status" role="status"></p>
+        <div id="notifications-list" class="queue-list"></div>
+      </section>
+  </main>
+  <footer><strong>IF Sigorta</strong><a id="contact-link" hidden href="#">WhatsApp</a><span data-i18n="footer">Environnement de préproduction isolé</span></footer>
+</body>
+</html>

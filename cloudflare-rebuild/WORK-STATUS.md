@@ -1,5 +1,9 @@
 # Rebuild status
 
+## Current preview checkpoint — 2026-12-27
+
+See [worker/PREVIEW-STATUS-2026-12-27.md](worker/PREVIEW-STATUS-2026-12-27.md) for the current deployment, the D1 quota blocker and remaining work. The remote Worker is at migration 0016 and the local implementation is at 0023. The sections below record earlier investigation and are historical.
+
 ## Implemented in the isolated branch
 - Cloudflare Worker entrypoint with `/health` and `/ready`.
 - Explicit origin allowlist for CORS (no wildcard credentials).

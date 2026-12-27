@@ -1,3 +1,23 @@
+import { handleAuth, verifyStaff } from "./auth.ts";
+import { handleTracking } from "./tracking.ts";
+import { handleRequests, type Bucket } from "./requests.ts";
+import { cleanupDocuments } from "./document-cleanup.ts";
+import { handleStaffRequests } from "./staff-requests.ts";
+import { handlePayments } from "./payments.ts";
+import { handleDownloads, type DownloadBucket } from "./downloads.ts";
+import { handlePartner } from "./partner.ts";
+import { handleWorkflow } from "./request-workflow.ts";
+import { handlePolicies } from "./policies.ts";
+import { handleAccounting } from "./accounting.ts";
+import { handlePricingAdmin } from "./pricing-admin.ts";
+import { handleSettings } from "./settings.ts";
+import { handleStaffAdmin } from "./staff-admin.ts";
+import { handleNotes } from "./notes.ts";
+import { handleReports } from "./reports.ts";
+import { handleRenewals } from "./renewals.ts";
+import { handleNotifications, processNotifications, whatsappWebhook } from "./notifications.ts";
+import { quoteAge } from "./quote.ts";
+
 interface D1StatementLike {
   bind(...values: unknown[]): D1StatementLike;
   first<T = unknown>(): Promise<T | null>;
@@ -5,15 +25,29 @@ interface D1StatementLike {
 }
 interface D1DatabaseLike {
   prepare(query: string): D1StatementLike;
+  batch(statements: D1StatementLike[]): Promise<unknown[]>;
 }
 interface R2BucketLike {
   list(options?: { limit?: number }): Promise<unknown>;
+  put?: Bucket["put"];
+  get?: DownloadBucket["get"];
+  delete?(keys: string[]): Promise<void>;
 }
 export interface Env {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   ENABLE_PREVIEW_ADMIN_READS?: string;
   ENABLE_PREVIEW_PUBLIC_QUOTE?: string;
+  ENABLE_PREVIEW_AUTH?: string;
+  ENABLE_PREVIEW_TRACKING?: string;
+  ENABLE_PREVIEW_REQUESTS?: string;
+  ENABLE_PREVIEW_STAFF?: string;
+  ENABLE_PREVIEW_PAYMENTS?: string;
+  ENABLE_PREVIEW_DOWNLOADS?: string;
+  ENABLE_PREVIEW_ACCOUNTING?: string;
+  ENABLE_PREVIEW_DELIVERY?: string;
+  AUTH_ORIGIN?: string;
+  AUTH_RATE_LIMIT_KEY?: string;
   DB?: D1DatabaseLike;
   DOCUMENTS?: R2BucketLike;
 }
@@ -34,7 +68,7 @@ function response(body: Record<string, unknown>, status = 200, origin?: string, 
     headers.set("vary", "Origin");
     headers.set("access-control-allow-credentials", "true");
     headers.set("access-control-allow-methods", "GET, OPTIONS");
-    headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
+    headers.set("access-control-allow-headers", "content-type,authorization,x-request-id,x-file-name");
   }
   for (const [key, value] of Object.entries(extraHeaders ?? {})) headers.set(key, value);
   return new Response(JSON.stringify(body), { status, headers });
@@ -42,6 +76,7 @@ function response(body: Record<string, unknown>, status = 200, origin?: string, 
 
 function isOriginAllowed(origin: string | null, env: Env): boolean {
   if (!origin) return false;
+  if (env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" && origin === env.AUTH_ORIGIN) return true;
   return env.ALLOWED_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean).includes(origin);
 }
 
@@ -57,42 +92,6 @@ function parseNonNegativeInteger(value: string | null, fallback: number): number
   if (!/^(0|[1-9][0-9]*)$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
-}
-
-type StaffRole = "admin" | "agent" | "partner";
-type VerifiedStaff = { id: string; role: StaffRole };
-
-// Accept only opaque, high-entropy bearer credentials. The database stores a
-// SHA-256 digest, never the credential itself. Role and activation are read
-// from current server-side records on every request, not from browser claims.
-async function verifyStaff(request: Request, db: D1DatabaseLike): Promise<VerifiedStaff | null> {
-  const match = /^Bearer ([0-9a-f]{64})$/i.exec(request.headers.get("authorization") ?? "");
-  if (!match || match[1] !== match[1].toLowerCase()) return null;
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
-  const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const now = Math.floor(Date.now() / 1000);
-  const identity = await db.prepare(
-    "SELECT i.id, i.role FROM auth_sessions s JOIN auth_identities i ON i.id = s.user_id " +
-    "WHERE s.token_sha256 = ? AND s.issued_at <= ? AND s.expires_at > ? " +
-    "AND s.revoked_at IS NULL AND i.is_active = 1"
-  ).bind(digest, now, now).first<VerifiedStaff>();
-  if (!identity || typeof identity.id !== "string" ||
-      !["admin", "agent", "partner"].includes(identity.role)) return null;
-  return identity;
-}
-
-// Mirrors the source year-based insurer age rule at Istanbul's date boundary.
-function quoteAge(birthDate: string, issueDate = new Date()): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
-  const parsed = new Date(birthDate + "T00:00:00.000Z");
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== birthDate) return null;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(issueDate);
-  const part = (name: string) => parts.find(p => p.type === name)?.value ?? "";
-  const today = part("year") + "-" + part("month") + "-" + part("day");
-  const age = Number(part("year")) - Number(birthDate.slice(0, 4));
-  return birthDate <= today && age >= 0 && age <= 120 ? age : null;
 }
 
 async function readQuoteBody(request: Request): Promise<unknown> {
@@ -134,7 +133,31 @@ const worker = {
 
     const quoteEnabled = url.pathname === "/api/insurance/price" &&
       env.APP_ENV === "preview" && env.ENABLE_PREVIEW_PUBLIC_QUOTE === "true";
-    const allowedMethods = quoteEnabled ? ["GET", "POST", "OPTIONS"] : ["GET", "OPTIONS"];
+    const authMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
+      ["/api/auth/login", "/api/auth/logout"].includes(url.pathname);
+    const trackingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_TRACKING === "true" && url.pathname === "/api/tracking";
+    const requestMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_REQUESTS === "true" && ["/api/requests", "/api/requests/upload"].includes(url.pathname);
+    const staffMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
+      (/^\/api\/admin\/requests\/[^/]+\/(?:claim|assign)$/.test(url.pathname) ||
+       /^\/api\/admin\/(?:requests|clients)\/[^/]+\/notes(?:\/[^/]+)?$/.test(url.pathname) ||
+       /^\/api\/admin\/renewals\/[^/]+\/(?:contact|interest)$/.test(url.pathname));
+    const paymentMutation = env.APP_ENV === "preview" && ((env.ENABLE_PREVIEW_DOWNLOADS === "true" && url.pathname === "/api/tracking/policy") ||
+      env.ENABLE_PREVIEW_PAYMENTS === "true" &&
+      (/^\/api\/(?:admin\/requests\/[^/]+\/status|partner\/requests\/[^/]+\/payment)$/.test(url.pathname) ||
+       url.pathname === "/api/tracking/payment-receipt"));
+    const policyMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
+      /^\/api\/admin\/requests\/[^/]+\/policy$/.test(url.pathname);
+    const partnerMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
+      ["/api/partner/draft", "/api/partner/insurance/price", "/api/partner/requests", "/api/partner/requests/upload"].includes(url.pathname);
+    const accountingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_ACCOUNTING === "true" &&
+      (/^\/api\/admin\/accounting\/(?:insurance-deposits|insurance-withdrawals|refunds)$/.test(url.pathname) ||
+       /^\/api\/admin\/pricing\/(?:insurance-companies|insurance-cost-rates|public-prices|partner-prices)$/.test(url.pathname) ||
+       /^\/api\/admin\/settings\/(?:bank|contact)$/.test(url.pathname) || url.pathname === "/api/admin/staff");
+    const notificationMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
+      /^\/api\/admin\/notifications\/(?:process|retry)$/.test(url.pathname);
+    const allowedMethods = partnerMutation ? ["GET", "POST", "PUT", "PATCH", "OPTIONS"] :
+      staffMutation || paymentMutation || policyMutation || accountingMutation || notificationMutation ? ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] :
+      quoteEnabled || authMutation || trackingMutation || requestMutation ? ["GET", "POST", "OPTIONS"] : ["GET", "OPTIONS"];
 
     if (request.method === "OPTIONS") {
       if (!allowed) return response({ error: "origin_not_allowed" }, 403);
@@ -149,7 +172,7 @@ const worker = {
         );
       }
       const requestedHeaders = request.headers.get("access-control-request-headers");
-      const allowedHeaders = new Set(["content-type", "authorization", "x-request-id"]);
+      const allowedHeaders = new Set(["content-type", "authorization", "x-request-id", "x-file-name"]);
       if (requestedHeaders) {
         const hasDisallowedHeader = requestedHeaders
           .split(",")
@@ -168,10 +191,69 @@ const worker = {
       headers.set("access-control-allow-origin", origin!);
       headers.set("access-control-allow-credentials", "true");
       headers.set("access-control-allow-methods", allowedMethods.join(", "));
-      headers.set("access-control-allow-headers", "content-type,authorization,x-request-id");
+      headers.set("access-control-allow-headers", "content-type,authorization,x-request-id,x-file-name");
       headers.set("access-control-max-age", "600");
       headers.set("vary", "Origin");
       return new Response(null, { status: 204, headers });
+    }
+
+    const webhookReply = await whatsappWebhook(request, env);
+    if (webhookReply) return webhookReply;
+    const notificationReply = await handleNotifications(request, env);
+    if (notificationReply) return response(notificationReply.body, notificationReply.status, origin ?? undefined, allowed);
+    const downloadReply = await handleDownloads(request, env);
+    if (downloadReply) return downloadReply;
+    const accountingReply = await handleAccounting(request, env);
+    if (accountingReply) return response(accountingReply.body, accountingReply.status, origin ?? undefined, allowed);
+    const pricingReply = await handlePricingAdmin(request, env);
+    if (pricingReply) return response(pricingReply.body, pricingReply.status, origin ?? undefined, allowed);
+    const settingsReply = await handleSettings(request, env);
+    if (settingsReply) return response(settingsReply.body, settingsReply.status, origin ?? undefined, allowed);
+    const staffAdminReply = await handleStaffAdmin(request, env);
+    if (staffAdminReply) return response(staffAdminReply.body, staffAdminReply.status, origin ?? undefined, allowed);
+    const notesReply = await handleNotes(request, env);
+    if (notesReply) return response(notesReply.body, notesReply.status, origin ?? undefined, allowed);
+    const reportReply = await handleReports(request, env);
+    if (reportReply) return reportReply;
+    const renewalReply = await handleRenewals(request, env);
+    if (renewalReply) return response(renewalReply.body, renewalReply.status, origin ?? undefined, allowed);
+    const policyReply = await handlePolicies(request, env);
+    if (policyReply) return response(policyReply.body, policyReply.status, origin ?? undefined, allowed);
+    const workflowReply = await handleWorkflow(request, env);
+    if (workflowReply) return response(workflowReply.body, workflowReply.status, origin ?? undefined, allowed);
+    const paymentReply = await handlePayments(request, env);
+    if (paymentReply) return response(paymentReply.body, paymentReply.status, origin ?? undefined, allowed, paymentReply.headers);
+    const partnerReply = await handlePartner(request, env);
+    if (partnerReply) return response(partnerReply.body, partnerReply.status, origin ?? undefined, allowed);
+    const requestReply = await handleRequests(request, env);
+    if (requestReply) return response(requestReply.body, requestReply.status, origin ?? undefined, allowed, requestReply.headers);
+    const staffReply = await handleStaffRequests(request, env);
+    if (staffReply) return response(staffReply.body, staffReply.status, origin ?? undefined, allowed, staffReply.headers);
+    const trackingReply = await handleTracking(request, env);
+    if (trackingReply) return response(trackingReply.body, trackingReply.status, origin ?? undefined, allowed, trackingReply.headers);
+    const authReply = await handleAuth(request, env);
+    if (authReply) return response(authReply.body, authReply.status, origin ?? undefined, allowed, authReply.headers);
+
+    // Resolve the partner from the verified session, never from a supplied ID.
+    if (url.pathname === "/api/partner/me") {
+      if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true") {
+        return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
+      }
+      if (request.method !== "GET") return response({ error: "method_not_allowed" }, 405, origin ?? undefined, allowed, { allow: "GET, OPTIONS" });
+      if (!env.DB) return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+      try {
+        const identity = await verifyStaff(request, env.DB, true);
+        if (!identity) return response({ success: false, error: "unauthenticated" }, 401, origin ?? undefined, allowed);
+        if (identity.role !== "partner") return response({ success: false, error: "forbidden" }, 403, origin ?? undefined, allowed);
+        const partner = await env.DB.prepare(
+          "SELECT id, code, company_name, manager_name, email, is_active FROM partners WHERE auth_user_id = ?"
+        ).bind(identity.id).first<{ id: string; code: string; company_name: string; manager_name: string; email: string; is_active: number }>();
+        if (!partner || partner.is_active !== 1) return response({ success: false, error: "forbidden" }, 403, origin ?? undefined, allowed);
+        return response({ success: true, partner: { id: partner.id, code: partner.code, companyName: partner.company_name,
+          managerName: partner.manager_name, email: partner.email, isActive: true } }, 200, origin ?? undefined, allowed);
+      } catch {
+        return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
+      }
     }
 
     // Preview quote only: never use fixture prices to serve production.
@@ -225,7 +307,7 @@ const worker = {
       }
       if (!env.DB) return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
       try {
-        const identity = await verifyStaff(request, env.DB);
+        const identity = await verifyStaff(request, env.DB, env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true");
         if (!identity) return response({ error: "unauthenticated" }, 401, origin ?? undefined, allowed);
         if (identity.role !== "admin") return response({ error: "forbidden" }, 403, origin ?? undefined, allowed);
 
@@ -339,9 +421,22 @@ const worker = {
               "0008_immutable_accounting_ledger",
               "0009_auth_session_foundation",
               "0010_public_price_ranges",
+              "0011_preview_auth_credentials",
+              "0012_partner_identity",
+              "0013_request_tracking_foundation",
+              "0014_direct_request_documents",
+              "0015_document_cleanup_queue",
+              "0016_payment_receipt_workflow",
+              "0017_partner_requests_and_drafts",
+              "0018_policy_workflow",
+              "0019_accounting_workflows",
+                "0020_service_settings",
+                "0021_staff_profiles",
+                "0022_internal_notes",
+                "0023_renewals_notifications",
             ];
             const migrationRows = await env.DB.prepare(
-              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+              "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"
             ).bind(...requiredMigrations).all<{ id: string }>();
             const applied = new Set(migrationRows.results.map((row) => row.id));
             checks.schemaReady = requiredMigrations.every((id) => applied.has(id));
@@ -364,6 +459,11 @@ const worker = {
     }
 
     return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
+  },
+  async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
+    if (env.APP_ENV !== "preview" || !env.DB || !env.DOCUMENTS?.delete) return;
+    await cleanupDocuments(env.DB, { delete: keys => env.DOCUMENTS!.delete!(keys) }, Math.floor(controller.scheduledTime / 1000));
+    if (env.ENABLE_PREVIEW_DELIVERY === "true") await processNotifications(env);
   },
 };
 

@@ -193,9 +193,10 @@ const worker = {
               "0005_rate_history_actor_context",
               "0006_accounting_operation_idempotency",
               "0007_immutable_rate_history",
+              "0008_immutable_accounting_ledger",
             ];
             const migrationRows = await env.DB.prepare(
-              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?)"
+              "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?)"
             ).bind(...requiredMigrations).all<{ id: string }>();
             const applied = new Set(migrationRows.results.map((row) => row.id));
             checks.schemaReady = requiredMigrations.every((id) => applied.has(id));

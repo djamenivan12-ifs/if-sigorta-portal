@@ -97,3 +97,32 @@ The live trigger inventory for `insurance_requests` did not expose a dedicated d
 - Recover schedule metadata only for inventory purposes; do not edit or trigger production schedules.
 - Build synthetic tests for matching normalized fingerprints, cancelled-request exclusion, concurrent duplicate submissions, archive retries after upload-but-before-finalize, snapshot mutation between read and finalize, source-document byte mismatch, and cleanup lease expiry.
 - The cleanup function currently disabled with HTTP 410 remains disabled; target migration should represent this as a guarded, explicitly disabled workflow until the owner approves a replacement policy.
+
+
+## 9. Live request-creation RPCs recovered from PostgreSQL catalog
+
+The live catalog query located the database-side entrypoints and the exact period-deduplication helper. This closes the previous gap at the database-function level; repository parity and executable race tests are still outstanding.
+
+### Direct requests
+
+- `create_direct_request(p_request_id, p_client, p_existing_client_id, p_request, p_documents)` first calls `find_same_insurance_request(p_request)`. If a matching non-cancelled request exists, it reuses that request rather than creating another. Before returning its tracking details, it compares normalized WhatsApp country code and phone against the stored client. If they differ, it returns only a tracking-required response and does not disclose the request code or dossier details.
+- If no period/identity match is found, it delegates to `create_direct_request_before_period_dedup`. That function calculates `direct_request_fingerprint`, takes a transaction-scoped advisory lock keyed by that fingerprint, then searches direct, non-cancelled requests created in the preceding ten minutes. It can compare either the stored fingerprint or recompute the fingerprint from the stored client snapshot and request. It only reuses a candidate when required passport/Kimlik documents are present. Otherwise it validates client identity, inserts the client/request/documents and activity log within the same transaction.
+- `find_same_insurance_request` normalizes passport (uppercase, whitespace removed) and Kimlik (digits only). It obtains transaction-scoped advisory locks for the supplied identity keys in stable sorted order, then searches across request sources for a non-cancelled request with the same insurance duration and same period key. The period key is Kimlik expiry when `has_kimlik` is true, otherwise insurance start date. A match is based on passport OR Kimlik identity plus duration and period, not on the full client fingerprint.
+- Because the period helper searches both direct and partner requests, the broader identity/period rule takes precedence over the ten-minute direct fingerprint fallback.
+
+### Partner requests
+
+- `create_partner_request` validates that the authenticated actor is a partner linked to the active partner record. It serializes a given partner/submission pair with a transaction-scoped advisory lock and preserves replay handling for the same submission ID.
+- It then calls `find_same_insurance_request`. If a matching request belongs to a different source or partner, it raises a duplicate error rather than returning that other dossier. If it belongs to the same partner, it returns the existing request summary and clears the matching draft. Otherwise it delegates to `create_partner_request_before_period_dedup`.
+- The before-period partner RPC checks submission replay against the same actor and payload; changed payload or actor fails closed. It validates client identity and document path/type rules, creates the request and uploaded-document rows, writes an activity log, and records the idempotent partner submission operation.
+
+### D1 parity requirements refined
+
+1. Implement both layers distinctly: (a) identity + insurance period + duration duplicate matching across active direct/partner requests, and (b) the direct-request recent fingerprint fallback. Do not collapse these into one rule.
+2. Lock all supplied identity keys in a deterministic order and keep duplicate search plus creation in a single transaction. The direct fingerprint fallback also needs a transaction-scoped lock.
+3. Preserve the ten-minute window only for the fingerprint fallback; do not accidentally apply that window to the broader identity/period match.
+4. Preserve cross-source behavior: direct requests may return a tracking-required response if WhatsApp does not match; partner requests must not reveal another partner's dossier and must fail with a duplicate error.
+5. Preserve cancelled-request exclusion and document completeness checks. Replays of partner submission IDs must still reject changed actor/payload.
+6. Add synthetic concurrency tests for two simultaneous submissions with the same passport, same Kimlik, different identity keys, same period but different duration, cancelled prior request, direct-vs-partner collision, same-partner replay, and mismatched WhatsApp.
+
+The catalog inspection reads function definitions only; it did not execute these RPCs or inspect customer records. These are production behavior findings, not evidence that the Cloudflare Worker implements them yet.

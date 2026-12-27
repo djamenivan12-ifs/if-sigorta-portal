@@ -103,9 +103,9 @@ test("D1 material rate edits automatically preserve the previous values in histo
     db.prepare("UPDATE insurance_cost_rates SET duration_years = ? WHERE id = ?").run(2, "rate-history");
     const historyRows = db.prepare("SELECT insurance_company_id, duration_years, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").all("rate-history");
     assert.equal(historyRows.length, 3);
+    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 12500));
     assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 13999));
-    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 13999));
-    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 13999));
+    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-2" && row.duration_years === 1 && row.real_cost_minor === 13999));
 
     // Non-material timestamp changes do not create an extra rate snapshot.
     db.prepare("UPDATE insurance_cost_rates SET updated_at = ? WHERE id = ?").run("2027-02-01T00:00:00Z", "rate-history");

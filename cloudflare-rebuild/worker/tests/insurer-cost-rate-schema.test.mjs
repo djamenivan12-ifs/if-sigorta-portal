@@ -97,15 +97,19 @@ test("D1 material rate edits automatically preserve the previous values in histo
       changed_by: "test:admin"
     });
 
-    // The production trigger snapshots changes to the rate values, not insurer/duration-only edits.
+    // Insurer and duration changes are also material and must preserve their previous values.
     db.prepare("INSERT INTO insurance_companies (id, name) VALUES (?, ?)").run("insurer-2", "Other insurer");
     db.prepare("UPDATE insurance_cost_rates SET insurance_company_id = ? WHERE id = ?").run("insurer-2", "rate-history");
     db.prepare("UPDATE insurance_cost_rates SET duration_years = ? WHERE id = ?").run(2, "rate-history");
-    assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history").n, 1);
+    const historyRows = db.prepare("SELECT insurance_company_id, duration_years, real_cost_minor FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").all("rate-history");
+    assert.equal(historyRows.length, 3);
+    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 13999));
+    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 13999));
+    assert.ok(historyRows.some((row) => row.insurance_company_id === "insurer-1" && row.duration_years === 1 && row.real_cost_minor === 13999));
 
     // Non-material timestamp changes do not create an extra rate snapshot.
     db.prepare("UPDATE insurance_cost_rates SET updated_at = ? WHERE id = ?").run("2027-02-01T00:00:00Z", "rate-history");
-    assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history").n, 1);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM insurance_cost_rate_history WHERE insurance_cost_rate_id = ?").get("rate-history").n, 3);
     assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0004_rate_change_history_trigger").n, 1);
   } finally {
     db.close();

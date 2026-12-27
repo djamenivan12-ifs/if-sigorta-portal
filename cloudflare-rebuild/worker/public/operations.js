@@ -13,6 +13,9 @@ Object.assign(translations.tr,{archivesTitle:"İptal edilen başvuruların arşi
 Object.assign(translations.fr,{issueRecovery:"Créer un code de récupération"});
 Object.assign(translations.en,{issueRecovery:"Create recovery code"});
 Object.assign(translations.tr,{issueRecovery:"Kurtarma kodu oluştur"});
+Object.assign(translations.fr,{insightsTitle:"Tableau de bord",clientsTitle:"Clients",agentsTitle:"Performance des agents"});
+Object.assign(translations.en,{insightsTitle:"Dashboard",clientsTitle:"Clients",agentsTitle:"Agent performance"});
+Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"Müşteriler",agentsTitle:"Temsilci performansı"});
 (() => {
   const words={
     staff:["Comptes","Accounts","Hesaplar"],bank:["Coordonnées bancaires","Bank details","Banka bilgileri"],
@@ -48,6 +51,55 @@ Object.assign(translations.tr,{issueRecovery:"Kurtarma kodu oluştur"});
   const panel=by("operations-panel"),kind=by("operations-kind"),form=by("operations-form"),fields=by("operations-fields"),list=by("operations-list"),result=by("operations-result");
   let operation=null,version=0,ticket=0;
   let renewalOffset=0,sessionRole=null;
+  let clientOffset=0,clientQuery="",clientTicket=0,dashboardTicket=0;
+  async function insights(){
+    const ticket=++dashboardTicket,list=by("insights-list");list.replaceChildren();
+    try{
+      const month=by("insights-month").value;
+      const {rows}=await send("/api/admin/insights"+(month?"?month="+encodeURIComponent(month):""),"GET");
+      if(ticket!==dashboardTicket)return;
+      const total=rows.reduce((sum,row)=>sum+row.total,0),heading=document.createElement("p");
+      heading.textContent="Total · "+total;list.append(heading);
+      for(const row of rows){const p=document.createElement("p");p.textContent=[t(row.status),row.source,row.total].join(" · ");list.append(p);}
+    }catch{if(ticket===dashboardTicket)list.textContent=label("conflict");}
+  }
+  async function clients(){
+    const ticket=++clientTicket,list=by("clients-list"),detail=by("clients-detail");list.replaceChildren();detail.replaceChildren();
+    try{
+      const params=new URLSearchParams({offset:String(clientOffset),q:clientQuery});
+      const data=await send("/api/admin/clients?"+params,"GET");
+      if(ticket!==clientTicket)return;
+      for(const row of data.rows){
+        const button=document.createElement("button");button.type="button";button.textContent=row.last_name+" "+row.first_name;
+        button.addEventListener("click",async()=>{
+          try{
+            const result=await send("/api/admin/clients/"+encodeURIComponent(row.id),"GET");
+            if(ticket!==clientTicket)return;
+            detail.replaceChildren();const p=document.createElement("p");
+            p.textContent=[result.client.first_name,result.client.last_name,result.client.nationality,
+              "+"+result.client.whatsapp_country_code+result.client.whatsapp_number].join(" · ");detail.append(p);
+            for(const r of result.requests){
+              const b=document.createElement("button");b.type="button";b.textContent=r.request_code+" · "+t(r.status);
+              b.addEventListener("click",()=>{showRequest(r.id);by("workspace").scrollIntoView();});detail.append(b);
+            }
+            renderNotes(detail,"/api/admin/clients/"+encodeURIComponent(row.id)+"/notes","clientNotes");
+          }catch{detail.textContent=label("conflict");}
+        });list.append(button);
+      }
+      by("clients-prev").disabled=clientOffset===0;by("clients-next").disabled=!data.more;
+    }catch{if(ticket===clientTicket)list.textContent=label("conflict");}
+  }
+  async function agents(){
+    const list=by("agents-list");list.replaceChildren();
+    try{
+      const {rows}=await send("/api/admin/agents/performance","GET");
+      if(sessionRole!=="admin")return;
+      for(const row of rows){const p=document.createElement("p");
+        p.textContent=[row.display_name||row.email||row.id,"Total "+row.total,
+          t("policy_available")+" "+row.completed,"Actifs "+row.active,
+          row.average_claim_minutes===null?"":Math.round(row.average_claim_minutes)+" min"].filter(Boolean).join(" · ");list.append(p);}
+    }catch{if(sessionRole==="admin")list.textContent=label("conflict");}
+  }
   async function archives(){
     const list=by("archives-list"),result=by("archives-result");list.replaceChildren();result.textContent="";
     try{
@@ -190,6 +242,12 @@ Object.assign(translations.tr,{issueRecovery:"Kurtarma kodu oluştur"});
   });
   document.addEventListener("if-session",e=>{
     sessionRole=e.detail?.role??null;renewalOffset=0;
+    ++clientTicket;++dashboardTicket;clientOffset=0;clientQuery="";
+    for(const id of ["insights-list","clients-list","clients-detail","agents-list"])by(id).replaceChildren();
+    for(const id of ["insights-panel","clients-panel"])by(id).hidden=!["admin","agent"].includes(sessionRole);
+    by("agents-panel").hidden=sessionRole!=="admin";
+    if(["admin","agent"].includes(sessionRole)){insights();clients();}
+    if(sessionRole==="admin")agents();
     by("issued-recovery-code").value="";by("recovery-output").hidden=true;
     panel.hidden=e.detail?.role!=="admin";++ticket;
     by("reports-panel").hidden=!["admin","agent"].includes(e.detail?.role);
@@ -202,6 +260,10 @@ Object.assign(translations.tr,{issueRecovery:"Kurtarma kodu oluştur"});
     if(!panel.hidden)load();else{fields.replaceChildren();list.replaceChildren();operation=null;}
   });
   by("renewals-more").addEventListener("click",()=>{renewalOffset+=100;renewals();});
+  by("insights-refresh").addEventListener("click",insights);
+  by("clients-search").addEventListener("submit",e=>{e.preventDefault();clientQuery=e.target.elements.q.value.trim();clientOffset=0;clients();});
+  by("clients-prev").addEventListener("click",()=>{clientOffset=Math.max(0,clientOffset-50);clients();});
+  by("clients-next").addEventListener("click",()=>{clientOffset+=50;clients();});
   by("reports-form").elements.month.value=new Date(Date.now()+10800000).toISOString().slice(0,7);
   for(const [id,endpoint] of [["reports-form","/api/admin/reports/monthly"],["export-form","/api/admin/exports/dossiers"]]){
     by(id).addEventListener("submit",async e=>{

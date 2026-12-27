@@ -17,6 +17,7 @@ import { handleReports } from "./reports.ts";
 import { handleRenewals } from "./renewals.ts";
 import { handleArchives, scheduledArchives } from "./archives.ts";
 import { handleRecovery } from "./account-recovery.ts";
+import { handleInsights } from "./insights.ts";
 import { handleNotifications, processNotifications, queuePaymentReminders, whatsappWebhook } from "./notifications.ts";
 import { quoteAge } from "./quote.ts";
 
@@ -208,6 +209,8 @@ const worker = {
     if (archiveReply) return archiveReply;
     const recoveryReply = await handleRecovery(request, env);
     if (recoveryReply) return response(recoveryReply.body, recoveryReply.status, origin ?? undefined, allowed);
+    const insightsReply = await handleInsights(request, env);
+    if (insightsReply) return response(insightsReply.body, insightsReply.status, origin ?? undefined, allowed);
     const notificationReply = await handleNotifications(request, env);
     if (notificationReply) return response(notificationReply.body, notificationReply.status, origin ?? undefined, allowed);
     const downloadReply = await handleDownloads(request, env);
@@ -446,6 +449,7 @@ const worker = {
               "0024_archive_snapshots",
               "0025_account_recovery",
               "0026_atomic_assignments",
+              "0027_insight_indexes",
             ];
             const migrationRows = await env.DB.prepare(
               "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"

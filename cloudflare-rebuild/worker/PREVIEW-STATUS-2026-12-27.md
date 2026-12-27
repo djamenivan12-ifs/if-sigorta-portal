@@ -6,7 +6,7 @@
 - D1: `if-sigorta-preview`, ID `6f1cbda0-ccb3-48b0-907d-12f7a7caf63b`
 - Private R2: `if-sigorta-preview-documents`, public access disabled
 - Last deployed Worker version: `98e1963a-99fc-4cfd-a2be-716489558112`
-- Remote migrations: 0001–0016. Local migrations: 0001–0026.
+- Remote migrations: 0001–0016. Local migrations: 0001–0027.
 
 The remote Worker has been exercised with synthetic request submission, private uploads, tracking, login, role restrictions, assignment, payment receipt review and private downloads. The latest local changes have not been deployed or tested remotely.
 
@@ -22,7 +22,7 @@ The local Worker adds partner drafts and submissions, policy preparation, insure
 
 ## Remaining work
 
-- Apply migrations 0017–0026 to the isolated preview, deploy and run the synthetic smoke tests and browser regression checks.
+- Apply migrations 0017–0027 to the isolated preview, deploy and run the synthetic smoke tests and browser regression checks.
 - Complete and verify archive retention and any authorized purge procedure. The current implementation preserves live records. Verify notification delivery and reminders with approved test recipients and provider credentials. Both remain disabled by default.
 - Verify any remaining source-specific workflows and compare the deployed interface with the existing site.
 - Design and rehearse secure account enrollment or password migration, and verify role and permission mapping.

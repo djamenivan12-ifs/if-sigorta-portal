@@ -70,3 +70,17 @@ test("an audit failure rolls back the assignment and its operation",async t=>{
   assert.equal(f.sqlite.prepare("SELECT assigned_agent_id FROM insurance_requests WHERE id='r1'").get().assigned_agent_id,null);
   assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM request_assignment_operations").get().n,0);
 });
+
+test("client directory and dashboards respect assignment scope",async t=>{
+  const f=fixture(t);
+  await f.call("a","/api/admin/requests/r1/claim","POST");
+  assert.equal((await f.call("p","/api/admin/clients")).status,403);
+  assert.equal((await f.call("a","/api/admin/agents/performance")).status,403);
+  const client=await (await f.call("a","/api/admin/clients/c")).json();
+  assert.deepEqual(client.requests.map(r=>r.id),["r1"]);
+  const dashboard=await (await f.call("a","/api/admin/insights")).json();
+  assert.equal(dashboard.rows.reduce((n,r)=>n+r.total,0),1);
+  assert.equal((await f.call("admin","/api/admin/insights?month=invalid")).status,400);
+  const agents=await (await f.call("admin","/api/admin/agents/performance")).json();
+  assert.equal(agents.rows.find(r=>r.id==="a").total,1);
+});

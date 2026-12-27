@@ -151,6 +151,27 @@
       </div>
       <div id="queue-detail" class="queue-detail" hidden></div>
     </section>
+      <section id="insights-panel" class="card request-card" hidden>
+        <h2 data-i18n="insightsTitle">Tableau de bord</h2>
+        <label><span data-i18n="reportMonth">Mois du rapport</span><input id="insights-month" type="month" min="2020-01" max="2100-12"></label>
+        <button id="insights-refresh" type="button" data-i18n="search">Consulter</button>
+        <div id="insights-list" class="queue-list"></div>
+      </section>
+      <section id="clients-panel" class="card request-card" hidden>
+        <h2 data-i18n="clientsTitle">Clients</h2>
+        <form id="clients-search">
+          <label><span data-i18n="searchLabel">Rechercher</span><input name="q" maxlength="100"></label>
+          <button data-i18n="search">Consulter</button>
+        </form>
+        <div id="clients-list" class="queue-list"></div>
+        <button id="clients-prev" type="button" data-i18n="previous">Précédent</button>
+        <button id="clients-next" type="button" data-i18n="next">Suivant</button>
+        <div id="clients-detail" class="queue-detail"></div>
+      </section>
+      <section id="agents-panel" class="card request-card" hidden>
+        <h2 data-i18n="agentsTitle">Performance des agents</h2>
+        <div id="agents-list" class="queue-list"></div>
+      </section>
       <section id="pricing-panel" class="card request-card" hidden>
         <h2 data-i18n="pricingTitle">Assureurs et tarifs</h2>
         <label><span data-i18n="pricingResource">Catégorie</span><select id="pricing-resource"></select></label>

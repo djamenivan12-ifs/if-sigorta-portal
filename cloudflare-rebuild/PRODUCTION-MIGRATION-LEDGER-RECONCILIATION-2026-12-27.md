@@ -110,3 +110,39 @@ The three production-only ledger entries are now partially recovered through liv
 5. Add acceptance tests for the 15-minute reminder threshold, maximum three claims, concurrent claiming, 48-hour stability, policy PDF reference requirement, size/ETag mismatch, all reference exclusions, stale lease, and idempotent finish.
 
 No production data was modified. No cleanup was run, no Cloudflare resources were deployed, and no DNS or cutover settings were changed.
+
+## Additional live catalog evidence for source-only migrations — 2026-12-27
+
+A second read-only catalog pass checked selected constraints, public function names, non-internal triggers, and RLS policy metadata. It did not read customer/business rows.
+
+### Effects demonstrably present in the current catalog
+
+The following evidence means some source-only migration *effects* are present in production despite their migration filenames not appearing in the ledger. It does **not** prove the tracked SQL file was applied verbatim.
+
+| Source-only migration area | Live catalog evidence | D1 migration implication |
+|---|---|---|
+| Withdrawals / Skyline | `insurance_company_withdrawals` exists with positive bounded two-decimal amount, reason/reference length, cancellation actor/timestamp pairing, and insurer foreign key constraints. | Preserve amount precision/range, cancellation invariants and insurer relationship. |
+| Atomic price grids | `insurance_price_ranges_active_no_overlap` and `partner_price_ranges_active_no_overlap` are deferrable exclusion constraints; live functions include `save_all_partner_price_grids`, `save_price_grid`, and `price_grid_snapshot`. | SQLite/D1 cannot copy PostgreSQL exclusion constraints directly; implement overlapping-range validation and revision/conflict handling inside a transaction, with explicit concurrent-write tests. |
+| Payment/refund integrity | `guard_client_refund_history` and `guard_refunded_payment` triggers exist; refund-related tables and constraints are present. | Preserve refund history and block invalid mutation paths in transactional Worker code; don't assume FK/check constraints alone cover these triggers. |
+| Stable insurer/accounting history | `accounting_rate_history` trigger on `insurance_cost_rates`; `insurer_business_code_immutable` on `insurance_companies`; `nationality_rate_immutable` on `insurance_nationality_rates`; accounting functions include `accounting_write`, `accounting_write_base`, and `accounting_state_at`. | Port immutable snapshots and accounting-history behavior explicitly; do not replace with mutable joins to current rates. |
+| Request event history / archive protection | `capture_insurer_request`, `enforce_nationality_request_cost`, and `prevent_archived_request_id_reuse` triggers are present. | D1 needs explicit event capture, cost snapshot validation, and archived-ID reuse prevention in the same transaction as the associated write. |
+| Document adoption | `adopt_prepared_upload` on `uploaded_documents` and `adopt_prepared_policy` on `insurance_policies` both invoke `adopt_prepared_document()`. | Port adoption of prepared storage objects and database metadata atomically; add tests for missing, mismatched, or reused preparations. |
+| Reminder idempotency | `payment_reminders` has a unique primary key on `request_id`. | Keep one reminder record per request; this complements, but does not replace, the atomic claim/locking logic. |
+
+### Authorization inventory reminder
+
+The current public RLS policy metadata includes server-only policies for reminder, cleanup-token/log, document-preparation, archive, refund, workflow, submission and payment-decision tables, plus explicitly public read policies for address catalogues and active insurance prices. These policies are not automatically carried over to D1. Before adding any customer/business endpoint, the Worker must authenticate the caller and enforce role, partner ownership, row scope and action permissions itself; private tables must not become reachable merely because a Worker has a database binding.
+
+### What remains unproven
+
+- Catalog presence does not prove which migration introduced each object, whether the tracked source SQL exactly matches the deployed definition, or whether a scheduled job is currently running.
+- The catalog pass is a targeted sample, not a complete semantic diff of all 12 source-only migrations or all 253 public functions.
+- Production is still the source of truth for live behavior until the full reconciliation is completed. Do not apply source-only SQL to production as a way to align the ledger.
+
+### Immediate implementation order
+
+1. Convert live trigger invariants into explicit transactional D1/Worker acceptance tests.
+2. Implement price-grid overlap and revision-conflict protection without relying on PostgreSQL-only exclusion constraints.
+3. Implement refund/accounting invariants and immutable rate snapshots before exposing accounting writes.
+4. Enforce authorization in every business route before data access.
+5. Keep deployment and migration gates closed until preview D1/R2 resources are provisioned and these tests pass.

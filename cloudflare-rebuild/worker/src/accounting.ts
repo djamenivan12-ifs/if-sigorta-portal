@@ -79,7 +79,8 @@ export async function handleAccounting(request: Request, env: Env): Promise<Repl
       }
     } else body = await json(request);
     if (!body) return fail(400, "invalid_body");
-    let action: string, op: string, payload: Record<string, unknown>, statements: Statement[] = [];
+    let action: string, op: string, payload: Record<string, unknown>;
+    const statements: Statement[] = [];
     if (request.method === "PATCH") {
       if (kind === "refunds") {
         const refundId = body.id, reason = text(body.reason, 1000);

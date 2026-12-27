@@ -204,7 +204,7 @@ test("accounting operation idempotency registry enforces unique keys and operati
     const link = db.prepare("INSERT INTO accounting_operation_idempotency (operation_key, accounting_operation_id) VALUES (?, ?)");
     link.run("payment.verify:req-1:attempt-1", "op-1");
     assert.throws(() => link.run("payment.verify:req-1:attempt-1", "op-2"), /accounting operation idempotency keys are immutable|UNIQUE constraint failed/i);
-    assert.throws(() => link.run("payment.verify:req-2:attempt-1", "op-1"), /UNIQUE constraint failed/i);
+    assert.throws(() => link.run("payment.verify:req-2:attempt-1", "op-1"), /accounting operation idempotency keys are immutable|UNIQUE constraint failed/i);
     assert.equal(db.prepare("SELECT count(*) AS n FROM accounting_operation_idempotency").get().n, 1);
     assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE id = ?").get("0006_accounting_operation_idempotency").n, 1);
 

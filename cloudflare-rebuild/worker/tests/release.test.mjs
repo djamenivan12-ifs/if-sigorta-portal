@@ -10,6 +10,26 @@ const fixture=()=>({
   RELEASE_DOCUMENTS:{},AUTH_RATE_LIMIT_KEY:"a".repeat(64),
   ASSETS:{fetch:async()=>new Response("IF Sigorta")}
 });
+test("plain HTTP navigation upgrades only the canonical host without forwarding personal query fields",async()=>{
+  for (const [path,next] of [["/","/"],["/suivi?code=if-100&phone=000","/suivi?code=IF-100"],
+    ["/demande?code=IF-001","/demande"],["//example.invalid/","/"],["/admin?next=https://example.invalid","/admin"]]) {
+    const r=await release.fetch(new Request("http://ifsigorta.com"+path),{});
+    assert.equal(r.status,308);
+    assert.equal(r.headers.get("location"),origin+next);
+    assert.equal(r.headers.get("referrer-policy"),"no-referrer");
+    assert.equal(r.headers.get("cache-control"),"no-store");
+  }
+  assert.equal((await release.fetch(new Request("http://ifsigorta.com/",{method:"HEAD"}),{})).status,308);
+});
+test("plain HTTP never serves APIs or replays submissions, and other hosts cannot redirect",async()=>{
+  for(const [url,method,status] of [["http://ifsigorta.com/api/auth/session","GET",403],
+    ["http://ifsigorta.com/","POST",403],["http://ifsigorta.com/api/requests","POST",403],
+    ["http://ifsigorta.com.example.invalid/","GET",404],["http://ifsigorta.com:8080/","HEAD",404]]){
+    const r=await release.fetch(new Request(url,{method}),fixture());
+    assert.equal(r.status,status);
+    assert.equal(r.headers.has("location"),false);
+  }
+});
 test("the release rejects arbitrary hosts, missing bindings, disabled state and forged preview flags",async()=>{
   assert.equal(canServe({APP_ENV:"production",ENABLE_PREVIEW_AUTH:"true"}),false);
   assert.equal((await release.fetch(new Request("https://example.invalid/"),fixture())).status,404);

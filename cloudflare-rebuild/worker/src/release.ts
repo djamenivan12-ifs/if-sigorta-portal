@@ -1,6 +1,11 @@
 import worker from "./index.ts";
 import { openSite, siteOrigin, type ReleaseBindings } from "./environment.ts";
 
+function trackingReference(url: URL) {
+  const code = url.searchParams.get("code")?.trim().toUpperCase();
+  return code && /^[A-Z0-9-]{1,64}$/.test(code) ? code : null;
+}
+
 function closed(status = 503) {
   return new Response(status === 503 ? "Service temporairement indisponible." : "Accès refusé.", {
     status, headers: { "cache-control":"no-store", "content-type":"text/plain; charset=utf-8",
@@ -12,6 +17,22 @@ function closed(status = 503) {
 export default {
   async fetch(request: Request, bindings: ReleaseBindings): Promise<Response> {
     const url = new URL(request.url);
+    // Old HTTP bookmarks can navigate to the canonical site. Do not replay
+    // insecure form bodies, API calls, or untrusted query parameters.
+    if (url.origin === siteOrigin.replace(/^https:/, "http:")) {
+      if (!["GET","HEAD"].includes(request.method) || /^\/api(?:\/|$)/.test(url.pathname)) return closed(403);
+      const destination = new URL(siteOrigin);
+      if (/^\/[a-z0-9_./-]*$/i.test(url.pathname) && !url.pathname.startsWith("//")) {
+        destination.pathname = url.pathname;
+      }
+      const code = trackingReference(url);
+      if (code && /^\/(?:(?:suivi|tracking|demande\/confirmation)\/?)?$/.test(url.pathname)) {
+        destination.searchParams.set("code", code);
+      }
+      return new Response(null, {status: 308, headers: {
+        location: destination.href, "cache-control": "no-store", "referrer-policy": "no-referrer"
+      }});
+    }
     if (url.origin !== siteOrigin) return closed(404);
     const origin = request.headers.get("origin");
     if ((origin && origin !== siteOrigin) ||
@@ -33,8 +54,8 @@ export default {
       Object.hasOwn(aliases,path) ? aliases[path] : null;
     if (section) {
       const target = new URL(siteOrigin);
-      const code = url.searchParams.get("code")?.trim().toUpperCase();
-      if (section === "tracking" && code && /^[A-Z0-9-]{1,64}$/.test(code)) target.searchParams.set("code",code);
+      const code = trackingReference(url);
+      if (section === "tracking" && code) target.searchParams.set("code",code);
       target.hash = section;
       return new Response(null, {status:302,headers:{location:target.href,"cache-control":"no-store","referrer-policy":"no-referrer"}});
     }

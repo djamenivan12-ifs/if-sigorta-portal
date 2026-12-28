@@ -167,11 +167,34 @@ function bindForm(id, resultId, action) {
     finally { button.disabled = false; }
   });
 }
+let quoteVersion = 0;
+function clearQuote() {
+  ++quoteVersion;
+  byId("quote-result").replaceChildren();
+}
+for (const event of ["input", "change", "reset"]) byId("quote-form").addEventListener(event, clearQuote);
 bindForm("quote-form", "quote-result", async (data, result) => {
+  const version = ++quoteVersion;
   const session = sessionVersion;
-  const quote = await api(currentUser?.role === "partner" ? "/api/partner/insurance/price" : "/api/insurance/price", { ...data, duration: Number(data.duration) });
-  if (session !== sessionVersion) return;
-  result.textContent = quote.available ? new Intl.NumberFormat(language, { style: "currency", currency: "TRY" }).format(quote.price) : t("unavailable");
+  try {
+    const quote = await api(currentUser?.role === "partner" ? "/api/partner/insurance/price" : "/api/insurance/price",
+      { birthDate: data.birthDate, duration: Number(data.duration) });
+    if (session !== sessionVersion || version !== quoteVersion) return;
+    if (!quote.available) {
+      result.replaceChildren(translatedElement("span", "unavailable"));
+      return;
+    }
+    const minor = Math.round(quote.price * 100);
+    if (typeof quote.price !== "number" || !Number.isSafeInteger(minor) || minor <= 0) throw new Error("failed");
+    const amount = document.createElement("span");
+    amount.dataset.tryMinor = String(minor);
+    amount.textContent = formatLira(minor);
+    result.replaceChildren(amount);
+  } catch (error) {
+    if (session !== sessionVersion || version !== quoteVersion) return;
+    const key = ["limited", "missing", "invalid"].includes(error.message) ? error.message : "failed";
+    result.replaceChildren(translatedElement("span", key));
+  }
 });
 let trackedIdentity = null, receiptOperation = null;
 const trackingCode = new URLSearchParams(location.search).get("code");
@@ -257,7 +280,7 @@ function showSession(user) {
   byId("logout").hidden = !user;
   if (user) byId("staff-result").textContent = t("signedIn") + " · " + user.role;
   currentUser = user;
-  byId("quote-result").textContent = "";
+  clearQuote();
   byId("request-result").textContent = "";
   configureQueue(user);
   byId("partner-prices")?.remove();

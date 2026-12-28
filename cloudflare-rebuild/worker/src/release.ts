@@ -33,7 +33,7 @@ export default {
       Object.hasOwn(aliases,path) ? aliases[path] : null;
     if (section) {
       const target = new URL(siteOrigin);
-      const code = (url.searchParams.get("code") || url.searchParams.get("demande"))?.trim().toUpperCase();
+      const code = url.searchParams.get("code")?.trim().toUpperCase();
       if (section === "tracking" && code && /^[A-Z0-9-]{1,64}$/.test(code)) target.searchParams.set("code",code);
       target.hash = section;
       return new Response(null, {status:302,headers:{location:target.href,"cache-control":"no-store","referrer-policy":"no-referrer"}});

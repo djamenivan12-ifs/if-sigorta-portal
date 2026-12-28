@@ -25,7 +25,7 @@ test("the release rejects arbitrary hosts, missing bindings, disabled state and 
 test("old bookmarks preserve only validated references and discard phone numbers and arbitrary URLs",async()=>{
   for(const [path,next] of [["/demande/etape-1","/#request"],["/partenaire/connexion","/#staff"],
     ["/suivi?code=if-111&phone=5550000000","/?code=IF-111#tracking"],
-    ["/suivi?demande=IF-222&country=90","/?code=IF-222#tracking"],
+    ["/suivi?demande=existante&country=90","/#tracking"],
     ["/suivi?code=https://example.invalid","/#tracking"]]){
     const response=await release.fetch(request(path),fixture());
     assert.equal(response.status,302);

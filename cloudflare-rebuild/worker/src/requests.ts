@@ -144,7 +144,7 @@ async function submit(request: Request, env: Env, db: Database, secret: string, 
   const hasKimlik = p.hasKimlik;
   const kimlik = typeof p.kimlikNumber === "string" ? p.kimlikNumber.replace(/\D/g, "") : "";
   const language = p.preferredLanguage === "en" || p.preferredLanguage === "tr" ? p.preferredLanguage : "fr";
-  const today = new Date(now * 1000).toISOString().slice(0, 10);
+  const today = new Date(now * 1000 + 3 * 3600000).toISOString().slice(0, 10); // Istanbul
   if (!first || !last || !father || !nationality || !passport || !province || !district || !neighborhood || !street || !building ||
       !/^\d{1,5}$/.test(country) || !/^\d{4,20}$/.test(phone) || age === null ||
       (p.gender !== "male" && p.gender !== "female") || (duration !== 1 && duration !== 2) || typeof hasKimlik !== "boolean") {

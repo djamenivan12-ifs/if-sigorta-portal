@@ -203,9 +203,11 @@ function unavailablePolicy(container, year) {
   container.append(notice);
 }
 bindForm("tracking-form", "tracking-result", async (data, result) => {
+  const session = sessionVersion;
   trackedIdentity = null; byId("receipt-form").hidden = true; byId("policy-actions").replaceChildren();
   document.dispatchEvent(new CustomEvent("if-tracking", { detail: null }));
   const tracking = await api("/api/tracking", data);
+  if (session !== sessionVersion) return;
   document.dispatchEvent(new CustomEvent("if-tracking", { detail: tracking.request.status }));
   trackedIdentity = data; receiptOperation = crypto.randomUUID();
   const status = tracking.policies?.some(p => p.temporarilyUnavailable) ? "issued" : tracking.request.status;
@@ -244,6 +246,13 @@ let sessionVersion = 0;
 function showSession(user) {
   ++sessionVersion; ++queueVersion;
   const wasPartner = currentUser?.role === "partner";
+  if (user || currentUser) {
+    trackedIdentity = null; receiptOperation = null;
+    byId("tracking-form").reset(); byId("receipt-form").reset(); byId("receipt-form").hidden = true;
+    byId("tracking-result").textContent = "";
+    byId("policy-actions").replaceChildren();
+    document.dispatchEvent(new CustomEvent("if-tracking", { detail: null }));
+  }
   byId("login-form").hidden = !!user;
   byId("logout").hidden = !user;
   if (user) byId("staff-result").textContent = t("signedIn") + " · " + user.role;
@@ -399,13 +408,15 @@ bindForm("request-form", "request-result", async (data, result, form) => {
     await loadQueue();
     if (session === sessionVersion) await showRequest(reply.requestId);
   } else {
+    const {whatsappCountryCode, whatsappNumber} = data;
+    const code = reply.requestCode;
     const follow = translatedElement("button", "trackAction");
     follow.type = "button";
     follow.addEventListener("click", () => {
       const tracking = byId("tracking-form");
-      tracking.elements.requestCode.value = reply.requestCode;
-      tracking.elements.whatsappCountryCode.value = data.whatsappCountryCode;
-      tracking.elements.whatsappNumber.value = data.whatsappNumber;
+      tracking.elements.requestCode.value = code;
+      tracking.elements.whatsappCountryCode.value = whatsappCountryCode;
+      tracking.elements.whatsappNumber.value = whatsappNumber;
       tracking.requestSubmit();
       byId("tracking").scrollIntoView({block:"start"});
     });

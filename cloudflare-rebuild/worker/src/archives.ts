@@ -1,4 +1,5 @@
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
+import { canServe } from "./environment.ts";
 import type { Bucket } from "./requests.ts";
 
 interface Statement {
@@ -119,7 +120,7 @@ export async function handleArchives(request: Request, env: Env): Promise<Respon
   const path = new URL(request.url).pathname;
   const match = path.match(/^\/api\/admin\/archives\/([a-zA-Z0-9_-]{1,128})(?:\/files\/(\d{1,2}))?$/);
   if (path !== "/api/admin/archives" && !match) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
   if (request.method !== "GET" && request.method !== "POST" || request.method === "POST" && (!match || match[2])) return fail(405, "method_not_allowed");
   if (request.method === "POST" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");
   const db = env.DB, bucket = env.DOCUMENTS;
@@ -130,10 +131,15 @@ export async function handleArchives(request: Request, env: Env): Promise<Respon
     if (user.role !== "admin") return fail(403, "forbidden");
     if (!match) {
       const rows = await db.prepare("SELECT id,request_id,request_code,sha256,file_count,created_at FROM archive_snapshots ORDER BY created_at DESC,id LIMIT 100").all();
-      const pending = await db.prepare("SELECT id,request_code FROM insurance_requests r WHERE status='cancelled' AND NOT EXISTS (SELECT 1 FROM archive_snapshots a WHERE a.request_id=r.id) ORDER BY created_at,id LIMIT 100").all();
+      const pending = await db.prepare("SELECT id,request_code FROM insurance_requests r WHERE status='cancelled' " +
+        (env.APP_ENV === "production" ? "AND EXISTS (SELECT 1 FROM uploaded_documents u WHERE u.request_id=r.id AND u.document_type='passport') " : "") +
+        "AND NOT EXISTS (SELECT 1 FROM archive_snapshots a WHERE a.request_id=r.id) ORDER BY created_at,id LIMIT 100").all();
       return Response.json({ success: true, rows: rows.results, pending: pending.results }, { headers });
     }
     if (request.method === "POST") {
+      if (env.APP_ENV === "production" && !await db.prepare(
+        "SELECT 1 FROM uploaded_documents WHERE request_id=? AND document_type='passport'"
+      ).bind(match[1]).first()) return fail(409,"documents_deferred");
       const row = await createArchive(db, bucket as ObjectStore, match[1], user.id);
       return row ? Response.json({ success: true, id: row.id }, { headers }) : fail(404, "not_found");
     }

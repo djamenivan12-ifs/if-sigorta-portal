@@ -1,4 +1,5 @@
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
+import { canServe } from "./environment.ts";
 import { readBytes } from "./requests.ts";
 interface Statement {bind(...v:unknown[]):Statement;first<T=unknown>():Promise<T|null>;all<T=unknown>():Promise<{results:T[]}>}
 interface Database extends AuthDatabase {prepare(sql:string):Statement;batch(s:Statement[]):Promise<unknown[]>}
@@ -136,7 +137,8 @@ export async function whatsappWebhook(request:Request,env:Env):Promise<Response|
 export async function handleNotifications(request:Request,env:Env):Promise<Reply|null>{
   const path=new URL(request.url).pathname;
   if(!/^\/api\/admin\/notifications\/(diagnostics|process|retry)$/.test(path))return null;
-  if(env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_AUTH!=="true")return fail(404,"not_found");
+  if(!canServe(env)||env.ENABLE_PREVIEW_AUTH!=="true")return fail(404,"not_found");
+  if(env.APP_ENV==="production"&&!path.endsWith("/diagnostics"))return fail(403,"delivery_disabled");
   const action=path.split("/").pop();if(request.method!==(action==="diagnostics"?"GET":"POST"))return fail(405,"method_not_allowed");
   if(action!=="diagnostics"&&(!env.AUTH_ORIGIN||request.headers.get("origin")!==env.AUTH_ORIGIN))return fail(403,"origin_not_allowed");
   if(!env.DB)return fail(503,"service_unavailable");

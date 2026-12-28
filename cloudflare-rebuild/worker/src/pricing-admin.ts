@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 
@@ -39,7 +40,7 @@ function numericId(): number {
 export async function handlePricingAdmin(request: Request, env: Env): Promise<Reply | null> {
   const match = new URL(request.url).pathname.match(/^\/api\/admin\/pricing\/(insurance-companies|insurance-cost-rates|public-prices|partner-prices|partner-options|insurer-options)$/);
   if (!match) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404,"not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404,"not_found");
   if (!["GET","POST","PATCH"].includes(request.method)) return fail(405,"method_not_allowed");
   const directory = match[1].endsWith("-options");
   if (directory && request.method !== "GET") return fail(405,"method_not_allowed");

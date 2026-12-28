@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 interface Statement {bind(...v:unknown[]):Statement;first<T=unknown>():Promise<T|null>;all<T=unknown>():Promise<{results:T[]}>}
@@ -8,7 +9,7 @@ const fail=(status:number,error:string):Reply=>({status,body:{success:false,erro
 export async function handleNotes(request:Request,env:Env):Promise<Reply|null>{
   const match=new URL(request.url).pathname.match(/^\/api\/admin\/(requests|clients)\/([a-zA-Z0-9_-]{1,128})\/notes(?:\/([a-zA-Z0-9_-]{1,128}))?$/);
   if(!match)return null;
-  if(env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_AUTH!=="true"||env.ENABLE_PREVIEW_STAFF!=="true")return fail(404,"not_found");
+  if(!canServe(env)||env.ENABLE_PREVIEW_AUTH!=="true"||env.ENABLE_PREVIEW_STAFF!=="true")return fail(404,"not_found");
   if(!["GET","POST","PATCH","DELETE"].includes(request.method))return fail(405,"method_not_allowed");
   if(request.method!=="GET"&&(!env.AUTH_ORIGIN||request.headers.get("origin")!==env.AUTH_ORIGIN))return fail(403,"origin_not_allowed");
   const db=env.DB;if(!db)return fail(503,"service_unavailable");

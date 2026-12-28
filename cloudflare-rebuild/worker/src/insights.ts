@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 interface Statement { bind(...v: unknown[]): Statement; first<T = unknown>(): Promise<T | null>; all<T = unknown>(): Promise<{ results: T[] }> }
 interface Database extends AuthDatabase { prepare(sql: string): Statement }
@@ -9,7 +10,7 @@ export async function handleInsights(request: Request, env: Env): Promise<Reply 
   const url = new URL(request.url), path = url.pathname;
   const client = path.match(/^\/api\/admin\/clients\/([a-zA-Z0-9_-]{1,128})$/);
   if (!client && !["/api/admin/clients", "/api/admin/insights", "/api/admin/agents/performance"].includes(path)) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
   if (request.method !== "GET") return fail(405, "method_not_allowed");
   const db = env.DB; if (!db) return fail(503, "service_unavailable");
   try {

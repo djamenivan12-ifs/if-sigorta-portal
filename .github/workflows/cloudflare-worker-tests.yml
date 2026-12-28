@@ -34,3 +34,6 @@ jobs:
       - name: Exercise the local Worker with an isolated database and document bucket
         working-directory: cloudflare-rebuild/worker
         run: npm run test:journey
+      - name: Check isolated release, public assets and emergency stop
+        working-directory: cloudflare-rebuild/worker
+        run: npm run build:release && npm run test:release

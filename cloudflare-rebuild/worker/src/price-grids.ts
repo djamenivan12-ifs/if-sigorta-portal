@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 
@@ -150,7 +151,7 @@ async function apply(db: Database, actor: string, scope: string | null, submissi
 export async function handlePriceGrids(request: Request, env: Env): Promise<Reply | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/api/admin/pricing/partner-grids") return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
   if (!["GET", "PUT"].includes(request.method)) return fail(405, "method_not_allowed");
   if (request.method === "PUT" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");
   const db = env.DB;

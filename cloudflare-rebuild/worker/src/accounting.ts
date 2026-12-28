@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes, matchesFile, type Bucket } from "./requests.ts";
 import { summary, refundable } from "./accounting-summary.ts";
@@ -41,7 +42,7 @@ export async function handleAccounting(request: Request, env: Env): Promise<Repl
   const path = new URL(request.url).pathname;
   const match = path.match(/^\/api\/admin\/accounting\/(insurance-deposits|insurance-withdrawals|refunds|summary|refundable)$/);
   if (!match) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_ACCOUNTING !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
   if (!["GET", "POST", "PATCH"].includes(request.method)) return fail(405, "method_not_allowed");
   if (["summary","refundable"].includes(match[1]) && request.method !== "GET") return fail(405,"method_not_allowed");
   if (request.method !== "GET" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");

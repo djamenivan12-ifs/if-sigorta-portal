@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { consume, derivePassword, verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 interface Statement { bind(...v: unknown[]): Statement; first<T = unknown>(): Promise<T | null> }
@@ -14,7 +15,7 @@ export async function handleRecovery(request: Request, env: Env): Promise<Reply 
   const path = new URL(request.url).pathname;
   const issue = path.match(/^\/api\/admin\/staff\/([a-zA-Z0-9_-]{1,128})\/recovery$/);
   if (!issue && path !== "/api/auth/recover") return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true" ||
+  if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true" ||
       issue && env.ENABLE_PREVIEW_ACCOUNTING !== "true") return fail(404, "not_found");
   if (request.method !== "POST") return fail(405, "method_not_allowed");
   if (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN) return fail(403, "origin_not_allowed");

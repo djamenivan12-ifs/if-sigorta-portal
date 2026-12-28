@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { consume, rateKey, verifyStaff, type AuthDatabase } from "./auth.ts";
 import { quoteAge } from "./quote.ts";
 
@@ -255,7 +256,7 @@ export async function handleRequests(request: Request, env: Env): Promise<Reply 
   const partnerRoute = path === "/api/partner/requests" || path === "/api/partner/requests/upload";
   if (partnerRoute && request.method === "GET" && path === "/api/partner/requests") return null;
   if (path !== "/api/requests" && path !== "/api/requests/upload" && !partnerRoute) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_REQUESTS !== "true") return error(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_REQUESTS !== "true") return error(404, "not_found");
   if (request.method !== "POST") return { ...error(405, "method_not_allowed"), headers: { allow: "POST, OPTIONS" } };
   const db = env.DB, secret = env.AUTH_RATE_LIMIT_KEY;
   if (!db || !secret || !/^[0-9a-f]{64}$/.test(secret)) return error(503, "service_unavailable");

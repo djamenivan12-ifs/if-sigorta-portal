@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 
@@ -29,7 +30,7 @@ export async function handleWorkflow(request: Request, env: Env): Promise<Reply 
     if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "invalid_body");
     if (body.action === "confirm_payment" || body.action === "reject_payment") return null;
   }
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_STAFF !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_STAFF !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
   if (route === "status") {
     if (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN) return fail(403, "origin_not_allowed");
   }

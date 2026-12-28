@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { consume, verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 import { isPrivateDocumentKey } from "./document-key.ts";
@@ -32,7 +33,7 @@ export async function handleDownloads(request: Request, env: Env): Promise<Respo
   const publicPolicy = path === "/api/tracking/policy";
   const refundProof = path.match(/^\/api\/admin\/accounting\/refunds\/([a-zA-Z0-9_-]{1,128})\/proof$/);
   if (!staff && !publicPolicy && !refundProof) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_DOWNLOADS !== "true") return failure(404);
+  if (!canServe(env) || env.ENABLE_PREVIEW_DOWNLOADS !== "true") return failure(404);
   const db = env.DB, bucket = env.DOCUMENTS, secret = env.AUTH_RATE_LIMIT_KEY;
   if (!db || !bucket?.get) return failure(503);
   try {

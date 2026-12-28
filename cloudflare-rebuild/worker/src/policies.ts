@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes, matchesFile, type Bucket } from "./requests.ts";
 
@@ -24,7 +25,7 @@ const digest = async (value: ArrayBuffer | string) => Array.from(new Uint8Array(
 export async function handlePolicies(request: Request, env: Env): Promise<Reply | null> {
   const match = new URL(request.url).pathname.match(/^\/api\/admin\/requests\/([a-zA-Z0-9_-]{1,128})\/policy$/);
   if (!match) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_STAFF !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_STAFF !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
   if (request.method !== "POST") return fail(405, "method_not_allowed");
   if (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN) return fail(403, "origin_not_allowed");
   const db = env.DB, bucket = env.DOCUMENTS;

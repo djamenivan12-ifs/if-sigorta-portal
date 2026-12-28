@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase, type VerifiedStaff } from "./auth.ts";
 import { isPrivateDocumentKey } from "./document-key.ts";
 
@@ -103,7 +104,7 @@ export async function handleStaffRequests(request: Request, env: Env): Promise<R
   const partner = path === "/api/partner/requests" || /^\/api\/partner\/requests\/[^/]+$/.test(path);
   const admin = path === "/api/admin/requests" || /^\/api\/admin\/requests\/[^/]+(?:\/(?:claim|assign))?$/.test(path);
   if (!partner && !admin) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_STAFF !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_STAFF !== "true" || env.ENABLE_PREVIEW_AUTH !== "true") return fail(404, "not_found");
   const db = env.DB;
   if (!db) return fail(503, "service_unavailable");
   const match = path.match(/^\/api\/(?:admin|partner)\/requests\/([^/]+)(?:\/(claim|assign))?$/);

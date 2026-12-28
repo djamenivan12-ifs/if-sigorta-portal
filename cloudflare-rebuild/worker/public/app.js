@@ -204,8 +204,9 @@ function unavailablePolicy(container, year) {
 }
 bindForm("tracking-form", "tracking-result", async (data, result) => {
   trackedIdentity = null; byId("receipt-form").hidden = true; byId("policy-actions").replaceChildren();
+  document.dispatchEvent(new CustomEvent("if-tracking", { detail: null }));
   const tracking = await api("/api/tracking", data);
-    document.dispatchEvent(new CustomEvent("if-tracking", { detail: tracking.request.status }));
+  document.dispatchEvent(new CustomEvent("if-tracking", { detail: tracking.request.status }));
   trackedIdentity = data; receiptOperation = crypto.randomUUID();
   const status = tracking.policies?.some(p => p.temporarilyUnavailable) ? "issued" : tracking.request.status;
   result.textContent = t("status") + " · " + t(status) + "\n" +
@@ -237,6 +238,7 @@ bindForm("receipt-form", "tracking-result", async (data, result, form) => {
   const response = await fetch("/api/tracking/payment-receipt", { method: "POST", body });
   if (!response.ok) throw new Error(response.status === 429 ? "limited" : "failed");
   result.textContent = t("receiptSent"); form.reset(); form.hidden = true; receiptOperation = null;
+  document.dispatchEvent(new CustomEvent("if-tracking", { detail: null }));
 });
 let sessionVersion = 0;
 function showSession(user) {
@@ -396,6 +398,18 @@ bindForm("request-form", "request-result", async (data, result, form) => {
     queueOffset = 0; queueQuery = ""; byId("queue-search").reset();
     await loadQueue();
     if (session === sessionVersion) await showRequest(reply.requestId);
+  } else {
+    const follow = translatedElement("button", "trackAction");
+    follow.type = "button";
+    follow.addEventListener("click", () => {
+      const tracking = byId("tracking-form");
+      tracking.elements.requestCode.value = reply.requestCode;
+      tracking.elements.whatsappCountryCode.value = data.whatsappCountryCode;
+      tracking.elements.whatsappNumber.value = data.whatsappNumber;
+      tracking.requestSubmit();
+      byId("tracking").scrollIntoView({block:"start"});
+    });
+    result.append(document.createElement("br"), follow);
   }
 });
 

@@ -382,10 +382,15 @@ Object.assign(translations.tr,{insightsTitle:"Gösterge paneli",clientsTitle:"M�
     if(company)pricingDirectory.populate(company,insurers,company.value);
     translatePickerFields?.();
   });
+  let bankRequest=0;
   document.addEventListener("if-tracking",async e=>{
+    const ticket=++bankRequest;
     const target=by("bank-details");target.textContent="";
     if(!["waiting_payment","payment_rejected"].includes(e.detail))return;
-    try{const data=await send("/api/bank-settings","GET");target.textContent=[data.beneficiary,data.bankName,data.iban].join(" · ");}catch{}
+    try{
+      const data=await send("/api/bank-settings","GET");
+      if(ticket===bankRequest)target.textContent=[data.beneficiary,data.bankName,data.iban].join(" · ");
+    }catch{if(ticket===bankRequest)target.textContent=t("bankUnavailable");}
   });
   send("/api/contact-settings","GET").then(data=>{
     if(/^\d{5,25}$/.test(data.whatsappNumber)){

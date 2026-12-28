@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 
 interface Statement {
@@ -84,7 +85,7 @@ function ranges(covered: boolean[]): [number, number][] {
 
 export async function handleSetupStatus(request: Request, env: Env): Promise<Reply | null> {
   if (new URL(request.url).pathname !== "/api/admin/setup-status") return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
   if (request.method !== "GET") return fail(405, "method_not_allowed");
   const db = env.DB;
   if (!db) return fail(503, "service_unavailable");

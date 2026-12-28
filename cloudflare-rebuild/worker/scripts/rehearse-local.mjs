@@ -18,9 +18,10 @@ const config = readFileSync(join(root, "wrangler.toml"), "utf8");
 const compatibilityDate = config.match(/^compatibility_date\s*=\s*"([^"]+)"/m)[1];
 const flags = Object.fromEntries([...config.matchAll(/^(ENABLE_PREVIEW_[A-Z_]+)\s*=\s*"(true|false)"/gm)]
   .map(([, key, value]) => [key, value]));
-const origin = "https://preview.test";
+const release = process.argv.includes("--release");
+const origin = release ? "https://ifsigorta.com" : "https://preview.test";
 const { outputFiles } = await build({
-  entryPoints: [join(root, "src/index.ts")], bundle: true, write: false,
+  entryPoints: [join(root, release ? "src/release.ts" : "src/index.ts")], bundle: true, write: false,
   format: "esm", platform: "neutral", external: ["node:*"],
 });
 let outbound = 0;
@@ -31,8 +32,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: 0, cf: false,
   modules: true, script: outputFiles[0].text, compatibilityDate,
   outboundService() { outbound++; throw new Error("External requests are disabled"); },
-  d1Databases: ["DB"], r2Buckets: ["DOCUMENTS"],
-  bindings: {
+  d1Databases: [release ? "RELEASE_DB":"DB"], r2Buckets: [release ? "RELEASE_DOCUMENTS":"DOCUMENTS"],
+  bindings: release ? { AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex") } : {
     ...flags, APP_ENV: "preview", AUTH_ORIGIN: origin, ALLOWED_ORIGINS: origin,
     AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex"), ENABLE_PREVIEW_DELIVERY: "false",
   },
@@ -86,7 +87,7 @@ function upload(fields, key, name) {
 }
 
 try {
-  const db = await mf.getD1Database("DB");
+  const db = await mf.getD1Database(release ? "RELEASE_DB":"DB");
   const dir = join(root, "migrations");
   const files = readdirSync(dir).filter(n => n.endsWith(".sql")).sort();
   for (const file of files) {
@@ -99,6 +100,18 @@ try {
   }
   assert.deepEqual((await db.prepare("SELECT id FROM schema_migrations ORDER BY id").all()).results.map(r => r.id),
     files.map(name => name.slice(0, -4)));
+  if (release) {
+    assert.equal((await mf.dispatchFetch(origin + "/ready")).status, 503);
+    const lock = readFileSync(join(root,"scripts/release-lock.sql"), "utf8");
+    await db.batch(unstable_splitSqlQuery(lock).map(sql => db.prepare(sql)));
+    assert.equal((await mf.dispatchFetch(origin + "/")).status, 503);
+    await db.prepare("UPDATE site_release SET enabled=1 WHERE origin=?").bind(origin).run();
+    assert.equal((await mf.dispatchFetch("https://preview.test/health")).status, 404);
+    assert.equal((await mf.dispatchFetch(origin + "/api/auth/login", {method:"POST"})).status, 403);
+    assert.equal((await mf.dispatchFetch(origin + "/api/requests", {method:"POST", headers:{origin:"https://preview.test"}})).status, 403);
+    assert.equal((await json("/health")).environment, "production");
+    console.log("Local release lock, hostname, origin and missing configuration checks passed.");
+  }
   assert.equal((await json("/ready")).ok, true);
   console.log("Local D1 + R2 ready, " + files.length + " migrations applied.");
   await seed(db);
@@ -236,10 +249,17 @@ try {
     "UNION ALL SELECT storage_key FROM payment_receipt_objects WHERE state = 'adopted' " +
     "UNION ALL SELECT storage_path AS storage_key FROM insurance_policies ORDER BY storage_key"
   ).all();
-  const stored = await (await mf.getR2Bucket("DOCUMENTS")).list();
+  const stored = await (await mf.getR2Bucket(release ? "RELEASE_DOCUMENTS":"DOCUMENTS")).list();
   assert.equal(stored.truncated, false);
   assert.equal(stored.objects.length, 5);
   assert.deepEqual(stored.objects.map(o => o.key).sort(), referenced.results.map(r => r.storage_key));
+  if (release) {
+    await db.prepare("UPDATE site_release SET enabled=0 WHERE origin=?").bind(origin).run();
+    assert.equal((await mf.dispatchFetch(origin + "/ready")).status,503);
+    assert.equal((await mf.dispatchFetch(origin + "/api/contact-settings")).status,503);
+    assert.equal((await db.prepare("SELECT count(*) n FROM insurance_requests").first()).n,1);
+    console.log("Local emergency stop preserved the request and disabled access.");
+  }
   assert.equal(outbound, 0);
   console.log("All five R2 objects accounted for in D1, renewal recorded, notifications queued only.");
   console.log("Local rehearsal passed. " + checks + " HTTP checks, no foreign key violations or outbound traffic.");

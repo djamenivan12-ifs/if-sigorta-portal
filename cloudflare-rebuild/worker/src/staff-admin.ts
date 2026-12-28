@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { timingSafeEqual } from "node:crypto";
 import { derivePassword, verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
@@ -10,7 +11,7 @@ const clean=(v:unknown,max:number)=>typeof v==="string"&&v.trim().length<=max?v.
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export async function handleStaffAdmin(request:Request,env:Env):Promise<Reply|null> {
   if (new URL(request.url).pathname!=="/api/admin/staff") return null;
-  if (env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_ACCOUNTING!=="true"||env.ENABLE_PREVIEW_AUTH!=="true") return fail(404,"not_found");
+  if (!canServe(env)||env.ENABLE_PREVIEW_ACCOUNTING!=="true"||env.ENABLE_PREVIEW_AUTH!=="true") return fail(404,"not_found");
   if (!["GET","POST","PATCH"].includes(request.method)) return fail(405,"method_not_allowed");
   if (request.method!=="GET"&&(!env.AUTH_ORIGIN||request.headers.get("origin")!==env.AUTH_ORIGIN)) return fail(403,"origin_not_allowed");
   const db=env.DB;if(!db)return fail(503,"service_unavailable");

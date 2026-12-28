@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { scrypt, timingSafeEqual } from "node:crypto";
 
 export interface AuthStatement {
@@ -112,7 +113,7 @@ async function readLogin(request: Request): Promise<{ email: string; password: s
 export async function handleAuth(request: Request, env: AuthEnv): Promise<Reply | null> {
   const path = new URL(request.url).pathname;
   if (!["/api/auth/login", "/api/auth/logout", "/api/auth/session"].includes(path)) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true") {
+  if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true") {
     return { status: 404, body: { error: "not_found" } };
   }
   const method = path === "/api/auth/session" ? "GET" : "POST";

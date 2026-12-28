@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 interface Statement {bind(...v:unknown[]):Statement;first<T=unknown>():Promise<T|null>;all<T=unknown>():Promise<{results:T[]}>}
 interface Database extends AuthDatabase {prepare(sql:string):Statement;batch(s:Statement[]):Promise<unknown[]>}
@@ -7,7 +8,7 @@ const fail=(status:number,error:string):Reply=>({status,body:{success:false,erro
 export async function handleRenewals(request:Request,env:Env):Promise<Reply|null>{
   const path=new URL(request.url).pathname,match=path.match(/^\/api\/admin\/renewals\/([a-zA-Z0-9_-]{1,128})\/(contact|interest)$/);
   if(path!=="/api/admin/renewals"&&!match)return null;
-  if(env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_AUTH!=="true"||env.ENABLE_PREVIEW_STAFF!=="true")return fail(404,"not_found");
+  if(!canServe(env)||env.ENABLE_PREVIEW_AUTH!=="true"||env.ENABLE_PREVIEW_STAFF!=="true")return fail(404,"not_found");
   if(match?request.method!=="POST":request.method!=="GET")return fail(405,"method_not_allowed");
   if(match&&(!env.AUTH_ORIGIN||request.headers.get("origin")!==env.AUTH_ORIGIN))return fail(403,"origin_not_allowed");
   const db=env.DB;if(!db)return fail(503,"service_unavailable");

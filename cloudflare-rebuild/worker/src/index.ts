@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { handleAuth, verifyStaff } from "./auth.ts";
 import { handleTracking } from "./tracking.ts";
 import { handleRequests, type Bucket } from "./requests.ts";
@@ -83,7 +84,7 @@ function response(body: Record<string, unknown>, status = 200, origin?: string, 
 
 function isOriginAllowed(origin: string | null, env: Env): boolean {
   if (!origin) return false;
-  if (env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" && origin === env.AUTH_ORIGIN) return true;
+  if (canServe(env) && env.ENABLE_PREVIEW_AUTH === "true" && origin === env.AUTH_ORIGIN) return true;
   return env.ALLOWED_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean).includes(origin);
 }
 
@@ -139,29 +140,29 @@ const worker = {
     }
 
     const quoteEnabled = url.pathname === "/api/insurance/price" &&
-      env.APP_ENV === "preview" && env.ENABLE_PREVIEW_PUBLIC_QUOTE === "true";
-    const authMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
+      canServe(env) && env.ENABLE_PREVIEW_PUBLIC_QUOTE === "true";
+    const authMutation = canServe(env) && env.ENABLE_PREVIEW_AUTH === "true" &&
       ["/api/auth/login", "/api/auth/logout", "/api/auth/recover"].includes(url.pathname);
-    const trackingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_TRACKING === "true" && url.pathname === "/api/tracking";
-    const requestMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_REQUESTS === "true" && ["/api/requests", "/api/requests/upload"].includes(url.pathname);
-    const staffMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
+    const trackingMutation = canServe(env) && env.ENABLE_PREVIEW_TRACKING === "true" && url.pathname === "/api/tracking";
+    const requestMutation = canServe(env) && env.ENABLE_PREVIEW_REQUESTS === "true" && ["/api/requests", "/api/requests/upload"].includes(url.pathname);
+    const staffMutation = canServe(env) && env.ENABLE_PREVIEW_STAFF === "true" &&
       (/^\/api\/admin\/requests\/[^/]+\/(?:claim|assign)$/.test(url.pathname) ||
        /^\/api\/admin\/(?:requests|clients)\/[^/]+\/notes(?:\/[^/]+)?$/.test(url.pathname) ||
        /^\/api\/admin\/renewals\/[^/]+\/(?:contact|interest)$/.test(url.pathname));
-    const paymentMutation = env.APP_ENV === "preview" && ((env.ENABLE_PREVIEW_DOWNLOADS === "true" && url.pathname === "/api/tracking/policy") ||
+    const paymentMutation = canServe(env) && ((env.ENABLE_PREVIEW_DOWNLOADS === "true" && url.pathname === "/api/tracking/policy") ||
       env.ENABLE_PREVIEW_PAYMENTS === "true" &&
       (/^\/api\/(?:admin\/requests\/[^/]+\/status|partner\/requests\/[^/]+\/payment)$/.test(url.pathname) ||
        url.pathname === "/api/tracking/payment-receipt"));
-    const policyMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
+    const policyMutation = canServe(env) && env.ENABLE_PREVIEW_STAFF === "true" &&
       /^\/api\/admin\/requests\/[^/]+\/policy$/.test(url.pathname);
-    const partnerMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_STAFF === "true" &&
+    const partnerMutation = canServe(env) && env.ENABLE_PREVIEW_STAFF === "true" &&
       ["/api/partner/draft", "/api/partner/insurance/price", "/api/partner/requests", "/api/partner/requests/upload"].includes(url.pathname);
-    const accountingMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_ACCOUNTING === "true" &&
+    const accountingMutation = canServe(env) && env.ENABLE_PREVIEW_ACCOUNTING === "true" &&
       (/^\/api\/admin\/accounting\/(?:insurance-deposits|insurance-withdrawals|refunds)$/.test(url.pathname) ||
        /^\/api\/admin\/pricing\/(?:insurance-companies|insurance-cost-rates|public-prices|partner-prices|partner-grids)$/.test(url.pathname) ||
        /^\/api\/admin\/settings\/(?:bank|contact)$/.test(url.pathname) ||
        /^\/api\/admin\/staff\/[^/]+\/recovery$/.test(url.pathname) || url.pathname === "/api/admin/staff");
-    const notificationMutation = env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true" &&
+    const notificationMutation = canServe(env) && env.ENABLE_PREVIEW_AUTH === "true" &&
       /^\/api\/admin\/notifications\/(?:process|retry)$/.test(url.pathname);
     const allowedMethods = partnerMutation ? ["GET", "POST", "PUT", "PATCH", "OPTIONS"] :
       staffMutation || paymentMutation || policyMutation || accountingMutation || notificationMutation ? ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] :
@@ -254,7 +255,7 @@ const worker = {
 
     // Resolve the partner from the verified session, never from a supplied ID.
     if (url.pathname === "/api/partner/me") {
-      if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true") {
+      if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true") {
         return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
       }
       if (request.method !== "GET") return response({ error: "method_not_allowed" }, 405, origin ?? undefined, allowed, { allow: "GET, OPTIONS" });
@@ -317,7 +318,7 @@ const worker = {
     // The first protected read is deliberately disabled unless this isolated
     // preview explicitly enables it. No authentication issuance or writes exist.
     if (url.pathname === "/api/admin/accounting/insurance-companies") {
-      if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_ADMIN_READS !== "true") {
+      if (!canServe(env) || env.ENABLE_PREVIEW_ADMIN_READS !== "true") {
         return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
       }
       if (request.method !== "GET") {
@@ -325,7 +326,7 @@ const worker = {
       }
       if (!env.DB) return response({ error: "service_unavailable" }, 503, origin ?? undefined, allowed);
       try {
-        const identity = await verifyStaff(request, env.DB, env.APP_ENV === "preview" && env.ENABLE_PREVIEW_AUTH === "true");
+        const identity = await verifyStaff(request, env.DB, canServe(env) && env.ENABLE_PREVIEW_AUTH === "true");
         if (!identity) return response({ error: "unauthenticated" }, 401, origin ?? undefined, allowed);
         if (identity.role !== "admin") return response({ error: "forbidden" }, 403, origin ?? undefined, allowed);
 
@@ -484,7 +485,7 @@ const worker = {
     return response({ error: "not_found" }, 404, origin ?? undefined, allowed);
   },
   async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
-    if (env.APP_ENV !== "preview" || !env.DB || !env.DOCUMENTS?.delete) return;
+    if (!canServe(env) || !env.DB || !env.DOCUMENTS?.delete) return;
     await cleanupDocuments(env.DB, { delete: keys => env.DOCUMENTS!.delete!(keys) }, Math.floor(controller.scheduledTime / 1000));
     await scheduledArchives(env, controller.scheduledTime);
     if (env.ENABLE_PREVIEW_DELIVERY === "true") {

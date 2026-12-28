@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { reportPdf, workbook } from "./report-formats.ts";
 interface Statement {bind(...v:unknown[]):Statement;first<T=unknown>():Promise<T|null>;all<T=unknown>():Promise<{results:T[]}>}
@@ -15,7 +16,7 @@ function file(bytes:Uint8Array,type:string,name:string):Response{
 export async function handleReports(request:Request,env:Env):Promise<Response|null>{
   const url=new URL(request.url),monthly=url.pathname==="/api/admin/reports/monthly",exporting=url.pathname==="/api/admin/exports/dossiers";
   if(!monthly&&!exporting)return null;
-  if(env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_AUTH!=="true"||env.ENABLE_PREVIEW_STAFF!=="true")return fail(404,"not_found");
+  if(!canServe(env)||env.ENABLE_PREVIEW_AUTH!=="true"||env.ENABLE_PREVIEW_STAFF!=="true")return fail(404,"not_found");
   if(request.method!=="GET")return fail(405,"method_not_allowed");
   const db=env.DB;if(!db)return fail(503,"service_unavailable");
   try{

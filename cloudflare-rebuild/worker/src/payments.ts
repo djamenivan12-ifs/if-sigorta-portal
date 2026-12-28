@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { consume, verifyStaff, type AuthDatabase } from "./auth.ts";
 import { matchesFile, readBytes, type Bucket } from "./requests.ts";
 
@@ -134,7 +135,7 @@ export async function handlePayments(request: Request, env: Env): Promise<Reply 
   const partner = path.match(/^\/api\/partner\/requests\/([a-zA-Z0-9_-]{1,128})\/payment$/);
   const admin = path.match(/^\/api\/admin\/requests\/([a-zA-Z0-9_-]{1,128})\/status$/);
   if (path !== "/api/tracking/payment-receipt" && !partner && !admin) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_PAYMENTS !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_PAYMENTS !== "true") return fail(404, "not_found");
   if (request.method !== "POST" && !(admin && request.method === "PATCH")) return fail(405, "method_not_allowed");
   if ((partner || admin) && (env.ENABLE_PREVIEW_AUTH !== "true" || !env.AUTH_ORIGIN ||
       request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");

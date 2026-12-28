@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { consume, type AuthDatabase } from "./auth.ts";
 import { isPrivateDocumentKey } from "./document-key.ts";
 
@@ -47,7 +48,7 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
 
 export async function handleTracking(request: Request, env: TrackingEnv): Promise<Reply | null> {
   if (new URL(request.url).pathname !== "/api/tracking") return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_TRACKING !== "true") return { status: 404, body: { error: "not_found" } };
+  if (!canServe(env) || env.ENABLE_PREVIEW_TRACKING !== "true") return { status: 404, body: { error: "not_found" } };
   if (request.method !== "POST") return { status: 405, body: { error: "method_not_allowed" }, headers: { allow: "POST, OPTIONS" } };
   const db = env.DB, secret = env.AUTH_RATE_LIMIT_KEY;
   if (!db || !secret || !/^[0-9a-f]{64}$/.test(secret)) return { status: 503, body: { error: "service_unavailable" } };

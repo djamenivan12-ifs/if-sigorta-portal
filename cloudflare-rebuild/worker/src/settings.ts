@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 interface Statement { bind(...v: unknown[]): Statement; first<T = unknown>(): Promise<T | null> }
@@ -19,7 +20,7 @@ export async function handleSettings(request:Request,env:Env):Promise<Reply|null
   const publicKind=path==="/api/bank-settings"?"bank":path==="/api/contact-settings"?"contact":null;
   const match=path.match(/^\/api\/admin\/settings\/(bank|contact)$/);
   if (!publicKind&&!match) return null;
-  if (env.APP_ENV!=="preview"||env.ENABLE_PREVIEW_ACCOUNTING!=="true") return fail(404,"not_found");
+  if (!canServe(env)||env.ENABLE_PREVIEW_ACCOUNTING!=="true") return fail(404,"not_found");
   const kind=publicKind??match![1], db=env.DB;
   if (!db) return fail(503,"service_unavailable");
   if (publicKind&&request.method!=="GET" || match&&!["GET","PUT"].includes(request.method)) return fail(405,"method_not_allowed");

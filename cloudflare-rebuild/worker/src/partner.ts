@@ -1,3 +1,4 @@
+import { canServe } from "./environment.ts";
 import { verifyStaff, type AuthDatabase } from "./auth.ts";
 import { readBytes } from "./requests.ts";
 import { quoteAge } from "./quote.ts";
@@ -15,7 +16,7 @@ const fail = (status: number, error: string): Reply => ({ status, body: { succes
 export async function handlePartner(request: Request, env: Env): Promise<Reply | null> {
   const path = new URL(request.url).pathname;
   if (!["/api/partner/draft", "/api/partner/prices", "/api/partner/insurance/price"].includes(path)) return null;
-  if (env.APP_ENV !== "preview" || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
+  if (!canServe(env) || env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return fail(404, "not_found");
   const method = path.endsWith("/draft") ? ["GET", "PUT"] : path.endsWith("/prices") ? ["GET"] : ["POST"];
   if (!method.includes(request.method)) return fail(405, "method_not_allowed");
   if (request.method !== "GET" && (!env.AUTH_ORIGIN || request.headers.get("origin") !== env.AUTH_ORIGIN)) return fail(403, "origin_not_allowed");

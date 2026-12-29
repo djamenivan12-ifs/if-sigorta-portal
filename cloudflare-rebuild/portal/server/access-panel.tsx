@@ -32,8 +32,9 @@ export default function AccessPanel({people}:{people:Person[]}) {
     }catch{say("Impossible de créer ce code. Vérifiez votre session et l’état du compte.");}
     finally{busy(false);}
   }
-  async function copy(person:Person){
-    if(!pass||Date.now()>=pass.expiresAt*1000)return;
+  async function copy(){
+    const person=people.find(p=>p.id===selected);
+    if(!person||!pass||Date.now()>=pass.expiresAt*1000)return;
     try{
       const until=new Date(pass.expiresAt*1000).toLocaleString("fr-FR",{timeZone:"Europe/Istanbul",dateStyle:"short",timeStyle:"short"});
       const invitation=["Bonjour,","Voici votre accès personnel à IF Sigorta.",
@@ -65,7 +66,7 @@ export default function AccessPanel({people}:{people:Person[]}) {
         {pass?<>
           <p>Code à usage unique valable jusqu’à {new Date(pass.expiresAt*1000).toLocaleTimeString("fr-FR")}. Il disparaîtra en fermant ce panneau.</p>
           <code className="block select-all break-all rounded-lg border bg-white p-3">{pass.code}</code>
-          <button type="button" className={button} onClick={()=>copy(p)}>Copier l’invitation privée</button>
+          <button type="button" className={button} onClick={copy}>Copier l’invitation privée</button>
         </>:<>
           <p>Le nouveau code annule les codes précédents pour ce compte. Le mot de passe actuel reste valable jusqu’à l’utilisation du code.</p>
           <button type="button" disabled={pending} className={button} onClick={()=>issue(p.id)}>

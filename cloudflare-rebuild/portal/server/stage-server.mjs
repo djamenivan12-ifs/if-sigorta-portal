@@ -91,7 +91,7 @@ if(candidate){
   assert.equal(release.r2_buckets[0].jurisdiction,"eu");
   assert.ok(!release.routes&&!release.route&&!release.services);
   release.main="worker.mjs";
-  release.vars={IF_PORTAL_ORIGIN:origin};
+  release.vars={IF_PORTAL_ORIGIN:origin,IF_PORTAL_PHASE:"portal"};
   release.compatibility_flags=profile.compatibility_flags;
   release.assets={...profile.assets,run_worker_first:true};
   put("wrangler.jsonc",JSON.stringify(release,null,2));

@@ -23,6 +23,11 @@ export async function rehearseForms({call,json,db,requestCode,request}){
   await write(contact,info);
   await write(contact,info,409);
   assert.equal((await json("/api/contact-settings")).whatsappNumber,"905550000000");
+  const native={version:1,operationId:randomUUID(),whatsappCountryCode:"90",whatsappNumber:"5550000001"};
+  await call(contact,{method:"PUT",json:native,status:401});
+  assert.equal((await write(contact,native)).version,2);
+  await write(contact,{...native,operationId:randomUUID()},409);
+  assert.equal((await json("/api/contact-settings")).whatsappNumber,"905550000001");
   const band={minimumAge:0,maximumAge:120,oneYearPrice:125.10,twoYearPrice:235.15,isActive:true};
   const prices="/api/admin/settings/prices";
   const update={expectedRanges:[{...band,id:1,oneYearPrice:123.45,twoYearPrice:234.56}],ranges:[{...band,id:1}]};

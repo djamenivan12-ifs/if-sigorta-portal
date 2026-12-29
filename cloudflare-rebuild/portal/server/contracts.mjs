@@ -52,6 +52,10 @@ function service(request,env) {
   };
 }
 async function settings(call,path,b){
+  // An already open management tab can still send the native versioned form.
+  // The same authenticated API enforces permissions and version conflicts.
+  if(!Object.hasOwn(b,"expected")&&Number.isSafeInteger(b.version)&&typeof b.operationId==="string")
+    return call(path,"PUT",b);
   const response=await call(path);
   if(!response.ok)return response;
   const {version,values}=await response.json();

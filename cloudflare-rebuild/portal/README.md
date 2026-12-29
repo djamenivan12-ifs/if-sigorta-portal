@@ -47,6 +47,9 @@ npm ci --ignore-scripts --prefix $env:IF_PORTAL_BUILD
 node cloudflare-rebuild/portal/server/stage-server.mjs $env:IF_PORTAL_BUILD --candidate
 Push-Location $env:IF_PORTAL_BUILD
 node node_modules/@opennextjs/cloudflare/dist/cli/index.js build
+Pop-Location
+node cloudflare-rebuild/portal/server/transition.mjs $env:IF_PORTAL_BUILD
+Push-Location $env:IF_PORTAL_BUILD
 node node_modules/wrangler/bin/wrangler.js deploy --dry-run --minify --outdir=.candidate-worker
 Pop-Location
 node --experimental-strip-types cloudflare-rebuild/portal/server/verify.mjs $env:IF_PORTAL_BUILD
@@ -54,6 +57,16 @@ node --experimental-strip-types cloudflare-rebuild/worker/scripts/rehearse-local
 ```
 
 Cette simulation charge dans Miniflare le fichier compilé par Wrangler, crée une base et un stockage temporaires, puis coupe toutes les communications extérieures. Elle vérifie notamment la fermeture de l’accès aux pages et aux images, les redirections, les feuilles de style, la connexion et la lecture du nouveau dossier dans le tableau de bord. GitHub teste les deux profils sans identifiants Cloudflare.
+
+### Transition depuis la version du 28 décembre
+
+Les trois profils partagent le code compilé, les ressources et les contrôles d’accès. Les fichiers de la version de repli proviennent du commit `bd44661`. Leurs noms sont limités à une liste explicite. Après validation de chaque étape, la suivante peut être activée sans modifier le DNS.
+
+1. Avec `wrangler.assets.jsonc`, conserver le site en place et distribuer les ressources des deux versions. Vérifier les douze fichiers existants et le contenu des nouveaux fichiers JavaScript et CSS avant d’ouvrir les routes.
+2. Avec `wrangler.routes.jsonc`, ouvrir les pages originales en conservant l’accueil précédent. Vérifier les cinq étapes, les connexions, le suivi et les redirections privées. L’étape 2 doit renvoyer sa propre page et les fichiers nécessaires doivent rester disponibles.
+3. Avec `wrangler.jsonc`, activer l’accueil d’origine. Vérifier de nouveau les ressources partagées, le catalogue, les tarifs et les contrôles d’accès. Les anciens onglets conservent l’accès à leurs fichiers et à l’API de gestion avec contrôle de version.
+
+En cas d’échec, restaurer le déploiement public précédant la transition. Chaque phase est une version du même Worker. Aucune phase ne modifie la base, le stockage ou le DNS pour activer l’interface.
 
 Avant publication, relire les compteurs de `scripts/release-audit.sql` et enregistrer la version active du Worker `if-sigorta-api`. Conserver la route existante du domaine principal, l’IBAN, les habilitations, le secret et les fichiers existants. Aucun réimport ni changement DNS n’est nécessaire. Après publication autorisée, vérifier en lecture seule les pages originales, les protections des espaces privés, le catalogue, le tarif et la disponibilité des réglages publics. En cas d’échec, revenir à la version du Worker relevée juste avant la publication, puis revérifier les routes et les compteurs sans restaurer une ancienne copie de D1 ou R2.
 

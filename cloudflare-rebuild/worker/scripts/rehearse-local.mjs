@@ -39,16 +39,22 @@ const runtime = candidate ? (await import("../../portal/server/rehearse-candidat
 // Long Windows profile paths can exceed workerd's SQLite path limit.
 // Miniflare creates and removes its own unique subdirectory on disposal.
 if (process.platform === "win32" && tmpdir().length > root.length) process.env.TEMP = root;
-const mf = new Miniflare(convertV4MiniflareOptions({
+const options = {
   host: "127.0.0.1", port: 0, cf: false,
   ...runtime, compatibilityDate,
   outboundService() { outbound++; throw new Error("External requests are disabled"); },
   d1Databases: [release ? "RELEASE_DB":"DB"], r2Buckets: [release ? "RELEASE_DOCUMENTS":"DOCUMENTS"],
-  bindings: release ? { AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex") } : {
+  bindings: release ? { AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex"),
+    ...(candidate?{IF_PORTAL_PHASE:"portal",IF_PORTAL_ORIGIN:origin}:{}) } : {
     ...flags, APP_ENV: "preview", AUTH_ORIGIN: origin, ALLOWED_ORIGINS: origin,
     AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex"), ENABLE_PREVIEW_DELIVERY: "false",
   },
-}));
+};
+if(candidate){
+  const {checkTransition}=await import("../../portal/server/rehearse-candidate.mjs");
+  await checkTransition({dir:directory,Miniflare,convert:convertV4MiniflareOptions,options});
+}
+const mf = new Miniflare(convertV4MiniflareOptions(options));
 
 const password = randomBytes(24).toString("hex");
 const email = "admin@example.invalid";

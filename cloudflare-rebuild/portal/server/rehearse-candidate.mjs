@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { resolve, join, sep } from "node:path";
 
 const foreign = /if-sigorta-(?:next|api|original)-preview|6f1cbda0-ccb3-48b0-907d-12f7a7caf63b|supabase\.(?:co|com)|@supabase\//i;
@@ -15,6 +16,11 @@ export function runtime(dir) {
   const profile=JSON.parse(source);
   assert.equal(profile.name,"if-sigorta-api");
   assert.equal(profile.vars.IF_PORTAL_ORIGIN,site);
+  assert.equal(profile.vars.IF_PORTAL_PHASE,"portal");
+  for(const phase of ["assets","routes"]){
+    const step=JSON.parse(readFileSync(join(dir,"wrangler."+phase+".jsonc"),"utf8"));
+    assert.deepEqual(step,{...profile,vars:{...profile.vars,IF_PORTAL_PHASE:phase}});
+  }
   assert.equal(profile.workers_dev,false);
   assert.equal(profile.preview_urls,false);
   assert.equal(profile.assets.run_worker_first,true);
@@ -26,10 +32,59 @@ export function runtime(dir) {
   const root=resolve(dir,profile.assets.directory);
   const files=async request=>{
     const path=resolve(root,"."+new URL(request.url).pathname);
-    if(!path.startsWith(root+sep)||!existsSync(path))return new Response(null,{status:404});
-    return new Response(readFileSync(path),{headers:{"content-type":path.endsWith(".png")?"image/png":"application/octet-stream"}});
+    if(!path.startsWith(root+sep)||!existsSync(path)||path===root+sep)return new Response(null,{status:404});
+    const type=path.endsWith(".png")?"image/png":path.endsWith(".html")?"text/html":
+      path.endsWith(".js")?"text/javascript":"application/octet-stream";
+    return new Response(readFileSync(path),{headers:{"content-type":type}});
   };
   return {modules:true,script,compatibilityFlags:profile.compatibility_flags,serviceBindings:{ASSETS:files}};
+}
+
+export async function checkTransition({dir,Miniflare,convert,options}) {
+  const root=join(dir,".open-next","assets");
+  const chunks=join(root,"_next","static","chunks");
+  const polyfills=readdirSync(chunks).find(n=>/^polyfills-[a-f0-9]+\.js$/.test(n));
+  assert.ok(polyfills);
+  const path="/_next/static/chunks/"+polyfills;
+  // Check the exact previously failing script and route in every phase.
+  // A request can land on either adjacent version during propagation.
+  for(const phase of ["assets","routes","portal"]){
+    const mf=new Miniflare(convert({...options,bindings:{
+      AUTH_RATE_LIMIT_KEY:randomBytes(32).toString("hex"),IF_PORTAL_ORIGIN:site,IF_PORTAL_PHASE:phase
+    }}));
+    try{
+      const db=await mf.getD1Database("RELEASE_DB");
+      const read=async (p,status=200)=>{
+        const r=await mf.dispatchFetch(site+p,{redirect:"manual"});
+        assert.equal(r.status,status,phase+" "+p);
+        return r;
+      };
+      await read(path,503);
+      await db.prepare("CREATE TABLE site_release(origin TEXT PRIMARY KEY,enabled INTEGER)").run();
+      await db.prepare("INSERT INTO site_release VALUES (?,1)").bind(site).run();
+      for(const name of [path,"/app.js","/wordmark.png","/styles.css","/if-sigorta-logo.png"]) {
+        const data=Buffer.from(await (await read(name)).arrayBuffer());
+        assert.ok(data.equals(readFileSync(join(root,name))),phase+" "+name);
+      }
+      const home=await (await read("/")).text();
+      if(phase==="portal")assert.ok(home.includes("/_next/static/"));
+      else assert.ok(home===readFileSync(join(root,"previous-entry.html"),"utf8"));
+      await read("/previous-entry.html",404);
+      if(phase==="assets"){
+        const old=await read("/demande/etape-2",302);
+        assert.equal(old.headers.get("location"),site+"/#request");
+      }else{
+        const step=await (await read("/demande/etape-2")).text();
+        assert.ok(step.includes("/_next/static/")&&!step.includes("NEXT_REDIRECT"));
+        assert.ok((await (await read("/admin/connexion")).text()).includes("Connexion agent"));
+      }
+      await db.prepare("UPDATE site_release SET enabled=0").run();
+      await read("/",503);
+      await read("/app.js",503);
+      await read(path,503);
+      console.log(phase,"phase passed. Both asset sets and their release gate verified.");
+    }finally{await mf.dispose();}
+  }
 }
 
 export async function checkPages({call,requestCode,request}) {

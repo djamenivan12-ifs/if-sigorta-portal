@@ -8,7 +8,7 @@ const policy = [
   "form-action 'self'", "base-uri 'self'", "object-src 'none'", "media-src 'self' blob:", "worker-src 'self' blob:",
 ].join("; ");
 
-function secure(response: Response, isAPI = false) {
+export function secure(response: Response, isAPI = false) {
   const result = new Response(response.body, response);
   const headers = result.headers;
   headers.delete("access-control-allow-origin");

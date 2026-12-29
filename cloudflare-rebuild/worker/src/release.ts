@@ -14,8 +14,8 @@ function closed(status = 503) {
   });
 }
 
-export default {
-  async fetch(request: Request, bindings: ReleaseBindings): Promise<Response> {
+// Both the current release and the original Next.js portal use this gate.
+export async function authorizeRelease(request: Request, bindings: ReleaseBindings) {
     const url = new URL(request.url);
     // Old HTTP bookmarks can navigate to the canonical site. Do not replay
     // insecure form bodies, API calls, or untrusted query parameters.
@@ -39,6 +39,14 @@ export default {
         (!["GET","HEAD","OPTIONS"].includes(request.method) && origin !== siteOrigin)) return closed(403);
     const env = await openSite(bindings);
     if (!env) return closed();
+    return env;
+}
+
+export default {
+  async fetch(request: Request, bindings: ReleaseBindings): Promise<Response> {
+    const env = await authorizeRelease(request, bindings);
+    if (env instanceof Response) return env;
+    const url = new URL(request.url);
     if (url.pathname.startsWith("/api/") || ["/ready","/health"].includes(url.pathname)) {
       return worker.fetch(request, env);
     }

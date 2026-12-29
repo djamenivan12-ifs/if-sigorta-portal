@@ -12,11 +12,16 @@ permissions:
 jobs:
   original-portal:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [preview, candidate]
     timeout-minutes: 18
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       WRANGLER_SEND_METRICS: "false"
       OPEN_NEXT_TELEMETRY_DISABLED: "1"
+      PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,16 +33,20 @@ jobs:
       - name: Prepare isolated Next.js installation
         run: |
           echo "IF_PORTAL_BUILD=$RUNNER_TEMP/if-portal" >> "$GITHUB_ENV"
-          node cloudflare-rebuild/portal/server/stage-server.mjs "$RUNNER_TEMP/if-portal" --prepare
+          node cloudflare-rebuild/portal/server/stage-server.mjs "$RUNNER_TEMP/if-portal" "--$PROFILE" --prepare
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/if-portal"
           npm ci --prefix cloudflare-rebuild/worker
       - name: Compile original Next.js pages for Workers
         run: |
-          node cloudflare-rebuild/portal/server/stage-server.mjs "$IF_PORTAL_BUILD"
+          node cloudflare-rebuild/portal/server/stage-server.mjs "$IF_PORTAL_BUILD" "--$PROFILE"
           cd "$IF_PORTAL_BUILD"
           node node_modules/@opennextjs/cloudflare/dist/cli/index.js build
-          node node_modules/wrangler/bin/wrangler.js deploy --dry-run --minify
+          node node_modules/wrangler/bin/wrangler.js deploy --dry-run --minify --outdir=.candidate-worker
       - name: Verify source parity, isolate access and rehearse original form submissions
         run: |
           node --experimental-strip-types cloudflare-rebuild/portal/server/verify.mjs "$IF_PORTAL_BUILD"
-          node --experimental-strip-types cloudflare-rebuild/worker/scripts/rehearse-local.mjs --original-server
+          if [ "$PROFILE" = candidate ]; then
+            node --experimental-strip-types cloudflare-rebuild/worker/scripts/rehearse-local.mjs --candidate
+          else
+            node --experimental-strip-types cloudflare-rebuild/worker/scripts/rehearse-local.mjs --original-server
+          fi

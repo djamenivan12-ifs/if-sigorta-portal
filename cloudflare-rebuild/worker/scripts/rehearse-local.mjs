@@ -18,12 +18,13 @@ const config = readFileSync(join(root, "wrangler.toml"), "utf8");
 const compatibilityDate = config.match(/^compatibility_date\s*=\s*"([^"]+)"/m)[1];
 const flags = Object.fromEntries([...config.matchAll(/^(ENABLE_PREVIEW_[A-Z_]+)\s*=\s*"(true|false)"/gm)]
   .map(([, key, value]) => [key, value]));
-const release = process.argv.includes("--release");
-const original = process.argv.includes("--original-server");
-if(original && release) throw Error("The Next.js rehearsal uses synthetic preview bindings only.");
-const directory = resolve(process.env.IF_PORTAL_BUILD ?? join(root,"../portal/.build/server"));
+const candidate = process.argv.includes("--candidate");
+const release = candidate || process.argv.includes("--release");
+const original = !candidate && process.argv.includes("--original-server");
+if(original && release) throw Error("Use --candidate for the original release with synthetic bindings.");
+const directory = resolve(process.env.IF_PORTAL_BUILD ?? join(root,candidate?"../portal/.build/candidate":"../portal/.build/server"));
 const origin = release ? "https://ifsigorta.com" : "https://preview.test";
-const { outputFiles } = await build({
+const { outputFiles } = candidate ? {outputFiles:[]} : await build({
   ...(original ? {
     stdin: {resolveDir:directory, contents:
       'import {portalApi} from "./contracts.mjs";import api from '+JSON.stringify(join(root,"src/index.ts").replaceAll("\\","/"))+
@@ -33,12 +34,14 @@ const { outputFiles } = await build({
   format: "esm", platform: "neutral", external: ["node:*"],
 });
 let outbound = 0;
+const runtime = candidate ? (await import("../../portal/server/rehearse-candidate.mjs")).runtime(directory)
+  : {modules:true,script:outputFiles[0].text};
 // Long Windows profile paths can exceed workerd's SQLite path limit.
 // Miniflare creates and removes its own unique subdirectory on disposal.
 if (process.platform === "win32" && tmpdir().length > root.length) process.env.TEMP = root;
 const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: 0, cf: false,
-  modules: true, script: outputFiles[0].text, compatibilityDate,
+  ...runtime, compatibilityDate,
   outboundService() { outbound++; throw new Error("External requests are disabled"); },
   d1Databases: [release ? "RELEASE_DB":"DB"], r2Buckets: [release ? "RELEASE_DOCUMENTS":"DOCUMENTS"],
   bindings: release ? { AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex") } : {
@@ -80,7 +83,7 @@ async function call(path, { status = 200, staff = false, json, body, headers = {
     body = await multipart.arrayBuffer();
   }
   method ??= body === undefined ? "GET" : "POST";
-  const res = await mf.dispatchFetch(origin + path, { method, headers: { origin, ...headers }, body });
+  const res = await mf.dispatchFetch(origin + path, { method, headers: { origin, ...headers }, body, redirect:"manual" });
   assert.equal(res.status, status, method + " " + path + " expected " + status + ", got " + res.status);
   checks++;
   return res;
@@ -113,6 +116,7 @@ try {
     const lock = readFileSync(join(root,"scripts/release-lock.sql"), "utf8");
     await db.batch(unstable_splitSqlQuery(lock).map(sql => db.prepare(sql)));
     assert.equal((await mf.dispatchFetch(origin + "/")).status, 503);
+    if(candidate)assert.equal((await mf.dispatchFetch(origin + "/if-sigorta-logo.png")).status,503);
     await db.prepare("UPDATE site_release SET enabled=1 WHERE origin=?").bind(origin).run();
     assert.equal((await mf.dispatchFetch("https://preview.test/health")).status, 404);
     assert.equal((await mf.dispatchFetch(origin + "/api/auth/login", {method:"POST"})).status, 403);
@@ -154,6 +158,10 @@ try {
   const { rows } = await json("/api/admin/requests?q=" + encodeURIComponent(requestCode), { staff: true });
   assert.equal(rows.length, 1);
   const request = "/api/admin/requests/" + rows[0].id;
+  if(candidate){
+    const {checkPages}=await import("../../portal/server/rehearse-candidate.mjs");
+    await checkPages({call,requestCode,request});
+  }
   await call(request + "/claim", { staff: true, method: "POST" });
   const passport = await db.prepare("SELECT id FROM uploaded_documents").first("id");
   const passportPath = request + "/documents/" + passport;
@@ -240,7 +248,7 @@ try {
   const verified=await json(grid,{staff:true});
   assert.equal(verified.rangeCount,2);assert.deepEqual(verified.rows,submissionGrid.rows);
   console.log("Partner grid applied to two partners, replayed and protected against stale changes.");
-  if (process.argv.includes("--original-server")) {
+  if (candidate || process.argv.includes("--original-server")) {
     const {rehearseForms}=await import("../../portal/server/forms-test.mjs");
     await rehearseForms({call,json,db,requestCode,request});
   }
@@ -269,6 +277,10 @@ try {
     await db.prepare("UPDATE site_release SET enabled=0 WHERE origin=?").bind(origin).run();
     assert.equal((await mf.dispatchFetch(origin + "/ready")).status,503);
     assert.equal((await mf.dispatchFetch(origin + "/api/contact-settings")).status,503);
+    if(candidate){
+      assert.equal((await mf.dispatchFetch(origin + "/admin/dashboard")).status,503);
+      assert.equal((await mf.dispatchFetch(origin + "/if-sigorta-logo.png")).status,503);
+    }
     assert.equal((await db.prepare("SELECT count(*) n FROM insurance_requests").first()).n,1);
     console.log("Local emergency stop preserved the request and disabled access.");
   }

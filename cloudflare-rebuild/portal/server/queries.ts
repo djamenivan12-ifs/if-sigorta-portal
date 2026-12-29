@@ -28,6 +28,7 @@ export class Query {
   private table:string;
   private fields="*";
   private head=false;
+  private exact=false;
   private filters:string[]=[];
   private params:unknown[]=[];
   private orderBy:string[]=[];
@@ -35,7 +36,7 @@ export class Query {
   private size=1000;
   constructor(table:string){this.table=table;}
   select(columns:string,options?:{head?:boolean;count?:string}){
-    this.fields=columns; this.head=!!options?.head;
+    this.fields=columns; this.head=!!options?.head; this.exact=options?.count==="exact";
     if(columns.includes("payment:payments!inner"))this.filters.push("v.payment IS NOT NULL");
     return this;
   }
@@ -74,16 +75,21 @@ export class Query {
     try {
       const actor=await principal();
       if(!actor)throw Error("login");
-      if(actor.role==="admin"&&["insurance_nationality_rates","insurer_request_events","accounting_capture_metadata"].includes(this.table))
-        return {data:null,count:null,error:{message:"Table not migrated",code:"42P01"}};
       const bound=scope(this.table,actor);
       const conditions=[bound.sql,...this.filters];
-      const sql="SELECT "+(this.head?"count(*) total":project(this.fields))+" FROM ("+views[this.table]+") v WHERE "+
-        conditions.map(c=>"("+c+")").join(" AND ")+
-        (!this.head&&this.orderBy.length?" ORDER BY "+this.orderBy.join(","):"")+" LIMIT ? OFFSET ?";
-      const {results}=await cloud().DB.prepare(sql).bind(...bound.params,...this.params,this.size,this.offset).all<Row>();
-      if(this.head)return {data:null,count:Number(results[0]?.total??0),error:null};
-      return {data:results.map(decode),count:null,error:null};
+      const from=" FROM ("+views[this.table]+") v WHERE "+conditions.map(c=>"("+c+")").join(" AND ");
+      const params=[...bound.params,...this.params];
+      const db=cloud().DB;
+      let count:number|null=null;
+      if(this.head||this.exact){
+        const {results}=await db.prepare("SELECT count(*) total"+from).bind(...params).all<Row>();
+        count=Number(results[0]?.total??0);
+      }
+      if(this.head)return {data:null,count,error:null};
+      const sql="SELECT "+project(this.fields)+from+
+        (this.orderBy.length?" ORDER BY "+this.orderBy.join(","):"")+" LIMIT ? OFFSET ?";
+      const {results}=await db.prepare(sql).bind(...params,this.size,this.offset).all<Row>();
+      return {data:results.map(decode),count,error:null};
     }catch{
       return {error:{message:"Lecture indisponible pour cette session."},data:null,count:null};
     }

@@ -72,7 +72,7 @@ function mockDb({ provinces = [], districts = [], neighborhoods = [], migrations
   "0016_payment_receipt_workflow",
   "0017_partner_requests_and_drafts",
   "0018_policy_workflow",
-  "0019_accounting_workflows", "0020_service_settings", "0021_staff_profiles", "0022_internal_notes", "0023_renewals_notifications", "0024_archive_snapshots", "0025_account_recovery", "0026_atomic_assignments", "0027_insight_indexes", "0028_district_catalog",
+  "0019_accounting_workflows", "0020_service_settings", "0021_staff_profiles", "0022_internal_notes", "0023_renewals_notifications", "0024_archive_snapshots", "0025_account_recovery", "0026_atomic_assignments", "0027_insight_indexes", "0028_district_catalog", "0029_portal_history",
 ], fail = false } = {}) {
   const calls = [];
   return {
@@ -127,7 +127,7 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
   assert.deepEqual(body.checks, { d1Reachable: true, schemaReady: true, r2Reachable: true });
   assert.equal(r2Probed, true);
   assert.equal(DB.calls[0].query, "SELECT 1 AS ok");
-  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  assert.equal(DB.calls[1].query, "SELECT id FROM schema_migrations WHERE id IN (" + Array(29).fill("?").join(", ") + ")");
   assert.deepEqual(DB.calls[1].values, [
     "0001_control_plane",
     "0002_address_catalog",
@@ -147,7 +147,7 @@ test("ready succeeds only when D1 and R2 probes both succeed", async () => {
   "0016_payment_receipt_workflow",
   "0017_partner_requests_and_drafts",
     "0018_policy_workflow",
-    "0019_accounting_workflows", "0020_service_settings", "0021_staff_profiles", "0022_internal_notes", "0023_renewals_notifications", "0024_archive_snapshots", "0025_account_recovery", "0026_atomic_assignments", "0027_insight_indexes", "0028_district_catalog",
+    "0019_accounting_workflows", "0020_service_settings", "0021_staff_profiles", "0022_internal_notes", "0023_renewals_notifications", "0024_archive_snapshots", "0025_account_recovery", "0026_atomic_assignments", "0027_insight_indexes", "0028_district_catalog", "0029_portal_history",
   ]);
 });
 

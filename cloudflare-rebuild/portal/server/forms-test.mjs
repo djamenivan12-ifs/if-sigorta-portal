@@ -7,6 +7,11 @@ export async function rehearseForms({call,json,db,requestCode,request}){
   assert.equal(search.rows[0].code,requestCode);
   assert.ok(search.rows[0].clientName);
   const clientId=await db.prepare("SELECT client_id FROM insurance_requests WHERE request_code=?").bind(requestCode).first("client_id");
+  const entries=await db.prepare("SELECT e.snapshot FROM insurer_request_events e JOIN insurance_requests r ON r.id=e.request_id WHERE r.request_code=? ORDER BY e.id").bind(requestCode).all();
+  assert.ok(entries.results.length>1);
+  const snapshot=JSON.parse(entries.results.at(-1).snapshot);
+  assert.equal(snapshot.request_code,requestCode);
+  assert.ok(!("passport_number" in snapshot || "client_id" in snapshot));
   const note=randomUUID(),path="/api/admin/clients/"+clientId+"/notes";
   await write(path,{id:note,content:"Note fictive"},201,"POST");
   await write(path+"/"+note,{content:"Correction",version:1},200,"PATCH");
@@ -74,5 +79,28 @@ export async function rehearseForms({call,json,db,requestCode,request}){
   await db.prepare("DELETE FROM partner_request_drafts WHERE partner_id=?").bind(created.id).run();
   await call(person,{staff:true,method:"DELETE"});
   assert.equal(await db.prepare("SELECT id FROM auth_identities WHERE id=?").bind(created.id).first(),null);
+  // A separate disposable account keeps the immutable recovery audit trail.
+  const email="activation@example.invalid";
+  const active=await write(partners,{...creation,email},200,"POST");
+  const issue="/api/admin/staff/"+active.id+"/recovery";
+  const recover="/api/auth/recover",login="/api/auth/login";
+  await call(issue,{method:"POST",status:401});
+  await call("/api/admin/staff/"+id+"/recovery",{method:"POST",staff:true,status:404});
+  const previous=await write(issue,{},200,"POST");
+  const {code}=await write(issue,{},200,"POST");
+  const password=randomBytes(26).toString("hex");
+  await call(recover,{json:{password,code:previous.code},status:400});
+  await call(recover,{json:{password,code}});
+  await call(recover,{json:{password,code},status:400});
+  await call(login,{json:{email,password:creation.password},status:401});
+  const session=await call(login,{json:{email,password}});
+  const cookie=session.headers.get("set-cookie").split(";")[0];
+  const headers={cookie};
+  assert.equal((await json("/api/auth/session",{headers})).user.role,"partner");
+  await call(issue,{method:"POST",headers,status:403});
+  await call("/api/auth/logout",{method:"POST",headers});
+  await call("/api/auth/session",{headers,status:401});
+  assert.equal(await db.prepare("SELECT count(*) n FROM account_recovery_events WHERE user_id=? AND kind='redeemed'").bind(active.id).first("n"),1);
+  console.log("Partner activation, blocked accounts, role checks, single use, login and logout passed.");
   console.log("Original forms passed: search, notes, optimistic updates, settings, prices, costs, rollback and staff.");
 }

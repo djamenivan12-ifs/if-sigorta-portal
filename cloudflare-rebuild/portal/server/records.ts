@@ -18,13 +18,16 @@ export const views:Record<string,string>={
   insurance_renewals:"SELECT t.*,"+request+" request FROM insurance_renewals t "+linked,
   insurance_policies:"SELECT t.*,"+request+" request FROM insurance_policies t "+linked,
   uploaded_documents:"SELECT *,storage_key storage_path FROM uploaded_documents",
-  activity_logs:"SELECT *,actor_id user_id,action description FROM request_activity",
+  activity_logs:"SELECT id,request_id,actor_id,action,created_at,actor_id user_id,action description FROM request_activity UNION ALL SELECT id,request_id,user_id,action,created_at,user_id,description FROM imported_activity",
   request_notes:"SELECT *,author_id user_id FROM internal_notes WHERE request_id IS NOT NULL AND deleted=0",
   client_notes:"SELECT *,author_id user_id FROM internal_notes WHERE client_id IS NOT NULL AND deleted=0",
   insurance_price_ranges:"SELECT *,"+prices+" FROM insurance_price_ranges",
   partner_price_ranges:"SELECT *,"+prices+",NULL updated_at FROM partner_price_ranges",
   partner_request_drafts:"SELECT partner_id,payload,version,strftime('%Y-%m-%dT%H:%M:%fZ',expires_at,'unixepoch') expires_at FROM partner_request_drafts",
   partners:"SELECT * FROM partners",
+  insurance_nationality_rates:"SELECT *,one_year_cost_minor/100.0 one_year_cost,two_year_cost_minor/100.0 two_year_cost,"+prices+" FROM insurance_nationality_rates",
+  insurer_request_events:"SELECT id,request_id,captured_at,event_type,snapshot FROM insurer_request_events",
+  accounting_capture_metadata:"SELECT id,started_at FROM accounting_capture_metadata",
   insurance_companies:"SELECT * FROM insurance_companies",
   insurance_cost_rates:"SELECT *,real_cost_minor/100.0 real_cost FROM insurance_cost_rates",
   insurance_cost_rate_history:"SELECT *,real_cost_minor/100.0 real_cost FROM insurance_cost_rate_history",
@@ -33,7 +36,7 @@ export const views:Record<string,string>={
   client_refunds:"SELECT t.*,t.amount_minor/100.0 amount,t.actor_id created_by,t.method payment_method,v.voided_at,v.reason void_reason,v.actor_id voided_by,p.storage_key proof_path FROM client_refunds t LEFT JOIN client_refund_voids v ON v.refund_id=t.id LEFT JOIN refund_proof_objects p ON p.id=t.proof_object_id",
   bank_settings:"SELECT kind id,1 is_active,json_extract(value_json,'$.bankName') bank_name,json_extract(value_json,'$.beneficiary') beneficiary,json_extract(value_json,'$.iban') iban FROM service_settings WHERE kind='bank'",
   contact_settings:"SELECT kind id,1 is_active,json_extract(value_json,'$.whatsappCountryCode') whatsapp_country_code,json_extract(value_json,'$.whatsappNumber') whatsapp_number FROM service_settings WHERE kind='contact'",
-  notification_outbox:"SELECT t.id,t.status,t.request_id,t.template,t.last_error,t.created_at,(SELECT status FROM notification_delivery_events e WHERE e.provider_id=t.provider_id ORDER BY event_time DESC LIMIT 1) delivery_status, t.last_error delivery_error FROM notification_outbox t",
+  notification_outbox:"SELECT t.id,t.status,t.request_id,t.template,t.last_error,t.created_at,(SELECT status FROM notification_delivery_events e WHERE e.provider_id=t.provider_id ORDER BY event_time DESC LIMIT 1) delivery_status, t.last_error delivery_error FROM notification_outbox t UNION ALL SELECT id,status,request_id,template,NULL,created_at,delivery_status,NULL FROM imported_notifications",
   // Snapshots are non-destructive. Live payments already include archived requests.
   cancelled_request_archives:"SELECT id,request_code,storage_key storage_path,sha256,created_at archived_at,0 has_financial FROM archive_snapshots",
   cancelled_archive_queue:"SELECT id request_id FROM insurance_requests r WHERE r.status='cancelled' AND NOT EXISTS(SELECT 1 FROM archive_snapshots s WHERE s.request_id=r.id)",
@@ -69,7 +72,7 @@ export function scope(table:string, actor:Principal) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row=Record<string,any>;
 export function decode(row:Row) {
-  for(const k of ["payment","partner","client","request","province","district","neighborhood","client_snapshot","payload"]) {
+  for(const k of ["payment","partner","client","request","province","district","neighborhood","client_snapshot","payload","snapshot"]) {
     if(typeof row[k]==="string")row[k]=JSON.parse(row[k]);
   }
   for(const k of ["is_active","has_kimlik","has_financial"])if(row[k]!=null)row[k]=!!row[k];

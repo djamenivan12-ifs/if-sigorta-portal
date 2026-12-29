@@ -26,7 +26,14 @@ for(const file of ["package.json","package-lock.json"])put(file,get(join(here,fi
 if(process.argv.includes("--prepare"))process.exit(0);
 const require=createRequire(join(build,"package.json")),ts=require("typescript");
 const files=new Set();
+const extensions=[
+  ["app/admin/(protected)/acces/page.tsx","access-page.tsx"],
+  ["app/activation/page.tsx","activation-page.tsx"],
+  ["components/AccessPanel.tsx","access-panel.tsx"],
+  ["components/Activation.tsx","activation-form.tsx"],
+];
 const overrides=new Map([
+  ...extensions,
   ["lib/archives/read.ts","archives.ts"],
   ["lib/auth/getVerifiedUser.ts","session.ts"],["lib/cloudflare/server.ts","server.ts"],
   ["lib/cloudflare/queries.ts","queries.ts"],["lib/cloudflare/records.ts","records.ts"],
@@ -38,6 +45,11 @@ const pathOf=name=>overrides.has(name)?resolve(here,overrides.get(name)):join(ro
 function adapt(name,source) {
   if(candidate&&(name==="lib/auth/getVerifiedUser.ts"||name==="lib/cloudflare/server.ts"))source=candidateSource(source);
   if(name==="lib/archives/worker.ts") source=source.slice(0,source.indexOf("export function sourceFiles"));
+  if(name==="components/admin/layout/Navigation.tsx"){
+    const agents='href: "/admin/agents",';
+    assert.ok(source.includes(agents));
+    source=source.replace(agents,'href: "/admin/acces", label: "Accès", icon: UserCog, adminOnly: true, }, { '+agents);
+  }
   // Next 16.5 validates that page props cannot themselves be undefined.
   if(name.endsWith("/page.tsx")) source=source.replace("Promise<ListParams> } = {})", "Promise<ListParams> })");
   return source.replaceAll("@/lib/supabase/server","@/lib/auth/getVerifiedUser")
@@ -118,4 +130,5 @@ for(const file of fs.readdirSync(join(root,"app"),{recursive:true})){
   const route=file.split(sep).join("/");
   if(!route.startsWith("api/")&&/(^|\/)(page|loading|error|not-found|layout)\.tsx$/.test(route))stage("app/"+route);
 }
-console.log("Original pages",Array.from(files).filter(p=>p.endsWith("/page.tsx")).length,"source files",files.size);
+for(const [path] of extensions)stage(path);
+console.log("Pages including access management",Array.from(files).filter(p=>p.endsWith("/page.tsx")).length,"source files",files.size);

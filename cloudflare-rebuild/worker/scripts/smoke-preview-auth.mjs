@@ -90,7 +90,7 @@ try {
     assert.ok(search.rows[0]?.clientName);
   }
   if (checkPortal) await checkPages(cookie, [
-    "/admin/dashboard", "/admin/dashboard?view=analysis", "/admin/dossiers", "/admin/dossiers/" + requestId,
+    "/admin/acces", "/admin/dashboard", "/admin/dashboard?view=analysis", "/admin/dossiers", "/admin/dossiers/" + requestId,
     "/admin/clients", "/admin/clients/" + clientId, "/admin/agents", "/admin/agents/nouveau",
     "/admin/agents/performance", "/admin/partenaires", "/admin/partenaires/nouveau", "/admin/partenaires/" + partnerId,
     "/admin/partenaires/tarifs", "/admin/comptabilite", "/admin/comptabilite/tarifs", "/admin/comptabilite?tab=rates", "/admin/parametres",
@@ -191,6 +191,7 @@ try {
       "DELETE FROM payments WHERE request_id = '" + requestId + "';\n" +
       "DELETE FROM payment_receipt_objects WHERE request_id = '" + requestId + "';\n" +
       "DELETE FROM insurance_requests WHERE id = '" + requestId + "';\n" +
+      "DELETE FROM insurer_request_events WHERE request_id = '" + requestId + "';\n" +
       "DELETE FROM clients WHERE id = '" + clientId + "';\n" +
       "DELETE FROM partners WHERE id = '" + partnerId + "';\n" +
       "DELETE FROM auth_identities WHERE id IN ('" + id + "','" + partnerId + "');\n", { flag: "wx" });

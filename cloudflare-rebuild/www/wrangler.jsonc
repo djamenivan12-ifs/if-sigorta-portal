@@ -1,0 +1,9 @@
+{
+  "name": "if-sigorta-www",
+  "account_id": "0df3e42981e9643906980d94796acba3",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "www.ifsigorta.com", "custom_domain": true }]
+}

@@ -458,6 +458,7 @@ const worker = {
               "0026_atomic_assignments",
               "0027_insight_indexes",
               "0028_district_catalog",
+              "0029_portal_history",
             ];
             const migrationRows = await env.DB.prepare(
               "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"

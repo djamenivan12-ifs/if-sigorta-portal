@@ -60,6 +60,15 @@ for(const [table,sql] of Object.entries(views)) {
   }catch(e){throw Error(table+" "+e.message);}
 }
 assert.throws(()=>scope("auth_credentials",admin));
+for(const table of ["insurer_request_events","insurance_nationality_rates","accounting_capture_metadata"]){
+  assert.throws(()=>scope(table,partner));
+  assert.throws(()=>scope(table,{role:"agent",user:{id:"agent"}}));
+}
+db.exec("INSERT INTO imported_notifications(id,request_id,template,status,attempts,created_at) VALUES ('past','old','policy_available','sent',1,'2026-01-01')");
+assert.equal(db.prepare("SELECT count(*) n FROM ("+views.notification_outbox+") WHERE id='past'").get().n,1);
+assert.equal(db.prepare("SELECT count(*) n FROM notification_outbox").get().n,0);
+db.exec(`INSERT INTO insurer_request_events(id,request_id,event_type,snapshot) VALUES (-1,'old','delete','{"id":"old","status":"cancelled"}')`);
+assert.equal(decode(db.prepare(views.insurer_request_events).get()).snapshot.status,"cancelled");
 assert.throws(()=>scope("internal_notes",partner));
 assert.throws(()=>scope("insurance_requests",{...partner,partnerId:null}));
 assert.throws(()=>scope("request_notes",partner));

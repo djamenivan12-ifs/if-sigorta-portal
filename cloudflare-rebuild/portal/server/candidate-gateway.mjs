@@ -1,3 +1,4 @@
+import { processNotifications } from "./cloudflare-rebuild/worker/src/notifications.ts";
 import api from "./cloudflare-rebuild/worker/src/index.ts";
 import release, { authorizeRelease } from "./cloudflare-rebuild/worker/src/release.ts";
 import { siteOrigin } from "./cloudflare-rebuild/worker/src/environment.ts";
@@ -63,7 +64,12 @@ export function candidate(next) {
       // The routes stage serves the complete application behind the old home.
       if(phase==="assets")return release.fetch(request,bindings);
       if (path.startsWith("/api/") || path === "/ready" || path === "/health") {
-        return secure(await portalApi(request,internal),true);
+        const result=await portalApi(request,internal);
+        // Only completed workflow mutations can wake the sender. Cron is the fallback.
+        if(result.ok&&env.ENABLE_PREVIEW_DELIVERY==="true"&&["POST","PUT","PATCH"].includes(request.method)&&
+          /\/(?:payment-receipt|receipt|payment|assign|whatsapp|policy|policies|status)$/.test(path))
+          ctx.waitUntil(processNotifications(env).catch(()=>console.warn("Notification queue unavailable")));
+        return secure(result,true);
       }
       if (!read) return secure(new Response(null,{status:405}));
       const redirected = alias(url);

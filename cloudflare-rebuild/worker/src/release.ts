@@ -35,8 +35,9 @@ export async function authorizeRelease(request: Request, bindings: ReleaseBindin
     }
     if (url.origin !== siteOrigin) return closed(404);
     const origin = request.headers.get("origin");
-    if ((origin && origin !== siteOrigin) ||
-        (!["GET","HEAD","OPTIONS"].includes(request.method) && origin !== siteOrigin)) return closed(403);
+    const webhook = request.method === "POST" && url.pathname === "/api/webhooks/whatsapp" && origin === null;
+    if (!webhook && ((origin && origin !== siteOrigin) ||
+        (!["GET","HEAD","OPTIONS"].includes(request.method) && origin !== siteOrigin))) return closed(403);
     const env = await openSite(bindings);
     if (!env) return closed();
     return env;

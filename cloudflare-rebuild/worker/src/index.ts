@@ -22,6 +22,7 @@ import { handleRecovery } from "./account-recovery.ts";
 import { handleInsights } from "./insights.ts";
 import { handleSetupStatus } from "./setup-status.ts";
 import { handleNotifications, processNotifications, queuePaymentReminders, whatsappWebhook } from "./notifications.ts";
+import type { DeliveryBindings } from "./environment.ts";
 import { quoteAge } from "./quote.ts";
 
 interface D1StatementLike {
@@ -39,7 +40,7 @@ interface R2BucketLike {
   get?: DownloadBucket["get"];
   delete?(keys: string[]): Promise<void>;
 }
-export interface Env {
+export interface Env extends DeliveryBindings {
   APP_ENV: string;
   ALLOWED_ORIGINS: string;
   ENABLE_PREVIEW_ADMIN_READS?: string;
@@ -459,6 +460,7 @@ const worker = {
               "0027_insight_indexes",
               "0028_district_catalog",
               "0029_portal_history",
+              "0030_access_delivery",
             ];
             const migrationRows = await env.DB.prepare(
               "SELECT id FROM schema_migrations WHERE id IN (" + requiredMigrations.map(() => "?").join(", ") + ")"

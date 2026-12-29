@@ -180,6 +180,7 @@ export async function editDirectory(db,call,partner,id,b){
       if(length<12||length>128)return reply(400,"Choisissez un mot de passe de 12 à 128 octets.");
       const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,"0")).join("");
       const hash=await derivePassword(b.password,salt);
+      statements.push(db.prepare("UPDATE account_recovery_codes SET revoked_at=unixepoch() WHERE user_id=? AND consumed_at IS NULL AND revoked_at IS NULL").bind(current.id));
       statements.push(db.prepare("UPDATE auth_credentials SET email=?,salt_hex=?,hash_hex=? WHERE user_id=?").bind(email,salt,hash,current.id));
     }else if(email!==current.email){
       statements.push(db.prepare("UPDATE auth_credentials SET email=? WHERE user_id=?").bind(email,current.id));

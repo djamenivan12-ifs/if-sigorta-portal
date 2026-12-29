@@ -4,6 +4,8 @@ import { resolve, join, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { strict as assert } from "node:assert";
+import { pathToFileURL } from "node:url";
+import { mock } from "node:test";
 import { views, scope, decode } from "./records.ts";
 const original="4749d6167250fa1f7e48794e11a9f8bee661ea55";
 const root=resolve(import.meta.dirname,"../../..");
@@ -67,3 +69,36 @@ assert.equal(db.prepare("SELECT count(*) n FROM (SELECT 'other' partner_id,'part
 const row=decode({client:'{"first_name":"Test"}',is_active:1,has_kimlik:0});
 assert.deepEqual(row,{client:{first_name:"Test"},is_active:true,has_kimlik:false});
 console.log(Object.keys(views).length,"D1 projections, partner isolation and deployment dependencies verified.");
+
+// Exercise the staged browser adapter with the shapes supplied by step 5,
+// tracking, and the partner dashboard. No network calls or real transfers.
+const { sendReceipt, sendPartnerReceipt } = await import(pathToFileURL(join(build,"lib/cloudflare/portal.ts")).href);
+const transport = mock.method(globalThis,"fetch",async () => Response.json({success:true}));
+try {
+  const file = new File(["synthetic"],"example.pdf",{type:"application/pdf"});
+  const tracking = {requestCode:"IF-2026-00000000",whatsappCountryCode:"+90",whatsappNumber:"5550000000"};
+  const form = {...tracking,requestId:crypto.randomUUID(),passportNumber:"SYNTHETIC"};
+  await sendReceipt(file,form);
+  await sendReceipt(file,tracking);
+  await sendPartnerReceipt(file,form.requestId);
+  const calls = transport.mock.calls.map(c=>c.arguments);
+  assert.equal(calls.length,3);
+  for(const [url,options] of calls.slice(0,2)){
+    assert.equal(url,"/api/tracking/payment-receipt");
+    assert.equal(options.method,"POST");
+    assert.equal(options.mode,"same-origin");
+    const data=options.body;
+    assert.deepEqual([...data.keys()].sort(),["file","operationId","requestCode","whatsappCountryCode","whatsappNumber"]);
+    for(const [field,value] of Object.entries(tracking))assert.equal(data.get(field),value);
+    assert.equal(data.get("file").name,file.name);
+  }
+  const operation = calls[0][1].body.get("operationId");
+  assert.match(operation,/^[0-9a-f-]{36}$/);
+  assert.equal(calls[1][1].body.get("operationId"),operation);
+  assert.equal(calls[2][0],"/api/partner/requests/"+form.requestId+"/payment");
+  assert.deepEqual([...calls[2][1].body.keys()].sort(),["file","operationId"]);
+  assert.notEqual(calls[2][1].body.get("operationId"),operation);
+} finally {
+  transport.mock.restore();
+}
+console.log("Step 5, tracking and partner receipt routes and retry keys verified.");

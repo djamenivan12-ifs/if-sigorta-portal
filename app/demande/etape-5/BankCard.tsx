@@ -231,22 +231,13 @@ export default function BankCard({
           };
 
         if (
-          !response.ok
-        ) {
-          throw new Error(
-            result.error ||
-              "Impossible de récupérer les coordonnées bancaires.",
-          );
-        }
-
-        if (
+          !response.ok ||
           !result.beneficiary ||
           !result.bankName ||
           !result.iban
         ) {
-          throw new Error(
-            "Les coordonnées bancaires sont incomplètes.",
-          );
+          // The original card already has a localized unavailable state.
+          return;
         }
 
         if (

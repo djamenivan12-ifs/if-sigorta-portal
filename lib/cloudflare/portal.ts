@@ -56,25 +56,29 @@ export async function uploadDocument(file: File, documentType: DocumentType, par
 
 const receiptIds = new WeakMap<File, Map<string,string>>();
 export function sendPartnerReceipt(file: File, requestId: string) {
-  return sendReceipt(file, { requestId });
+  return postReceipt(file, "/api/partner/requests/" + encodeURIComponent(requestId) + "/payment");
 }
 
-export async function sendReceipt(file: File, identity: Identity | { requestId: string }) {
+// The step 5 form holds both requestId and requestCode. Only an explicit
+// partner submission may use the authenticated partner endpoint.
+export function sendReceipt(file: File, identity: Identity) {
+  return postReceipt(file, "/api/tracking/payment-receipt", identity);
+}
+
+async function postReceipt(file: File, endpoint: string, identity?: Identity) {
   const keys = receiptIds.get(file) ?? new Map<string,string>();
   receiptIds.set(file, keys);
-  const key = "requestId" in identity ? identity.requestId : identity.requestCode;
+  const key = identity ? endpoint + ":" + identity.requestCode : endpoint;
   const operation = keys.get(key) ?? crypto.randomUUID();
   keys.set(key, operation);
   const form = new FormData();
   form.set("operationId", operation);
   form.set("file", file);
-  if ("requestCode" in identity) {
+  if (identity) {
     form.set("requestCode", identity.requestCode);
     form.set("whatsappCountryCode", identity.whatsappCountryCode);
     form.set("whatsappNumber", identity.whatsappNumber);
   }
-  const endpoint = "requestId" in identity ? "/api/partner/requests/" + encodeURIComponent(identity.requestId) + "/payment" :
-    "/api/tracking/payment-receipt";
   return fetch(endpoint, { ...originOnly, method: "POST", body: form });
 }
 

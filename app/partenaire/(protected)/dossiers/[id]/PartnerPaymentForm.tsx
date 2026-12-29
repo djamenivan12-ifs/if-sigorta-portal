@@ -191,10 +191,7 @@ export default function PartnerPaymentForm({
           !data.bankName ||
           !data.iban
         ) {
-          throw new Error(
-            data.error ??
-              "Les coordonnées bancaires sont indisponibles.",
-          );
+          throw new Error("Les coordonnées bancaires sont indisponibles.");
         }
 
         if (mounted) {

@@ -1,0 +1,29 @@
+{
+  "name": "if-sigorta-original-cloudflare",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "next build --webpack"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "lucide-react": "^1.29.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "recharts": "^3.10.1",
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "tailwindcss": "^4",
+    "@tailwindcss/postcss": "^4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/node": "^20",
+    "@opennextjs/cloudflare": "1.21.2",
+    "wrangler": "4.177.0",
+    "rclone.js": "0.6.6"
+  }
+}

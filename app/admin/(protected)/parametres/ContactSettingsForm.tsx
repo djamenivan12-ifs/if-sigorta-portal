@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -14,6 +14,7 @@ export default function ContactSettingsForm({
   initialWhatsappNumber,
 }: ContactSettingsFormProps) {
   const router = useRouter();
+  const baseline = useRef({ whatsappCountryCode: initialCountryCode, whatsappNumber: initialWhatsappNumber });
 
   const [countryCode, setCountryCode] = useState(initialCountryCode);
 
@@ -39,6 +40,7 @@ export default function ContactSettingsForm({
         },
 
         body: JSON.stringify({
+          expected: baseline.current,
           whatsappCountryCode: countryCode,
 
           whatsappNumber,
@@ -54,6 +56,7 @@ export default function ContactSettingsForm({
         throw new Error(result.error || "L’enregistrement a échoué.");
       }
 
+      baseline.current = { whatsappCountryCode: countryCode, whatsappNumber };
       setSuccessMessage("Numéro WhatsApp enregistré avec succès.");
 
       router.refresh();

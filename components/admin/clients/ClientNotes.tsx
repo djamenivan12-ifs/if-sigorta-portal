@@ -11,6 +11,7 @@ import {
 
 type ClientNote = {
   id: string;
+  version: number;
   content: string;
   createdAt: string;
   authorName: string;
@@ -112,6 +113,7 @@ export default function ClientNotes({
 
             body:
               JSON.stringify({
+                id: crypto.randomUUID(),
                 content:
                   value,
               }),
@@ -208,6 +210,7 @@ export default function ClientNotes({
 
             body:
               JSON.stringify({
+                version: notes.find(note => note.id === noteId)?.version,
                 content:
                   value,
               }),
@@ -276,6 +279,8 @@ export default function ClientNotes({
           {
             method:
               "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ version: notes.find(note => note.id === noteId)?.version }),
           },
         );
 

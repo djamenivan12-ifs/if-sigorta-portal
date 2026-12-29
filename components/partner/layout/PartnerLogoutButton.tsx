@@ -12,9 +12,7 @@ import {
   LogOut,
 } from "lucide-react";
 
-import {
-  createClient,
-} from "@/lib/supabase/client";
+import { signOut } from "@/lib/cloudflare/portal";
 
 export default function PartnerLogoutButton() {
   const router =
@@ -34,17 +32,14 @@ export default function PartnerLogoutButton() {
     setLoading(true);
 
     try {
-      const supabase =
-        createClient();
-
-      await supabase.auth.signOut();
-    } finally {
-      router.replace(
-        "/partenaire/connexion",
-      );
-
-      router.refresh();
+      await signOut();
+    } catch {
+      setLoading(false);
+      window.alert("Déconnexion impossible. Veuillez réessayer.");
+      return;
     }
+    router.replace("/partenaire/connexion");
+    router.refresh();
   }
 
   return (

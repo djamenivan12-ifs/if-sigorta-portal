@@ -1,0 +1,8 @@
+{
+  "name": "if-sigorta-original-preview",
+  "account_id": "0df3e42981e9643906980d94796acba3",
+  "main": "preview-redirect.mjs",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-12-26"
+}

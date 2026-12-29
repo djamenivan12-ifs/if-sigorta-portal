@@ -17,7 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client";
+import { signIn } from "@/lib/cloudflare/portal";
 
 export default function ConnexionAgentPage() {
   const router =
@@ -62,21 +62,7 @@ export default function ConnexionAgentPage() {
     setErrorMessage("");
 
     try {
-      const supabase =
-        createClient();
-
-      const {
-        error,
-      } =
-        await supabase.auth.signInWithPassword({
-          email:
-            email.trim(),
-          password,
-        });
-
-      if (error) {
-        throw error;
-      }
+      await signIn(email, password, "staff");
 
       router.push(
         "/admin/dashboard",

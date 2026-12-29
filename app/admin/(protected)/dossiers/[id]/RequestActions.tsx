@@ -23,7 +23,7 @@ type InsuranceOption = {
 
 type InsuranceOptionsResponse = {
   success?: boolean;
-  insurers?: InsuranceOption[];
+  options?: InsuranceOption[];
   error?: string;
 };
 
@@ -174,7 +174,7 @@ export default function RequestActions({
         );
       }
 
-      setInsurers(result.insurers ?? []);
+      setInsurers(result.options ?? []);
     } catch (error) {
       setInsurerError(
         error instanceof Error

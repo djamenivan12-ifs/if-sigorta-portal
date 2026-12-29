@@ -16,10 +16,7 @@ import BankCard from "@/app/demande/etape-5/BankCard";
 import PolicyDownloadButton from "./PolicyDownloadButton";
 
 import { countryCodes } from "@/lib/countryCodes";
-import { createClient } from "@/lib/supabase/client";
-
-const BUCKET_NAME =
-  "insurance-documents";
+import { sendReceipt } from "@/lib/cloudflare/portal";
 type Language =
   | "fr"
   | "en"
@@ -1191,208 +1188,12 @@ export default function SuiviClient({
     true,
   );
 
-  let pendingPath:
-    | string
-    | null = null;
-
   try {
-    /*
-     * ============================================
-     * 1. PRÉPARER L'UPLOAD SIGNÉ
-     * ============================================
-     */
-
-    const uploadUrlResponse =
-      await fetch(
-        "/api/tracking/payment-receipt-upload-url",
-        {
-          method:
-            "POST",
-
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-
-          body:
-            JSON.stringify({
-              requestCode:
-                result.request
-                  .requestCode,
-
-              whatsappCountryCode,
-
-              whatsappNumber:
-                whatsappNumber.replace(
-                  /\D/g,
-                  "",
-                ),
-
-              fileName:
-                newReceiptFile.name,
-
-              mimeType:
-                newReceiptFile.type,
-
-              fileSize:
-                newReceiptFile.size,
-            }),
-        },
-      );
-
-    const uploadUrlResult =
-      (await uploadUrlResponse.json()) as {
-        success?: boolean;
-        error?: string;
-        requestId?: string;
-        requestCode?: string;
-        uploadSessionId?: string;
-        path?: string;
-        token?: string;
-      };
-
-    if (
-      !uploadUrlResponse.ok ||
-      !uploadUrlResult.success ||
-      !uploadUrlResult.path ||
-      !uploadUrlResult.token
-    ) {
-      throw new Error(
-        uploadUrlResult.error ||
-          t.genericError,
-      );
-    }
-
-    pendingPath =
-      uploadUrlResult.path;
-
-    /*
-     * ============================================
-     * 2. UPLOAD DIRECT NAVIGATEUR → SUPABASE
-     * ============================================
-     *
-     * Le fichier ne passe pas par Next.js/Vercel.
-     */
-
-    const supabase =
-      createClient();
-
-    const {
-      error:
-        uploadError,
-    } =
-      await supabase.storage
-        .from(
-          BUCKET_NAME,
-        )
-        .uploadToSignedUrl(
-          uploadUrlResult.path,
-          uploadUrlResult.token,
-          newReceiptFile,
-          {
-            contentType:
-              newReceiptFile.type,
-
-            cacheControl:
-              "3600",
-          },
-        );
-
-    if (
-      uploadError
-    ) {
-      console.error(
-        "Erreur upload direct Supabase du nouveau dekont :",
-        uploadError,
-      );
-
-      throw new Error(
-        uploadError.message ||
-          t.genericError,
-      );
-    }
-
-    /*
-     * ============================================
-     * 3. FINALISATION
-     * ============================================
-     *
-     * Cette requête contient seulement du JSON.
-     * Aucun fichier n'est envoyé à Vercel.
-     */
-
-    const response =
-      await fetch(
-        "/api/tracking/payment-receipt",
-        {
-          method:
-            "POST",
-
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-
-          body:
-            JSON.stringify({
-              requestCode:
-                result.request
-                  .requestCode,
-
-              whatsappCountryCode,
-
-              whatsappNumber:
-                whatsappNumber.replace(
-                  /\D/g,
-                  "",
-                ),
-
-              path:
-                uploadUrlResult.path,
-
-              originalFileName:
-                newReceiptFile.name,
-
-              mimeType:
-                newReceiptFile.type,
-
-              fileSize:
-                newReceiptFile.size,
-            }),
-        },
-      );
-
-    const data =
-      (await response.json()) as {
-        success?: boolean;
-        error?: string;
-        status?: string;
-      };
-
-    if (
-      !response.ok ||
-      !data.success
-    ) {
-      console.error(
-        "Échec de finalisation après préparation du nouveau dekont :",
-        pendingPath,
-      );
-
-      throw new Error(
-        data.error ||
-          t.genericError,
-      );
-    }
-
-    /*
-     * ============================================
-     * 4. SUCCÈS
-     * ============================================
-     */
-
-    pendingPath =
-      null;
-
+    const response = await sendReceipt(newReceiptFile, {
+      requestCode: result.request.requestCode, whatsappCountryCode, whatsappNumber,
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(t.genericError);
     setNewReceiptFile(
       null,
     );
@@ -1410,15 +1211,6 @@ export default function SuiviClient({
   } catch (
     error
   ) {
-    if (
-      pendingPath
-    ) {
-      console.error(
-        "Nouveau dekont préparé mais non finalisé :",
-        pendingPath,
-      );
-    }
-
     setReceiptError(
       error instanceof Error
         ? error.message

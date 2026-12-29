@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client";
+import { signOut } from "@/lib/cloudflare/portal";
 
 export default function LogoutButton() {
   const router = useRouter();
@@ -17,14 +17,7 @@ export default function LogoutButton() {
     setErrorMessage("");
 
     try {
-      const supabase = createClient();
-
-      const { error } = await supabase.auth.signOut();
-
-      if (error) {
-        throw error;
-      }
-
+      await signOut();
       router.replace("/admin/connexion");
       router.refresh();
     } catch (error) {

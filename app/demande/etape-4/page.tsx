@@ -15,7 +15,7 @@ import {
 import { useRouter } from "next/navigation";
 
 import { useInsuranceRequest } from "@/context/InsuranceRequestContext";
-import { createClient } from "@/lib/supabase/client";
+import { addressNames as lookupAddress, uploadDocument } from "@/lib/cloudflare/portal";
 
 type Language =
   | "fr"
@@ -26,28 +26,6 @@ type AddressNames = {
   province: string;
   district: string;
   neighborhood: string;
-};
-
-type DocumentType =
-  | "passport"
-  | "kimlik_front"
-  | "kimlik_back";
-
-type UploadedDocument = {
-  documentType: DocumentType;
-  storagePath: string;
-  originalFileName: string;
-  mimeType: string;
-  fileSize: number;
-};
-
-type UploadUrlResponse = {
-  success?: boolean;
-  uploadSessionId?: string;
-  documentType?: DocumentType;
-  storagePath?: string;
-  token?: string;
-  error?: string;
 };
 
 const translations = {
@@ -301,109 +279,6 @@ const translations = {
   },
 };
 
-async function uploadDocumentDirectly({
-  file,
-  documentType,
-  uploadSessionId,
-}: {
-  file: File;
-  documentType: DocumentType;
-  uploadSessionId?: string;
-}) {
-  const response =
-    await fetch(
-      "/api/requests/upload-url",
-      {
-        method: "POST",
-
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-
-        body:
-          JSON.stringify({
-            documentType,
-            fileName:
-              file.name,
-            mimeType:
-              file.type,
-            fileSize:
-              file.size,
-            uploadSessionId,
-          }),
-      },
-    );
-
-  const result =
-    (await response.json()) as UploadUrlResponse;
-
-  if (
-    !response.ok ||
-    !result.success ||
-    !result.uploadSessionId ||
-    !result.storagePath ||
-    !result.token
-  ) {
-    throw new Error(
-      result.error ||
-        "Impossible de préparer le téléversement du document.",
-    );
-  }
-
-  const supabase =
-    createClient();
-
-  const {
-    error:
-      uploadError,
-  } =
-    await supabase.storage
-      .from(
-        "insurance-documents",
-      )
-      .uploadToSignedUrl(
-        result.storagePath,
-        result.token,
-        file,
-        {
-          contentType:
-            file.type,
-          cacheControl:
-            "3600",
-        },
-      );
-
-  if (
-    uploadError
-  ) {
-    throw new Error(
-      `Téléversement impossible pour ${documentType} : ${uploadError.message}`,
-    );
-  }
-
-  const uploadedDocument:
-    UploadedDocument = {
-      documentType,
-      storagePath:
-        result.storagePath,
-      originalFileName:
-        file.name,
-      mimeType:
-        file.type,
-      fileSize:
-        file.size,
-    };
-
-  return {
-    uploadSessionId:
-      result.uploadSessionId,
-
-    document:
-      uploadedDocument,
-  };
-}
-
 export default function Etape4Page() {
   const router =
     useRouter();
@@ -459,6 +334,7 @@ export default function Etape4Page() {
   function changeLanguage(nextLanguage:Language) {setLanguage(nextLanguage);}
 
   useEffect(() => {
+    let active = true;
     async function loadAddressNames() {
       if (
         !requestData.address.provinceId ||
@@ -476,81 +352,22 @@ export default function Etape4Page() {
         true,
       );
 
-      const supabase =
-        createClient();
-
-      const [
-        provinceResult,
-        districtResult,
-        neighborhoodResult,
-      ] =
-        await Promise.all([
-          supabase
-            .from(
-              "provinces",
-            )
-            .select(
-              "name",
-            )
-            .eq(
-              "id",
-              Number(
-                requestData.address.provinceId,
-              ),
-            )
-            .single(),
-
-          supabase
-            .from(
-              "districts",
-            )
-            .select(
-              "name",
-            )
-            .eq(
-              "id",
-              Number(
-                requestData.address.districtId,
-              ),
-            )
-            .single(),
-
-          supabase
-            .from(
-              "neighborhoods",
-            )
-            .select(
-              "name",
-            )
-            .eq(
-              "id",
-              Number(
-                requestData.address.neighborhoodId,
-              ),
-            )
-            .single(),
-        ]);
-
-      setAddressNames({
-        province:
-          provinceResult.data?.name ??
-          "",
-
-        district:
-          districtResult.data?.name ??
-          "",
-
-        neighborhood:
-          neighborhoodResult.data?.name ??
-          "",
-      });
-
-      setLoadingAddress(
-        false,
-      );
+      try {
+        const names = await lookupAddress({
+          provinceId: requestData.address.provinceId,
+          districtId: requestData.address.districtId,
+          neighborhoodId: requestData.address.neighborhoodId,
+        });
+        if (active) setAddressNames(names);
+      } catch {
+        if (active) setAddressNames({province:"",district:"",neighborhood:""});
+      } finally {
+        if (active) setLoadingAddress(false);
+      }
     }
 
     void loadAddressNames();
+    return () => { active = false; };
   }, [
     requestData.address.provinceId,
     requestData.address.districtId,
@@ -677,78 +494,10 @@ export default function Etape4Page() {
           requestData.calculatedPrice,
       };
 
-      let uploadSessionId:
-        string | undefined;
-
-      const documents:
-        UploadedDocument[] = [];
-
-      const passportUpload =
-        await uploadDocumentDirectly({
-          file:
-            requestData.passportFile,
-
-          documentType:
-            "passport",
-
-          uploadSessionId,
-        });
-
-      uploadSessionId =
-        passportUpload.uploadSessionId;
-
-      documents.push(
-        passportUpload.document,
-      );
-
-      if (
-        requestData.hasKimlik &&
-        requestData.kimlikFrontFile &&
-        requestData.kimlikBackFile
-      ) {
-        const kimlikFrontUpload =
-          await uploadDocumentDirectly({
-            file:
-              requestData.kimlikFrontFile,
-
-            documentType:
-              "kimlik_front",
-
-            uploadSessionId,
-          });
-
-        uploadSessionId =
-          kimlikFrontUpload.uploadSessionId;
-
-        documents.push(
-          kimlikFrontUpload.document,
-        );
-
-        const kimlikBackUpload =
-          await uploadDocumentDirectly({
-            file:
-              requestData.kimlikBackFile,
-
-            documentType:
-              "kimlik_back",
-
-            uploadSessionId,
-          });
-
-        uploadSessionId =
-          kimlikBackUpload.uploadSessionId;
-
-        documents.push(
-          kimlikBackUpload.document,
-        );
-      }
-
-      if (
-        !uploadSessionId
-      ) {
-        throw new Error(
-          "La session de téléversement n’a pas pu être créée.",
-        );
+      const documents = [await uploadDocument(requestData.passportFile, "passport")];
+      if (requestData.hasKimlik && requestData.kimlikFrontFile && requestData.kimlikBackFile) {
+        documents.push(await uploadDocument(requestData.kimlikFrontFile, "kimlik_front"));
+        documents.push(await uploadDocument(requestData.kimlikBackFile, "kimlik_back"));
       }
 
       const response =
@@ -766,7 +515,6 @@ export default function Etape4Page() {
             body:
               JSON.stringify({
                 payload,
-                uploadSessionId,
                 documents,
               }),
           },

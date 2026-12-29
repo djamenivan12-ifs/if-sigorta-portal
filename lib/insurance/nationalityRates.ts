@@ -42,6 +42,13 @@ export async function skylineNationalityGrid(
   // Select the latest complete grid before matching age; never fall back to an older bracket.
   const effective = data?.[0]?.effective_from;
   return (data ?? [])
+    .map((row): NationalityRate => {
+      if (!["id", "insurance_company_id", "nationality", "min_age", "max_age", "one_year_cost", "two_year_cost",
+        "one_year_price", "two_year_price", "effective_from"].every(field => row[field] != null)) {
+        throw new Error("Grille tarifaire incomplète.");
+      }
+      return row as NationalityRate;
+    })
     .filter((r) => r.effective_from === effective)
     .sort((a, b) => a.min_age - b.min_age);
 }

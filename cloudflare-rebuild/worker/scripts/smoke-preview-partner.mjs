@@ -10,7 +10,8 @@ if (!process.argv.includes("--remote-preview")) throw Error("Pass --remote-previ
 const config = readFileSync("wrangler.toml", "utf8");
 assert.deepEqual(validatePreviewConfig(config), { ok: true, errors: [] });
 assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
-const origin = "https://if-sigorta-api-preview.djamenivan12.workers.dev";
+const checkPortal = process.argv.includes("--original-server");
+const origin = checkPortal ? "https://if-sigorta-next-preview.djamenivan12.workers.dev" : "https://if-sigorta-api-preview.djamenivan12.workers.dev";
 const partner = "smoke-partner-" + randomUUID(), actor = partner + "-user";
 const email = actor + "@example.invalid", password = randomBytes(32).toString("hex"), salt = randomBytes(16).toString("hex");
 const hash = await derivePassword(password, salt);
@@ -55,6 +56,17 @@ try {
   const created = await json("/api/partner/requests", "POST", body);
   assert.equal(created.status, 201);
   const result = await created.json(); assert.equal(result.calculatedPrice, 123.45);
+  if (checkPortal) {
+    for(const path of ["/partenaire/dossiers", "/partenaire/dossiers/" + result.requestId]) {
+      const page = await fetch(origin + path, { headers:{cookie},redirect:"manual" });
+      const html = await page.text();
+      assert.equal(page.status,200);
+      assert.ok(html.includes(result.requestCode), "Partner pages must show the submitted synthetic request.");
+      assert.ok(!html.includes('data-dgst="'), "Partner detail must render without a server error.");
+    }
+    assert.equal((await fetch(origin + "/api/admin/search?q=test",{headers})).status,403);
+    console.log("Original partner list, detail, and isolation passed.");
+  }
   assert.equal((await json("/api/partner/requests", "POST", body)).status, 200);
   const draft = await fetch(origin + "/api/partner/draft", { headers });
   assert.equal((await draft.json()).draft, null);

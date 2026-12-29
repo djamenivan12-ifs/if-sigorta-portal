@@ -10,7 +10,9 @@ if (!process.argv.includes("--remote-preview")) throw Error("Pass --remote-previ
 const config = readFileSync("wrangler.toml", "utf8");
 assert.deepEqual(validatePreviewConfig(config), { ok: true, errors: [] });
 assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
-const origin = "https://if-sigorta-api-preview.djamenivan12.workers.dev";
+const origin = process.argv.includes("--original-server")
+  ? "https://if-sigorta-next-preview.djamenivan12.workers.dev"
+  : "https://if-sigorta-api-preview.djamenivan12.workers.dev";
 const passport = "SMK" + randomUUID().replaceAll("-", "").toUpperCase();
 const wrangler = (...args) => execFileSync(process.execPath,
   [resolve("node_modules/wrangler/bin/wrangler.js"), ...args],

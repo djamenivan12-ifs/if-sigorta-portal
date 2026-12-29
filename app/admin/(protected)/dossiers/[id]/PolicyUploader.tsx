@@ -4,10 +4,6 @@ import {isValidDate} from "@/lib/validation/date";
 import { ChangeEvent, DragEvent, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-
-const BUCKET_NAME = "insurance-documents";
-
 type PolicyUploaderProps = {
   requestId: string;
 
@@ -353,224 +349,23 @@ export default function PolicyUploader({
 
     setLoading(true);
 
-    /*
-     * Chemins temporaires déjà envoyés
-     * dans Supabase.
-     *
-     * Ils seront adoptés par /policy
-     * lors de la finalisation.
-     */
-    const pendingPaths: string[] = [];
-
     try {
-      const supabase = createClient();
-
-      type PreparedPolicy = {
-        policyYear: PolicyYear;
-
-        path: string;
-
-        originalFileName: string;
-
-        mimeType: string;
-
-        fileSize: number;
-      };
-
-      const preparedPolicies: PreparedPolicy[] = [];
-
-      /*
-       * ============================
-       * HELPER D'UPLOAD
-       * ============================
-       */
-
-      async function prepareAndUploadPolicy(
-        policyYear: PolicyYear,
-
-        file: File,
-      ): Promise<PreparedPolicy> {
-        /*
-         * Revalidation locale.
-         */
-
-        const validationError = validatePdf(file);
-
-        if (validationError) {
-          throw new Error(`Police année ${policyYear} : ${validationError}`);
-        }
-
-        /*
-         * 1. Demande d'un token signé.
-         */
-
-        const uploadUrlResponse = await fetch(
-          `/api/admin/requests/${requestId}/policy-upload-url`,
-          {
-            method: "POST",
-
-            headers: {
-              "Content-Type": "application/json",
-            },
-
-            body: JSON.stringify({
-              policyYear,
-
-              originalFileName: file.name,
-
-              mimeType: file.type || "application/pdf",
-
-              fileSize: file.size,
-            }),
-          },
-        );
-
-        const uploadUrlData = (await uploadUrlResponse.json()) as {
-          success?: boolean;
-
-          error?: string;
-
-          requestId?: string;
-
-          policyYear?: number;
-
-          uploadSessionId?: string;
-
-          path?: string;
-
-          token?: string;
-        };
-
-        if (
-          !uploadUrlResponse.ok ||
-          !uploadUrlData.success ||
-          !uploadUrlData.path ||
-          !uploadUrlData.token
-        ) {
-          throw new Error(
-            uploadUrlData.error ||
-              `Impossible de préparer le téléversement de la police année ${policyYear}.`,
-          );
-        }
-
-        pendingPaths.push(uploadUrlData.path);
-
-        /*
-         * 2. Upload direct navigateur → Supabase.
-         *
-         * Aucun PDF ne passe par Next.js/Vercel.
-         */
-
-        const { error: uploadError } = await supabase.storage
-          .from(BUCKET_NAME)
-          .uploadToSignedUrl(uploadUrlData.path, uploadUrlData.token, file, {
-            contentType: "application/pdf",
-
-            cacheControl: "3600",
-          });
-
-        if (uploadError) {
-          console.error(
-            `Erreur upload direct Supabase police année ${policyYear} :`,
-            uploadError,
-          );
-
-          throw new Error(
-            `Téléversement de la police année ${policyYear} impossible : ${uploadError.message}`,
-          );
-        }
-
-        return {
-          policyYear,
-
-          path: uploadUrlData.path,
-
-          originalFileName: file.name,
-
-          mimeType: "application/pdf",
-
-          fileSize: file.size,
-        };
+      for (const file of [year1File, requiresTwoPolicies ? year2File : null]) {
+        if (!file) continue;
+        const error = validatePdf(file);
+        if (error) throw new Error(error);
       }
-
-      /*
-       * ============================
-       * POLICE ANNÉE 1
-       * ============================
-       */
-
-      if (year1File) {
-        const preparedYear1 = await prepareAndUploadPolicy(1, year1File);
-
-        preparedPolicies.push(preparedYear1);
-      }
-
-      /*
-       * ============================
-       * POLICE ANNÉE 2
-       * ============================
-       */
-
-      if (requiresTwoPolicies && year2File) {
-        const preparedYear2 = await prepareAndUploadPolicy(2, year2File);
-
-        preparedPolicies.push(preparedYear2);
-      }
-
-      /*
-       * ============================
-       * FINALISATION JSON
-       * ============================
-       *
-       * Aucun fichier n'est présent dans cette requête.
-       */
-
-      const year1Prepared =
-        preparedPolicies.find((policy) => policy.policyYear === 1) ?? null;
-
-      const year2Prepared =
-        preparedPolicies.find((policy) => policy.policyYear === 2) ?? null;
-
       const fileKey=(file:File|null)=>{if(!file)return "";let key=fileKeys.current.get(file);if(!key){key=crypto.randomUUID();fileKeys.current.set(file,key);}return key;};
       const key=[startDate,endDate,fileKey(year1File),fileKey(year2File)].join("|");
       let operationId=operationKeys.current.get(key);if(!operationId){operationId=crypto.randomUUID();operationKeys.current.set(key,operationId);}
-      const response = await fetch(`/api/admin/requests/${requestId}/policy`, {
-        method: "POST",
-
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-          operationId,
-          policyStartDate: startDate,
-
-          policyEndDate: endDate,
-
-          policyYear1: year1Prepared
-            ? {
-                path: year1Prepared.path,
-
-                originalFileName: year1Prepared.originalFileName,
-
-                mimeType: year1Prepared.mimeType,
-
-                fileSize: year1Prepared.fileSize,
-              }
-            : null,
-
-          policyYear2: year2Prepared
-            ? {
-                path: year2Prepared.path,
-
-                originalFileName: year2Prepared.originalFileName,
-
-                mimeType: year2Prepared.mimeType,
-
-                fileSize: year2Prepared.fileSize,
-              }
-            : null,
-        }),
+      const form = new FormData();
+      form.set("operationId", operationId);
+      form.set("policyStartDate", startDate);
+      form.set("policyEndDate", endDate);
+      if (year1File) form.set("year1", year1File);
+      if (requiresTwoPolicies && year2File) form.set("year2", year2File);
+      const response = await fetch("/api/admin/requests/" + encodeURIComponent(requestId) + "/policy", {
+        method: "POST", body: form, mode: "same-origin", redirect: "error",
       });
 
       const contentType = response.headers.get("content-type") ?? "";
@@ -615,13 +410,6 @@ export default function PolicyUploader({
       }
 
       /*
-       * Les chemins ne sont plus temporaires :
-       * le serveur les a adoptés.
-       */
-
-      pendingPaths.length = 0;
-
-      /*
        * ============================
        * NETTOYAGE DES INPUTS
        * ============================
@@ -657,22 +445,6 @@ export default function PolicyUploader({
 
       router.refresh();
     } catch (error) {
-      /*
-       * À ce stade les fichiers éventuels sont dans
-       * pending/admin/policy/...
-       *
-       * La route serveur de finalisation que nous
-       * allons installer ensuite assurera également
-       * son propre nettoyage/rollback.
-       */
-
-      if (pendingPaths.length > 0) {
-        console.error(
-          "Police(s) téléversée(s) mais non finalisée(s) :",
-          pendingPaths,
-        );
-      }
-
       setErrorMessage(
         error instanceof Error
           ? error.message

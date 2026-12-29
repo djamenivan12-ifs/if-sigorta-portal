@@ -1,0 +1,43 @@
+name: Original IF Sigorta portal on Cloudflare
+on:
+  push:
+    branches: [rebuild/cloudflare-first]
+  pull_request:
+    branches: [rebuild/cloudflare-first]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  original-portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+      OPEN_NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare isolated Next.js installation
+        run: |
+          echo "IF_PORTAL_BUILD=$RUNNER_TEMP/if-portal" >> "$GITHUB_ENV"
+          node cloudflare-rebuild/portal/server/stage-server.mjs "$RUNNER_TEMP/if-portal" --prepare
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/if-portal"
+          npm ci --prefix cloudflare-rebuild/worker
+      - name: Compile original Next.js pages for Workers
+        run: |
+          node cloudflare-rebuild/portal/server/stage-server.mjs "$IF_PORTAL_BUILD"
+          cd "$IF_PORTAL_BUILD"
+          node node_modules/@opennextjs/cloudflare/dist/cli/index.js build
+          node node_modules/wrangler/bin/wrangler.js deploy --dry-run --minify
+      - name: Verify source parity, isolate access and rehearse original form submissions
+        run: |
+          node --experimental-strip-types cloudflare-rebuild/portal/server/verify.mjs "$IF_PORTAL_BUILD"
+          node --experimental-strip-types cloudflare-rebuild/worker/scripts/rehearse-local.mjs --original-server

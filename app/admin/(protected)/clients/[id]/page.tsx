@@ -107,6 +107,7 @@ type RequestNoteRow = {
 
 type ClientNoteRow = {
   id: string;
+  version: number;
   client_id: string;
   user_id: string | null;
   content: string;
@@ -442,6 +443,7 @@ export default async function ClientDetailsPage({ params }: PageProps) {
       .select(
         `
           id,
+          version,
           client_id,
           user_id,
           content,
@@ -769,6 +771,7 @@ export default async function ClientDetailsPage({ params }: PageProps) {
 
   const formattedClientNotes = clientNotes.map((note) => ({
     id: note.id,
+    version: note.version,
 
     content: note.content,
 

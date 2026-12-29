@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    "cloudflare-rebuild/portal/.build/**",
+    "cloudflare-rebuild/portal/.wrangler/**",
     "public/vendor/pdfjs/**",
     "out/**",
     "build/**",

@@ -11,12 +11,7 @@ import {
   useRouter,
 } from "next/navigation";
 
-import {
-  createClient,
-} from "@/lib/supabase/client";
-
-const BUCKET_NAME =
-  "insurance-documents";
+import { sendPartnerReceipt } from "@/lib/cloudflare/portal";
 
 const ALLOWED_FILE_TYPES = [
   "application/pdf",
@@ -33,18 +28,6 @@ type PartnerPaymentFormProps = {
   amount: number;
   isResubmission?: boolean;
   rejectionReason?: string | null;
-};
-
-type UploadUrlResponse = {
-  success: boolean;
-
-  requestId?: string;
-  requestCode?: string;
-  uploadSessionId?: string;
-  path?: string;
-  token?: string;
-
-  error?: string;
 };
 
 type PaymentResponse = {
@@ -404,142 +387,8 @@ export default function PartnerPaymentForm({
     );
 
     try {
-      /*
-       * ============================================
-       * 1. URL SIGNÉE
-       * ============================================
-       */
-
-      setProgressMessage(
-        "Préparation du téléversement...",
-      );
-
-      const uploadUrlResponse =
-        await fetch(
-          `/api/partner/requests/${encodeURIComponent(
-            requestId,
-          )}/payment-upload-url`,
-          {
-            method:
-              "POST",
-
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-
-            body:
-              JSON.stringify({
-                fileName:
-                  file.name,
-
-                mimeType:
-                  file.type,
-
-                fileSize:
-                  file.size,
-              }),
-          },
-        );
-
-      const uploadUrlData =
-        await uploadUrlResponse.json() as
-          UploadUrlResponse;
-
-      if (
-        !uploadUrlResponse.ok ||
-        !uploadUrlData.success ||
-        !uploadUrlData.path ||
-        !uploadUrlData.token
-      ) {
-        throw new Error(
-          uploadUrlData.error ??
-            "Impossible de préparer le téléversement du justificatif.",
-        );
-      }
-
-      /*
-       * ============================================
-       * 2. UPLOAD DIRECT SUPABASE
-       * ============================================
-       */
-
-      setProgressMessage(
-        "Envoi du justificatif...",
-      );
-
-      const supabase =
-        createClient();
-
-      const {
-        error:
-          uploadError,
-      } =
-        await supabase.storage
-          .from(
-            BUCKET_NAME,
-          )
-          .uploadToSignedUrl(
-            uploadUrlData.path,
-            uploadUrlData.token,
-            file,
-            {
-              contentType:
-                file.type,
-
-              cacheControl:
-                "3600",
-            },
-          );
-
-      if (
-        uploadError
-      ) {
-        throw new Error(
-          `Téléversement impossible : ${uploadError.message}`,
-        );
-      }
-
-      /*
-       * ============================================
-       * 3. FINALISATION DU PAIEMENT
-       * ============================================
-       */
-
-      setProgressMessage(
-        "Enregistrement du paiement...",
-      );
-
-      const paymentResponse =
-        await fetch(
-          `/api/partner/requests/${encodeURIComponent(
-            requestId,
-          )}/payment`,
-          {
-            method:
-              "POST",
-
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-
-            body:
-              JSON.stringify({
-                path:
-                  uploadUrlData.path,
-
-                originalFileName:
-                  file.name,
-
-                mimeType:
-                  file.type,
-
-                fileSize:
-                  file.size,
-              }),
-          },
-        );
+      setProgressMessage("Envoi du justificatif...");
+      const paymentResponse = await sendPartnerReceipt(file, requestId);
 
       const paymentData =
         await paymentResponse.json() as

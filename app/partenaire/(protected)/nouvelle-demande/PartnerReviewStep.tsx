@@ -4,16 +4,11 @@ import {
   useState,
 } from "react";
 
-import {
-  createClient,
-} from "@/lib/supabase/client";
+import { uploadDocument } from "@/lib/cloudflare/portal";
 
 import type {
   PartnerCreateRequestResponse,
-  PartnerDocumentType,
   PartnerRequestFormData,
-  PartnerUploadUrlResponse,
-  UploadedPartnerDocument,
 } from "./partnerRequestTypes";
 
 type Props = {
@@ -26,107 +21,6 @@ type Props = {
     requestCode: string;
   }) => void;
 };
-
-async function uploadDocumentDirectly({
-  file,
-  documentType,
-  uploadSessionId,
-}: {
-  file: File;
-  documentType: PartnerDocumentType;
-  uploadSessionId?: string;
-}) {
-  const response =
-    await fetch(
-      "/api/partner/requests/upload-url",
-      {
-        method: "POST",
-
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-
-        body: JSON.stringify({
-          documentType,
-          fileName: file.name,
-          mimeType: file.type,
-          fileSize: file.size,
-          uploadSessionId,
-        }),
-      },
-    );
-
-  const result =
-    (await response.json()) as
-      PartnerUploadUrlResponse;
-
-  if (
-    !response.ok ||
-    !result.success ||
-    !result.uploadSessionId ||
-    !result.storagePath ||
-    !result.token
-  ) {
-    throw new Error(
-      result.error ||
-        "Impossible de préparer le téléversement du document.",
-    );
-  }
-
-  const supabase =
-    createClient();
-
-  const {
-    error: uploadError,
-  } =
-    await supabase.storage
-      .from(
-        "insurance-documents",
-      )
-      .uploadToSignedUrl(
-        result.storagePath,
-        result.token,
-        file,
-        {
-          contentType:
-            file.type,
-
-          cacheControl:
-            "3600",
-        },
-      );
-
-  if (uploadError) {
-    throw new Error(
-      `Téléversement impossible : ${uploadError.message}`,
-    );
-  }
-
-  const document:
-    UploadedPartnerDocument = {
-    documentType,
-
-    storagePath:
-      result.storagePath,
-
-    originalFileName:
-      file.name,
-
-    mimeType:
-      file.type,
-
-    fileSize:
-      file.size,
-  };
-
-  return {
-    uploadSessionId:
-      result.uploadSessionId,
-
-    document,
-  };
-}
 
 export default function PartnerReviewStep({
   submissionId,
@@ -180,76 +74,10 @@ export default function PartnerReviewStep({
     setSubmitting(true);
 
     try {
-      let uploadSessionId: string | undefined = submissionId;
-
-      const documents:
-        UploadedPartnerDocument[] =
-          [];
-
-      const passportUpload =
-        await uploadDocumentDirectly({
-          file:
-            data.passportFile,
-
-          documentType:
-            "passport",
-
-          uploadSessionId,
-        });
-
-      uploadSessionId =
-        passportUpload.uploadSessionId;
-
-      documents.push(
-        passportUpload.document,
-      );
-
-      if (
-        data.hasKimlik &&
-        data.kimlikFrontFile &&
-        data.kimlikBackFile
-      ) {
-        const frontUpload =
-          await uploadDocumentDirectly({
-            file:
-              data.kimlikFrontFile,
-
-            documentType:
-              "kimlik_front",
-
-            uploadSessionId,
-          });
-
-        uploadSessionId =
-          frontUpload.uploadSessionId;
-
-        documents.push(
-          frontUpload.document,
-        );
-
-        const backUpload =
-          await uploadDocumentDirectly({
-            file:
-              data.kimlikBackFile,
-
-            documentType:
-              "kimlik_back",
-
-            uploadSessionId,
-          });
-
-        uploadSessionId =
-          backUpload.uploadSessionId;
-
-        documents.push(
-          backUpload.document,
-        );
-      }
-
-      if (!uploadSessionId) {
-        throw new Error(
-          "La session de téléversement n’a pas pu être créée.",
-        );
+      const documents = [await uploadDocument(data.passportFile, "passport", true)];
+      if (data.hasKimlik && data.kimlikFrontFile && data.kimlikBackFile) {
+        documents.push(await uploadDocument(data.kimlikFrontFile, "kimlik_front", true));
+        documents.push(await uploadDocument(data.kimlikBackFile, "kimlik_back", true));
       }
 
       const response =
@@ -321,7 +149,7 @@ export default function PartnerReviewStep({
               },
 
               submissionId,
-              uploadSessionId,
+
               documents,
             }),
           },

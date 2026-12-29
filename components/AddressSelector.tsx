@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 
-import { createClient } from "@/lib/supabase/client";
+import { areas } from "@/lib/cloudflare/portal";
 
 import SearchableSelect, {
   SelectOption,
@@ -228,47 +228,16 @@ export default function AddressSelector({
     ];
 
   useEffect(() => {
-    async function loadProvinces() {
-      setLoadingProvinces(
-        true,
-      );
-
-      setErrorMessage("");
-
-      const supabase =
-        createClient();
-
-      const {
-        data,
-        error,
-      } =
-        await supabase
-          .from(
-            "provinces",
-          )
-          .select(
-            "id, name",
-          )
-          .order(
-            "name",
-          );
-
-      if (error) {
-        setErrorMessage(
-          t.provincesError,
-        );
-      } else {
-        setProvinces(
-          data ?? [],
-        );
+    let active = true;
+    areas("provinces").then(rows => {
+      if (active) {
+        setProvinces(rows);
+        setErrorMessage("");
       }
-
-      setLoadingProvinces(
-        false,
-      );
-    }
-
-    void loadProvinces();
+    })
+      .catch(() => { if (active) setErrorMessage(t.provincesError); })
+      .finally(() => { if (active) setLoadingProvinces(false); });
+    return () => { active = false; };
   }, [
     t.provincesError,
   ]);
@@ -280,9 +249,9 @@ export default function AddressSelector({
       setLoadingDistricts(true);
       setDistricts([]);
       try {
-        const {data,error}=await createClient().from("districts").select("id, name").eq("province_id",Number(value.provinceId)).order("name");
+        const data = await areas("districts", value.provinceId);
         if(!active) return;
-        if(error) setErrorMessage(t.districtsError); else {setDistricts(data ?? []);setErrorMessage("");}
+        setDistricts(data); setErrorMessage("");
       } catch {if(active) setErrorMessage(t.districtsError);}
       finally {if(active) setLoadingDistricts(false);}
     }
@@ -296,9 +265,9 @@ export default function AddressSelector({
       setLoadingNeighborhoods(true);
       setNeighborhoods([]);
       try {
-        const {data,error}=await createClient().from("neighborhoods").select("id, name").eq("district_id",Number(value.districtId)).order("name");
+        const data = await areas("neighborhoods", value.districtId);
         if(!active) return;
-        if(error) setErrorMessage(t.neighborhoodsError); else {setNeighborhoods(data ?? []);setErrorMessage("");}
+        setNeighborhoods(data); setErrorMessage("");
       } catch {if(active) setErrorMessage(t.neighborhoodsError);}
       finally {if(active) setLoadingNeighborhoods(false);}
     }

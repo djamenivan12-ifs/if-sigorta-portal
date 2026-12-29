@@ -11,16 +11,12 @@ import { useRouter } from "next/navigation";
 
 import DocumentUploader from "@/components/DocumentUploader";
 import { useInsuranceRequest } from "@/context/InsuranceRequestContext";
-import {
-  createClient,
-} from "@/lib/supabase/client";
+import { sendReceipt } from "@/lib/cloudflare/portal";
 
 import BankCard from "./BankCard";
 import PaymentSummary from "./PaymentSummary";
 import RequestCodeCard from "./RequestCodeCard";
 
-const BUCKET_NAME =
-  "insurance-documents";
 
 type Language =
   | "fr"
@@ -410,249 +406,10 @@ export default function Etape5Page() {
       true,
     );
 
-    let uploadedPendingPath:
-      string | null = null;
-
     try {
-      /*
-       * ============================================
-       * 1. PRÉPARER L'UPLOAD
-       * ============================================
-       */
-
-      const uploadUrlResponse =
-        await fetch(
-          `/api/requests/${encodeURIComponent(
-            requestData.requestId,
-          )}/payment-upload-url`,
-          {
-            method:
-              "POST",
-
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-
-            body:
-              JSON.stringify({
-                requestCode:
-                  requestData.requestCode,
-
-                whatsappCountryCode:
-                  requestData.whatsappCountryCode,
-
-                whatsappNumber:
-                  requestData.whatsappNumber,
-
-                fileName:
-                  paymentReceiptFile.name,
-
-                mimeType:
-                  paymentReceiptFile.type,
-
-                fileSize:
-                  paymentReceiptFile.size,
-              }),
-          },
-        );
-
-      const uploadUrlContentType =
-        uploadUrlResponse.headers.get(
-          "content-type",
-        ) ?? "";
-
-      if (
-        !uploadUrlContentType.includes(
-          "application/json",
-        )
-      ) {
-        const responseText =
-          await uploadUrlResponse.text();
-
-        console.error(
-          "Réponse non JSON reçue lors de la préparation du dekont :",
-          uploadUrlResponse.status,
-          responseText,
-        );
-
-        throw new Error(
-          `${t.paymentRouteError} (${uploadUrlResponse.status}).`,
-        );
-      }
-
-      const uploadUrlResult =
-        (await uploadUrlResponse.json()) as {
-          success?: boolean;
-          requestId?: string;
-          requestCode?: string;
-          uploadSessionId?: string;
-          path?: string;
-          token?: string;
-          error?: string;
-        };
-
-      if (
-        !uploadUrlResponse.ok ||
-        !uploadUrlResult.success ||
-        !uploadUrlResult.path ||
-        !uploadUrlResult.token
-      ) {
-        throw new Error(
-          uploadUrlResult.error ||
-            t.paymentSaveError,
-        );
-      }
-
-      uploadedPendingPath =
-        uploadUrlResult.path;
-
-      /*
-       * ============================================
-       * 2. UPLOAD DIRECT SUPABASE
-       * ============================================
-       *
-       * Le fichier va directement du navigateur
-       * vers Supabase Storage.
-       *
-       * Il ne traverse pas Next.js/Vercel.
-       */
-
-      const supabase =
-        createClient();
-
-      const {
-        error:
-          uploadError,
-      } =
-        await supabase.storage
-          .from(
-            BUCKET_NAME,
-          )
-          .uploadToSignedUrl(
-            uploadUrlResult.path,
-            uploadUrlResult.token,
-            paymentReceiptFile,
-            {
-              contentType:
-                paymentReceiptFile.type,
-
-              cacheControl:
-                "3600",
-            },
-          );
-
-      if (
-        uploadError
-      ) {
-        console.error(
-          "Erreur upload direct Supabase du dekont :",
-          uploadError,
-        );
-
-        throw new Error(
-          uploadError.message ||
-            t.paymentSaveError,
-        );
-      }
-
-      /*
-       * ============================================
-       * 3. FINALISER LE PAIEMENT
-       * ============================================
-       *
-       * Aucun fichier n'est envoyé à cette API.
-       * Il ne reste que du JSON léger.
-       */
-
-      const response =
-        await fetch(
-          `/api/requests/${encodeURIComponent(
-            requestData.requestId,
-          )}/payment`,
-          {
-            method:
-              "POST",
-
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-
-            body:
-              JSON.stringify({
-                requestCode:
-                  requestData.requestCode,
-
-                whatsappCountryCode:
-                  requestData.whatsappCountryCode,
-
-                whatsappNumber:
-                  requestData.whatsappNumber,
-
-                path:
-                  uploadUrlResult.path,
-
-                originalFileName:
-                  paymentReceiptFile.name,
-
-                mimeType:
-                  paymentReceiptFile.type,
-
-                fileSize:
-                  paymentReceiptFile.size,
-              }),
-          },
-        );
-
-      const contentType =
-        response.headers.get(
-          "content-type",
-        ) ?? "";
-
-      if (
-        !contentType.includes(
-          "application/json",
-        )
-      ) {
-        const responseText =
-          await response.text();
-
-        console.error(
-          "Réponse non JSON reçue :",
-          response.status,
-          responseText,
-        );
-
-        throw new Error(
-          `${t.paymentRouteError} (${response.status}).`,
-        );
-      }
-
-      const result =
-        (await response.json()) as {
-          success?: boolean;
-          requestId?: string;
-          requestCode?: string;
-          status?: string;
-          error?: string;
-        };
-
-      if (
-        !response.ok ||
-        !result.success
-      ) {
-        throw new Error(
-          result.error ||
-            t.paymentSaveError,
-        );
-      }
-
-      /*
-       * ============================================
-       * 4. SUCCÈS
-       * ============================================
-       */
+      const response = await sendReceipt(paymentReceiptFile, requestData);
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(t.paymentSaveError);
 
       const confirmedCode =
         result.requestCode ||
@@ -668,21 +425,6 @@ export default function Etape5Page() {
     } catch (
       error
     ) {
-      /*
-       * Si l'upload a atteint Storage mais que
-       * la finalisation échoue, ce chemin permet
-       * de retrouver le fichier temporaire.
-       */
-
-      if (
-        uploadedPendingPath
-      ) {
-        console.error(
-          "Échec de finalisation après préparation du dekont :",
-          uploadedPendingPath,
-        );
-      }
-
       setSubmitError(
         error instanceof Error
           ? error.message

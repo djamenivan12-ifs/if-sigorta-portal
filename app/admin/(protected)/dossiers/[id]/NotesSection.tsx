@@ -64,6 +64,7 @@ export default function NotesSection({ requestId, notes }: NotesSectionProps) {
         },
 
         body: JSON.stringify({
+          id: crypto.randomUUID(),
           content: trimmedContent,
         }),
       });

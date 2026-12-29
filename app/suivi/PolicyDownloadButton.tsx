@@ -21,14 +21,6 @@ type PolicyDownloadButtonProps = {
   durationYears: 1 | 2;
 };
 
-type DownloadResponse = {
-  success?: boolean;
-  downloadUrl?: string;
-  fileName?: string;
-  policyYear?: PolicyYear;
-  error?: string;
-};
-
 const translations = {
   fr: {
     routeError:
@@ -284,12 +276,6 @@ export default function PolicyDownloadButton({
     setErrorMessage("");
 
     try {
-      /*
-       * ============================
-       * 1. DEMANDE DU LIEN SIGNÉ
-       * ============================
-       */
-
       const response =
         await fetch(
           "/api/tracking/policy",
@@ -312,112 +298,13 @@ export default function PolicyDownloadButton({
           },
         );
 
-      const contentType =
-        response.headers.get(
-          "content-type",
-        ) ?? "";
-
-      if (
-        !contentType.includes(
-          "application/json",
-        )
-      ) {
-        const responseText =
-          await response.text();
-
-        console.error(
-          "Réponse non JSON reçue :",
-          {
-            status:
-              response.status,
-
-            response:
-              responseText,
-          },
-        );
-
-        throw new Error(
-          `${t.routeError} (${response.status}).`,
-        );
+      if (!response.ok) throw new Error(t.unavailable);
+      const contentType = response.headers.get("content-type")?.split(";")[0];
+      if (contentType !== "application/pdf" && contentType !== "application/octet-stream") {
+        throw new Error(t.downloadError);
       }
-
-      const result =
-        (await response.json()) as DownloadResponse;
-
-      if (
-        !response.ok
-      ) {
-        throw new Error(
-          result.error ??
-            `${t.downloadError} ${policyYear}.`,
-        );
-      }
-
-      if (
-        !result.success ||
-        !result.downloadUrl
-      ) {
-        throw new Error(
-          result.error ??
-            t.unavailable,
-        );
-      }
-
-      /*
-       * ============================
-       * 2. NOM DU FICHIER
-       * ============================
-       *
-       * Le serveur fournit normalement
-       * le nom final :
-       *
-       * 1 an :
-       * PRENOM_NOM_MATRICULE.pdf
-       *
-       * 2 ans :
-       * PRENOM_NOM_MATRICULE_1.pdf
-       * PRENOM_NOM_MATRICULE_2.pdf
-       */
-
-      const fileName =
-        result.fileName ??
-        `${requestCode}-${t.fileName}-${policyYear}.pdf`;
-
-      /*
-       * ============================
-       * 3. RÉCUPÉRATION DU PDF
-       * ============================
-       *
-       * On télécharge d'abord le PDF
-       * dans le navigateur sous forme
-       * de Blob.
-       *
-       * Cela permet de contrôler
-       * réellement le nom du fichier.
-       */
-
-      const pdfResponse =
-        await fetch(
-          result.downloadUrl,
-        );
-
-      if (
-        !pdfResponse.ok
-      ) {
-        throw new Error(
-          `${t.downloadError} ${policyYear}.`,
-        );
-      }
-
-      const pdfBlob =
-        await pdfResponse.blob();
-
-      /*
-       * ============================
-       * 4. URL LOCALE TEMPORAIRE
-       * ============================
-       */
-
+      const fileName = requestCode + "-" + t.fileName + "-" + policyYear + ".pdf";
+      const pdfBlob = await response.blob();
       const objectUrl =
         window.URL.createObjectURL(
           pdfBlob,

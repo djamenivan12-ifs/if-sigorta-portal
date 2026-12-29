@@ -4,7 +4,6 @@ import BrandLogo from "@/components/brand/BrandLogo";
 import {
   FormEvent,
   Suspense,
-  useEffect,
   useState,
 } from "react";
 
@@ -24,9 +23,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import {
-  createClient,
-} from "@/lib/supabase/client";
+import { signIn } from "@/lib/cloudflare/portal";
 
 function getUrlError(
   error: string | null,
@@ -92,24 +89,6 @@ function ConnexionPartenaireContent() {
   const [submittedError,setErrorMessage] = useState("");
   const errorMessage = submittedError || getUrlError(searchParams.get("error"));
 
-  useEffect(() => {
-    const urlError =
-      getUrlError(
-        searchParams.get(
-          "error",
-        ),
-      );
-
-    if (urlError) {
-
-
-      const supabase =
-        createClient();
-
-      void supabase.auth.signOut();
-    }
-  }, [searchParams]);
-
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
@@ -119,46 +98,7 @@ function ConnexionPartenaireContent() {
     setErrorMessage("");
 
     try {
-      const supabase =
-        createClient();
-
-      const {
-        data,
-        error,
-      } =
-        await supabase.auth.signInWithPassword({
-          email:
-            email
-              .trim()
-              .toLowerCase(),
-
-          password,
-        });
-
-      if (
-        error ||
-        !data.user
-      ) {
-        throw new Error(
-          "Adresse e-mail ou mot de passe incorrect.",
-        );
-      }
-
-      const role =
-        data.user.app_metadata
-          ?.role;
-
-      if (
-        role !== "partner"
-      ) {
-        await supabase.auth.signOut();
-
-        setErrorMessage(
-          "Ce compte n’est pas autorisé à accéder à l’espace partenaire.",
-        );
-
-        return;
-      }
+      await signIn(email, password, "partner");
 
       router.push(
         "/partenaire/tableau-de-bord",

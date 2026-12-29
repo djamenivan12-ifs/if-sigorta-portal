@@ -12,7 +12,34 @@ if (!process.argv.includes("--remote-preview")) throw new Error("Pass --remote-p
 const config = readFileSync("wrangler.toml", "utf8");
 assert.deepEqual(validatePreviewConfig(config), { ok: true, errors: [] });
 assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
-const origin = "https://if-sigorta-api-preview.djamenivan12.workers.dev";
+const checkPortal = process.argv.includes("--original-server");
+const failedScreens = [];
+const origin = checkPortal ? "https://if-sigorta-next-preview.djamenivan12.workers.dev" : "https://if-sigorta-api-preview.djamenivan12.workers.dev";
+async function checkPages(cookie, paths) {
+  const failures = [];
+  for (const path of paths) {
+    const page = await fetch(origin + path, { headers: { cookie }, redirect: "manual" });
+    const html = await page.text();
+    // The original /tarifs page explicitly redirects to the rates tab inside <Suspense>.
+    if (path === "/admin/comptabilite/tarifs") {
+      const target = "/admin/comptabilite?tab=rates";
+      assert.ok((page.status === 307 && page.headers.get("location") === target) ||
+        (page.status === 200 && html.includes('data-dgst="NEXT_REDIRECT;replace;' + target + ';307;')));
+      continue;
+    }
+    const ok = page.status === 200 && /<html[ >]/.test(html) &&
+      !/NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK|data-dgst="[^"]+"|Application error:/.test(html) &&
+      !/supabase\.(?:co|com)/i.test(html) && page.headers.get("cache-control")?.includes("no-store");
+    if (!ok) {
+      const reason = html.match(/NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK|data-dgst="[^"]+"|Application error:|supabase\.(?:co|com)/i)?.[0];
+      console.log("Page check", path.split("/").slice(0,3).join("/"), "bytes", html.length, "cache", page.headers.get("cache-control"),
+        "html", /<html[ >]/.test(html), "failure", reason?.slice(0,50) ?? "markup");
+      failures.push(path.split("/").slice(0,3).join("/") + " " + page.status + " " + (reason?.slice(0,40) ?? "failed"));
+    }
+  }
+  console.log("Original portal", paths.length - failures.length, "/", paths.length, "authenticated pages verified.");
+  failedScreens.push(...failures);
+}
 const id = "preview-smoke-" + randomUUID();
 const partnerId = id + "-partner";
 const clientId = id + "-client";
@@ -55,6 +82,21 @@ try {
   const session = await fetch(origin + "/api/auth/session", { headers: { cookie, origin } });
   assert.equal(session.status, 200, "session status");
   assert.equal((await session.json()).user.id, id);
+  if (checkPortal) {
+    const result = await fetch(origin + "/api/admin/search?q=" + encodeURIComponent(requestCode),{headers:{cookie}});
+    assert.equal(result.status,200);
+    const search = await result.json();
+    assert.equal(search.rows[0]?.code,requestCode);
+    assert.ok(search.rows[0]?.clientName);
+  }
+  if (checkPortal) await checkPages(cookie, [
+    "/admin/dashboard", "/admin/dashboard?view=analysis", "/admin/dossiers", "/admin/dossiers/" + requestId,
+    "/admin/clients", "/admin/clients/" + clientId, "/admin/agents", "/admin/agents/nouveau",
+    "/admin/agents/performance", "/admin/partenaires", "/admin/partenaires/nouveau", "/admin/partenaires/" + partnerId,
+    "/admin/partenaires/tarifs", "/admin/comptabilite", "/admin/comptabilite/tarifs", "/admin/comptabilite?tab=rates", "/admin/parametres",
+    "/admin/notifications", "/admin/paiements", "/admin/polices", "/admin/profil", "/admin/recherche",
+    "/admin/renouvellements", "/admin/statistiques", "/admin/archives", "/admin/if-auto",
+  ]);
   const setupResponse = await fetch(origin + "/api/admin/setup-status", { headers: { cookie, origin } });
   assert.equal(setupResponse.status, 200, "admin setup checks");
   const setup = await setupResponse.json();
@@ -109,6 +151,10 @@ try {
     body: JSON.stringify({ email: partnerId + "@example.invalid", password }) });
   assert.equal(partnerLogin.status, 200);
   const partnerCookie = partnerLogin.headers.get("set-cookie")?.split(";")[0];
+  if (checkPortal) await checkPages(partnerCookie, [
+    "/partenaire/tableau-de-bord", "/partenaire/dossiers", "/partenaire/mes-tarifs",
+    "/partenaire/nouvelle-demande", "/partenaire/profil",
+  ]);
   assert.ok(partnerCookie);
   assert.equal((await fetch(origin + "/api/admin/setup-status", { headers: { cookie: partnerCookie, origin } })).status, 403);
   const profile = await fetch(origin + "/api/partner/me?id=other", { headers: { cookie: partnerCookie, origin } });
@@ -127,6 +173,7 @@ try {
   assert.equal((await track("5551111111")).status, 404);
   const logout = await fetch(origin + "/api/auth/logout", { method: "POST", headers: { cookie, origin } });
   assert.equal(logout.status, 200, "logout status");
+  assert.deepEqual(failedScreens, []);
   assert.equal((await fetch(origin + "/api/auth/session", { headers: { cookie, origin } })).status, 401);
   console.log("Preview authentication smoke test passed.");
 } finally {

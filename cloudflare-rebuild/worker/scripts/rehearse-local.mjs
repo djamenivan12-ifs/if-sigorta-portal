@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { derivePassword } from "../src/auth.ts";
 
 // Use the exact compiler and runtime shipped with the pinned Wrangler version.
@@ -19,9 +19,17 @@ const compatibilityDate = config.match(/^compatibility_date\s*=\s*"([^"]+)"/m)[1
 const flags = Object.fromEntries([...config.matchAll(/^(ENABLE_PREVIEW_[A-Z_]+)\s*=\s*"(true|false)"/gm)]
   .map(([, key, value]) => [key, value]));
 const release = process.argv.includes("--release");
+const original = process.argv.includes("--original-server");
+if(original && release) throw Error("The Next.js rehearsal uses synthetic preview bindings only.");
+const directory = resolve(process.env.IF_PORTAL_BUILD ?? join(root,"../portal/.build/server"));
 const origin = release ? "https://ifsigorta.com" : "https://preview.test";
 const { outputFiles } = await build({
-  entryPoints: [join(root, release ? "src/release.ts" : "src/index.ts")], bundle: true, write: false,
+  ...(original ? {
+    stdin: {resolveDir:directory, contents:
+      'import {portalApi} from "./contracts.mjs";import api from '+JSON.stringify(join(root,"src/index.ts").replaceAll("\\","/"))+
+      ';export default { fetch(request,env) {return portalApi(request,{DB:env.DB,API:{fetch:r=>api.fetch(r,env)}})} };'},
+    tsconfig:join(directory,"tsconfig.json"),
+  } : {entryPoints:[join(root, release ? "src/release.ts" : "src/index.ts")]}), bundle: true, write: false,
   format: "esm", platform: "neutral", external: ["node:*"],
 });
 let outbound = 0;
@@ -232,6 +240,10 @@ try {
   const verified=await json(grid,{staff:true});
   assert.equal(verified.rangeCount,2);assert.deepEqual(verified.rows,submissionGrid.rows);
   console.log("Partner grid applied to two partners, replayed and protected against stale changes.");
+  if (process.argv.includes("--original-server")) {
+    const {rehearseForms}=await import("../../portal/server/forms-test.mjs");
+    await rehearseForms({call,json,db,requestCode,request});
+  }
   await call("/api/auth/logout", { staff: true, method: "POST" });
   await call("/api/auth/session", { staff: true, status: 401 });
   console.log("Insurer cost, two policy years, protected PDF downloads and session revocation passed.");

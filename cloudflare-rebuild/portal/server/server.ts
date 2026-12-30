@@ -14,6 +14,22 @@ async function api(path:string){
   return await response.json() as Row;
 }
 
+type IfAutoOverview = {
+  observedAt: string; enabled: boolean; workerReady: boolean; revision: number;
+  confirmed: number; queuedJobCount: number; direct: number; partner: number;
+  manual: Record<"assigned"|"policy"|"payment"|"refund"|"inactivePartner"|"outsideWindow",number>;
+};
+
+export async function getIfAutoOverview(): Promise<IfAutoOverview | null> {
+  if ((await principal())?.role !== "admin") return null;
+  try {
+    const data = await api("/api/admin/if-auto/status");
+    if (data.canClaim !== false || data.canUpload !== false || data.canPurchase !== false ||
+        !Number.isFinite(Date.parse(data.observedAt)) || !data.manual) return null;
+    return data as IfAutoOverview;
+  } catch { return null; }
+}
+
 async function listing(args:Row,partner:boolean){
   const actor=await principal();
   if(!actor||args.p_actor!==actor.user.id||partner!==(actor.role==="partner")||

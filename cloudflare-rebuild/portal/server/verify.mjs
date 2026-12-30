@@ -34,13 +34,19 @@ const differences=[];
 for(const file of components){
   const old=(changed.has(file)?git(["show",original+":"+file]):read(join(root,file))).replaceAll("\r\n","\n");
   const current=read(join(build,file)).replaceAll("\r\n","\n");
+  if(file==="app/admin/(protected)/if-auto/page.tsx"){
+    assert.match(old,/Presentation-only release/);
+    assert.equal(current,read(join(import.meta.dirname,"if-auto-page.tsx")).replaceAll("\r\n","\n"));
+    assert.ok(current.includes('await requireRole(["admin"])') && current.includes('await getIfAutoOverview()'));
+    continue;
+  }
   if(old!==current&&JSON.stringify(markup(file,old))!==JSON.stringify(markup(file,current)))differences.push(file);
 }
 assert.deepEqual(differences,[],"Original JSX changed: "+differences.join(", "));
 for(const file of ["app/globals.css","app/layout.tsx","app/page.tsx","public/if-sigorta-hero.jpeg","public/if-sigorta-logo.png","public/if-sigorta-logo-light.png","public/brand/if-sigorta-wordmark.png"]){
   assert.equal(git(["rev-parse",original+":"+file]).trim(),git(["hash-object","--path="+file,join(build,file)]).trim(),file);
 }
-console.log(pages.length,"routes,",components.length,"original JSX modules and home page assets verified.");
+console.log(pages.length,"routes,",components.length-1,"original JSX modules, IF AUTO dashboard and home page assets verified.");
 for(const folder of ["app","components","lib",".next/static"]){
   const base=join(build,folder);
   if(!existsSync(base))continue;

@@ -1,0 +1,109 @@
+import PageFrame from "@/components/admin/pages/PageFrame";
+import { requireRole } from "@/lib/auth/requireRole";
+import { getIfAutoOverview } from "@/lib/cloudflare/server";
+import { Bot, Building2, Clock3, Inbox, LockKeyhole, RefreshCw, UserRound } from "lucide-react";
+
+export const dynamic = "force-dynamic";
+
+const reasons = [
+  ["assigned", "Déjà confiés à un membre de l’équipe"],
+  ["policy", "Assureur choisi ou police existante"],
+  ["payment", "Montant ou validation à vérifier"],
+  ["refund", "Remboursement enregistré, même annulé"],
+  ["inactivePartner", "Accès partenaire inactif ou absent"],
+  ["outsideWindow", "Hors de la période d’observation ou dossier modifié"],
+] as const;
+
+export default async function IfAutoPage() {
+  await requireRole(["admin"]);
+  const state = await getIfAutoOverview();
+  const observing = state?.enabled && state.workerReady;
+  const time = state && new Intl.DateTimeFormat("fr-FR", {
+    dateStyle:"short", timeStyle:"medium", timeZone:"Europe/Istanbul",
+  }).format(new Date(state.observedAt));
+  return (
+    <PageFrame section="IF AUTO" href="/admin/if-auto">
+      <div className="mx-auto w-full min-w-0 max-w-[1400px] space-y-5">
+        <header data-admin-page-heading="plain" className="rounded-3xl bg-brand-navy p-5 text-white sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <span className="rounded-2xl bg-brand-lime p-3 text-brand-navy"><Bot aria-hidden className="size-8"/></span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-brand-lime">Skyline · Suivi des dossiers</p>
+                <h1 className="mt-1 text-3xl font-semibold tracking-tight">IF AUTO</h1>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold">
+              <LockKeyhole aria-hidden className="size-4"/> Émission verrouillée
+            </span>
+          </div>
+          <p className="mt-5 max-w-3xl text-sm leading-6 text-white/85">
+            L’équipe garde la main sur chaque dossier. IF AUTO ne réserve aucun dossier, ne commande aucune police et ne déclenche aucun paiement.
+          </p>
+        </header>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-brand-navy">Paiements confirmés en attente de préparation</h2>
+            {state && <p className="mt-1 text-xs text-slate-600">Relevé du <time dateTime={state.observedAt}>{time}</time> · Heure d’Istanbul</p>}
+          </div>
+          <a href="/admin/if-auto" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-brand-navy hover:bg-slate-50">
+            <RefreshCw aria-hidden className="size-4"/> Actualiser
+          </a>
+        </div>
+        {!state ? (
+          <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
+            Les compteurs sont indisponibles. Continuez le traitement manuel dans la rubrique Dossiers.
+          </p>
+        ) : <>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {[
+              { title:"Dossiers au total", value:state.confirmed, icon:Inbox },
+              { title:"Directs observés", value:state.direct, icon:UserRound },
+              { title:"Partenaires observés", value:state.partner, icon:Building2 },
+              { title:"Hors observation", value:state.confirmed-state.queuedJobCount, icon:Clock3 },
+            ].map(({title,value,icon:Icon})=>(
+              <article key={title} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                <Icon aria-hidden className="mb-3 size-5 text-slate-500"/>
+                <p className="text-sm font-medium text-slate-600">{title}</p>
+                <p className="mt-1 text-3xl font-semibold tabular-nums text-brand-navy">{value}</p>
+              </article>
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-5">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-3">
+              <h2 className="font-semibold text-brand-navy">Motifs d’exclusion</h2>
+              <p className="mt-1 text-sm text-slate-600">Chaque dossier hors observation est compté une seule fois.</p>
+              <dl className="mt-4 divide-y divide-slate-100 text-sm">
+                {reasons.map(([key,label])=>(
+                  <div key={key} className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-slate-700">{label}</dt>
+                    <dd className="font-semibold tabular-nums text-brand-navy">{state.manual[key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
+              <h2 className="font-semibold text-brand-navy">File d’observation</h2>
+              <p className="mt-3 text-3xl font-semibold tabular-nums text-brand-navy">{state.queuedJobCount}</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{observing
+                ? "Seuls les nouveaux paiements admissibles entrent dans la file. Les dossiers restent sous contrôle humain."
+                : "La collecte est arrêtée. Les anciens paiements resteront hors de la file à la prochaine ouverture."}</p>
+              <dl className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm text-slate-700">
+                {[
+                  ["Observation autorisée", state.enabled ? "Oui" : "Non"],
+                  ["Collecteur prêt", state.workerReady ? "Oui" : "Non"],
+                  ["Version des réglages", state.revision],
+                ].map(([name,value])=>(
+                  <div key={name} className="flex justify-between gap-3">
+                    <dt>{name}</dt><dd className="font-semibold text-brand-navy">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </>}
+      </div>
+    </PageFrame>
+  );
+}

@@ -20,6 +20,10 @@ async function checkPages(cookie, paths) {
   for (const path of paths) {
     const page = await fetch(origin + path, { headers: { cookie }, redirect: "manual" });
     const html = await page.text();
+    if (path === "/admin/if-auto") {
+      assert.ok(html.includes("Émission verrouillée") && html.includes("File d’observation"));
+      assert.ok(!html.includes("compteurs sont indisponibles") && !html.includes(requestCode));
+    }
     // The original /tarifs page explicitly redirects to the rates tab inside <Suspense>.
     if (path === "/admin/comptabilite/tarifs") {
       const target = "/admin/comptabilite?tab=rates";
@@ -101,6 +105,16 @@ try {
   assert.equal(setupResponse.status, 200, "admin setup checks");
   const setup = await setupResponse.json();
   assert.equal(setup.deliveryEnabled, false);
+  const checkObservation = async () => {
+    const result = await fetch(origin + "/api/admin/if-auto/status", {headers:{cookie, origin},redirect:"error"});
+    assert.equal(result.status,200);
+    assert.match(result.headers.get("cache-control"),/no-store/);
+    const state = await result.json();
+    for (const key of ["enabled","workerReady","canPurchase","canUpload","canClaim"]) assert.equal(state[key],false);
+    assert.equal(state.queuedJobCount,0);
+    return state;
+  };
+  const beforePayment = await checkObservation();
   assert.ok(setup.accounts.admins > 0 && setup.publicPrices.count > 0);
   for (const directory of ["insurer-options","partner-options"]) {
     const result = await fetch(origin + "/api/admin/pricing/" + directory, { headers: { cookie, origin } });
@@ -146,6 +160,9 @@ try {
   payment = (await detail()).payment;
   assert.equal((await decide({ operationId: randomUUID(), paymentId: payment.id, paymentSubmittedAt: payment.submitted_at,
     action: "confirm_payment" })).status, 200, "confirm");
+  const afterPayment = await checkObservation();
+  assert.equal(afterPayment.confirmed,beforePayment.confirmed+1);
+  assert.equal(afterPayment.manual.assigned,beforePayment.manual.assigned+1);
   const partnerLogin = await fetch(origin + "/api/auth/login", { method: "POST",
     headers: { origin, "content-type": "application/json" },
     body: JSON.stringify({ email: partnerId + "@example.invalid", password }) });
@@ -156,6 +173,9 @@ try {
     "/partenaire/nouvelle-demande", "/partenaire/profil",
   ]);
   assert.ok(partnerCookie);
+  assert.equal((await fetch(origin + "/api/admin/if-auto/status", { headers: { cookie: partnerCookie, origin } })).status, 403);
+  assert.equal((await fetch(origin + "/api/admin/if-auto/status")).status, 401);
+  console.log("IF AUTO verified. Manual handling retained for the synthetic payment and partner access denied.");
   assert.equal((await fetch(origin + "/api/admin/setup-status", { headers: { cookie: partnerCookie, origin } })).status, 403);
   const profile = await fetch(origin + "/api/partner/me?id=other", { headers: { cookie: partnerCookie, origin } });
   assert.equal(profile.status, 200);

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { derivePassword } from "../src/auth.ts";
+import { probeIfAutoPreview } from "./if-auto-preview-status.mjs";
 
 // Use the exact compiler and runtime shipped with the pinned Wrangler version.
 process.env.WRANGLER_SEND_METRICS = "false";
@@ -24,6 +25,7 @@ const original = !candidate && process.argv.includes("--original-server");
 if(original && release) throw Error("Use --candidate for the original release with synthetic bindings.");
 const directory = resolve(process.env.IF_PORTAL_BUILD ?? join(root,candidate?"../portal/.build/candidate":"../portal/.build/server"));
 const origin = release ? "https://ifsigorta.com" : "https://preview.test";
+const observationKey = randomBytes(32).toString("hex");
 const { outputFiles } = candidate ? {outputFiles:[]} : await build({
   ...(original ? {
     stdin: {resolveDir:directory, contents:
@@ -47,6 +49,7 @@ const options = {
   bindings: release ? { AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex"),
     ...(candidate?{IF_PORTAL_PHASE:"portal",IF_PORTAL_ORIGIN:origin}:{}) } : {
     ...flags, APP_ENV: "preview", AUTH_ORIGIN: origin, ALLOWED_ORIGINS: origin,
+    IF_AUTO_PREVIEW_STATUS_SECRET: observationKey,
     AUTH_RATE_LIMIT_KEY: randomBytes(32).toString("hex"), ENABLE_PREVIEW_DELIVERY: "false",
   },
 };
@@ -133,6 +136,14 @@ try {
   assert.equal((await json("/ready")).ok, true);
   console.log("Local D1 + R2 ready, " + files.length + " migrations applied.");
   await seed(db);
+  if (!release) {
+    const report = await probeIfAutoPreview(observationKey, (url,init) =>
+      mf.dispatchFetch(origin+new URL(url).pathname,init));
+    assert.equal(report.status,"connected_staging_status_only");
+    assert.equal(report.queueState,"empty");
+    assert.equal(report.canClaim,false);
+    checks++;
+  }
 
   const quote = { birthDate: "1990-01-01", duration: 2 };
   const phone = { whatsappCountryCode: "+90", whatsappNumber: "5550000000" };
@@ -164,6 +175,14 @@ try {
   const { rows } = await json("/api/admin/requests?q=" + encodeURIComponent(requestCode), { staff: true });
   assert.equal(rows.length, 1);
   const request = "/api/admin/requests/" + rows[0].id;
+  const overview = () => json("/api/admin/if-auto/status", {staff:true});
+  await call("/api/admin/if-auto/status", {status:401});
+  await call("/api/if-auto/worker/status", {status:404});
+  const initial = await overview();
+  assert.equal(initial.confirmed,0);
+  assert.equal(initial.enabled,false);
+  assert.equal(initial.workerReady,false);
+  assert.equal(initial.canPurchase,false);
   if(candidate){
     const {checkPages}=await import("../../portal/server/rehearse-candidate.mjs");
     await checkPages({call,requestCode,request});
@@ -193,13 +212,21 @@ try {
   assert.equal((await track()).request.status, "payment_rejected");
   await submitReceipt(randomUUID(), "corrected");
   assert.equal(await (await call(request + "/payment-receipt", { staff: true })).text(), pdf("corrected"));
-  await decide({ ...await payment(), action: "confirm_payment" });
+  const confirmation = { ...await payment(), action: "confirm_payment" };
+  await decide(confirmation);
+  await decide(confirmation);
   assert.equal((await track()).payment.status, "confirmed");
+  const assigned = await overview();
+  assert.equal(assigned.confirmed,1);
+  assert.equal(assigned.manual.assigned,1);
+  assert.equal(assigned.queuedJobCount,0);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM if_auto_observations").first("n"),0);
   console.log("Staff login, assignment, private receipt, rejection, resubmission and approval passed.");
 
   const { options } = await json(request + "/insurance-options", { staff: true });
   assert.equal(options[0].id, "company");
   await decide({ action: "start_policy", insuranceCompanyId: options[0].id });
+  assert.equal((await overview()).confirmed,0);
   assert.equal(await db.prepare("SELECT actual_insurance_cost_minor FROM insurance_requests").first("actual_insurance_cost_minor"), 10000);
   const policy = (year, operationId) => json(request + "/policy", { staff: true,
     body: upload({ operationId, policyStartDate: "2099-01-01", policyEndDate: "2101-01-01" }, "year" + year, "policy-" + year) });

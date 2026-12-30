@@ -1,0 +1,77 @@
+import { timingSafeEqual } from "node:crypto";
+import { verifyStaff } from "./auth.ts";
+import { canServe } from "./environment.ts";
+import type { Env } from "./index.ts";
+
+const adminPath = "/api/admin/if-auto/status";
+const probePath = "/api/if-auto/worker/status";
+const fail = (status: number, error: string) => ({status, body: {error}});
+const unavailable = () => fail(503, "unavailable");
+const flags = {canClaim: false, canPurchase: false, canUpload: false} as const;
+
+// Read the gates, queue and exclusions from one D1 snapshot. Do not return
+// request references, names, prices, or the contents of the observation log.
+const overview = `
+  SELECT s.enabled,s.worker_ready,s.revision,
+    count(i.source) confirmed,
+    count(CASE WHEN i.queued=1 AND i.source='direct' THEN 1 END) direct,
+    count(CASE WHEN i.queued=1 AND i.source='partner' THEN 1 END) partner,
+    count(CASE WHEN i.reason='clear' AND i.queued=0 THEN 1 END) outside_window,
+    count(CASE WHEN i.reason='assigned' THEN 1 END) assigned,
+    count(CASE WHEN i.reason='policy' THEN 1 END) policy,
+    count(CASE WHEN i.reason='payment' THEN 1 END) payment,
+    count(CASE WHEN i.reason='refund' THEN 1 END) refund,
+    count(CASE WHEN i.reason='partner_inactive' THEN 1 END) partner_inactive
+  FROM if_auto_settings s LEFT JOIN if_auto_inbox i ON 1=1
+  WHERE s.singleton=1 AND EXISTS (
+    SELECT 1 FROM schema_migrations WHERE id='0031_if_auto_observation'
+  ) GROUP BY s.singleton`;
+
+type Row = Record<"enabled" | "worker_ready" | "revision" | "confirmed" | "direct" | "partner" |
+  "outside_window" | "assigned" | "policy" | "payment" | "refund" | "partner_inactive", number>;
+
+export async function handleIfAuto(request: Request, env: Env) {
+  const url = new URL(request.url);
+  const probe = url.pathname === probePath;
+  if (!probe && url.pathname !== adminPath) return null;
+  const hidden = () => fail(404, "not_found");
+  if (!canServe(env) || url.search || url.hash) return hidden();
+  if (probe) {
+    // A dedicated, preview-only credential. Never fall back to a browser
+    // session, notification key, signing key or the production rate limit key.
+    const secret = env.IF_AUTO_PREVIEW_STATUS_SECRET;
+    if (env.APP_ENV !== "preview" || request.headers.has("origin") || request.headers.has("cookie") ||
+        !secret || !/^[a-f0-9]{64}$/.test(secret) || secret === env.AUTH_RATE_LIMIT_KEY) return hidden();
+    const actual = Buffer.from(request.headers.get("authorization") ?? "");
+    const expected = Buffer.from("Bearer " + secret);
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return fail(401, "unauthorized");
+  } else if (env.ENABLE_PREVIEW_AUTH !== "true" || env.ENABLE_PREVIEW_STAFF !== "true") return hidden();
+  if (request.method !== "GET") return fail(405, "method_not_allowed");
+  if (!env.DB) return unavailable();
+  try {
+    if (!probe) {
+      const staff = await verifyStaff(request, env.DB, true);
+      if (!staff) return fail(401, "unauthenticated");
+      if (staff.role !== "admin") return fail(403, "forbidden");
+    }
+    const row = await env.DB.prepare(overview).first<Row>();
+    if (!row || ![0,1].includes(row.enabled) || ![0,1].includes(row.worker_ready) ||
+        !Object.values(row).every(n => Number.isSafeInteger(n) && n >= 0)) return unavailable();
+    const queuedJobCount = row.direct + row.partner;
+    const manual = {
+      assigned: row.assigned, policy: row.policy, payment: row.payment, refund: row.refund,
+      inactivePartner: row.partner_inactive, outsideWindow: row.outside_window,
+    };
+    if (row.confirmed !== queuedJobCount + Object.values(manual).reduce((sum,n) => sum+n, 0) ||
+        (queuedJobCount && !(row.enabled && row.worker_ready))) return unavailable();
+    const state = {enabled: !!row.enabled, workerReady: !!row.worker_ready,
+      revision: row.revision, queuedJobCount, ...flags};
+    if (probe) return {status:200, body:{
+      protocol:"if-auto-preview-v1", mode:"staging_status_only", stagingDatabaseConnected:true, ...state
+    }};
+    return {status:200, body:{
+      ...state, confirmed:row.confirmed, direct:row.direct, partner:row.partner, manual,
+      observedAt:new Date().toISOString(),
+    }};
+  } catch { return unavailable(); }
+}

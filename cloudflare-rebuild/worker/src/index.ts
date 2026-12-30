@@ -21,6 +21,7 @@ import { handleArchives, scheduledArchives } from "./archives.ts";
 import { handleRecovery } from "./account-recovery.ts";
 import { handleInsights } from "./insights.ts";
 import { handleSetupStatus } from "./setup-status.ts";
+import { handleIfAuto } from "./if-auto.ts";
 import { handleNotifications, processNotifications, queuePaymentReminders, whatsappWebhook } from "./notifications.ts";
 import type { DeliveryBindings } from "./environment.ts";
 import { quoteAge } from "./quote.ts";
@@ -57,6 +58,7 @@ export interface Env extends DeliveryBindings {
   PREVIEW_REMINDERS_SINCE?: string;
   AUTH_ORIGIN?: string;
   AUTH_RATE_LIMIT_KEY?: string;
+  IF_AUTO_PREVIEW_STATUS_SECRET?: string;
   DB?: D1DatabaseLike;
   DOCUMENTS?: R2BucketLike;
 }
@@ -209,6 +211,8 @@ const worker = {
 
     const webhookReply = await whatsappWebhook(request, env);
     if (webhookReply) return webhookReply;
+    const autoReply = await handleIfAuto(request, env);
+    if (autoReply) return response(autoReply.body, autoReply.status, origin ?? undefined, allowed);
     const archiveReply = await handleArchives(request, env);
     if (archiveReply) return archiveReply;
     const recoveryReply = await handleRecovery(request, env);

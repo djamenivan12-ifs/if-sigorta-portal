@@ -20,7 +20,7 @@ Use one row per route/method. A route is **not migrated** until its replacement 
 | Notifications | Email / WhatsApp | Language templates, delivery status, retry contract | Invalid destination, duplicate delivery, provider outage | Idempotent outbox; failed delivery visible | Not started |
 | Maintenance | Payment reminders | Waiting-payment age >15 minutes, max concurrent claims, language | Paid/rejected/cancelled request, duplicate claim | At most one active claim per eligible request | Not started |
 | Archives | Cancelled requests | Archive format, retention and restore | Active request, archive ID collision | Archive before weekly cleanup; restore rehearsal | Not started |
-| IF AUTO | Skyline issuance | Human/robot actor, provider response, policy files | Expired kimlik, missing fields, duplicate issuance, provider timeout | Idempotency, actor trace, downloadable policy parity | Not started |
+| IF AUTO | Skyline issuance | Human/robot actor, provider response, policy files | Expired kimlik, missing fields, duplicate issuance, provider timeout | Idempotency, actor trace, downloadable policy parity | [Read-only D1 intake and admin counters](./IF-AUTO.md). Issuance remains disabled. |
 
 ## Test evidence required per route
 

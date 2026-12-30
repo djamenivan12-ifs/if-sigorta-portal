@@ -87,5 +87,8 @@ export async function handleWorkflow(request: Request, env: Env): Promise<Reply 
         .bind(crypto.randomUUID(), id, user.id, body.action === "cancel_request" ? "request_cancelled" : "policy_preparation_started").first();
     } catch { /* Keep the completed state transition. */ }
     return { status: 200, body: { success: true, action: body.action, status: body.action === "cancel_request" ? "cancelled" : "policy_preparation" } };
-  } catch { return fail(503, "service_unavailable"); }
+  } catch (error) {
+    if(error instanceof Error && error.message.includes("if_auto_reserved")) return fail(409,"if_auto_reserved");
+    return fail(503, "service_unavailable");
+  }
 }

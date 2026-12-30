@@ -5,7 +5,11 @@ type Address = { provinceId: string; districtId: string; neighborhoodId: string 
 type DocumentType = "passport" | "kimlik_front" | "kimlik_back";
 type Identity = { requestCode: string; whatsappCountryCode: string; whatsappNumber: string };
 
-const originOnly = { mode: "same-origin", credentials: "same-origin", redirect: "error", cache: "no-store" } as const;
+// A document page uses Referrer-Policy: no-referrer. For non-CORS POSTs that
+// policy would turn the browser's Origin into "null", which the release gate
+// must reject. Send only the origin as referrer; never allow cross-origin
+// requests or redirects, and do not weaken the server-side origin check.
+const originOnly = { mode: "same-origin", credentials: "same-origin", redirect: "error", cache: "no-store", referrerPolicy: "origin" } as const;
 export async function areas(kind: "provinces" | "districts" | "neighborhoods", parent?: string): Promise<Area[]> {
   if (kind !== "provinces" && !/^[1-9]\d*$/.test(parent ?? "")) throw new Error("invalid_address");
   const path = kind === "provinces" ? "provinces" : kind === "districts" ?
@@ -43,10 +47,24 @@ export async function addressNames(address: Address) {
 
 export async function uploadDocument(file: File, documentType: DocumentType, partner = false) {
   const url = (partner ? "/api/partner/requests/upload" : "/api/requests/upload") + "?type=" + documentType;
-  const response = await fetch(url, { ...originOnly, method: "POST", body: file, headers: {
-    "content-type": file.type, "x-file-name": encodeURIComponent(file.name),
-  }});
-  if (!response.ok) throw new Error("Le document n’a pas été enregistré. Vérifiez le fichier et réessayez.");
+  let response: Response;
+  try {
+    response = await fetch(url, { ...originOnly, method: "POST", body: file, headers: {
+      "content-type": file.type, "x-file-name": encodeURIComponent(file.name),
+    }});
+  } catch {
+    throw new Error("Connexion interrompue pendant l’envoi du document. Vérifiez votre connexion et réessayez.");
+  }
+  if (!response.ok) {
+    const message = response.status === 400 || response.status === 413 || response.status === 415
+      ? "Document refusé. Utilisez un PDF, JPG ou PNG valide de 10 Mo maximum."
+      : response.status === 401 || response.status === 403
+        ? "Envoi non autorisé. Rechargez la page et réessayez."
+        : response.status === 429
+          ? "Trop de tentatives d’envoi. Patientez avant de réessayer."
+          : "Le service d’envoi des documents est temporairement indisponible. Réessayez.";
+    throw new Error(message);
+  }
   const data = await response.json();
   if (!data.success || data.documentType !== documentType || !/^[a-f0-9]{64}$/.test(data.uploadToken)) {
     throw new Error("Le document n’a pas été confirmé.");

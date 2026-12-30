@@ -13,6 +13,8 @@ const config = readFileSync("wrangler.toml", "utf8");
 assert.deepEqual(validatePreviewConfig(config), { ok: true, errors: [] });
 assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
 const checkPortal = process.argv.includes("--original-server");
+const automatic = process.argv.includes("--if-auto");
+if (automatic) assert.ok(checkPortal, "Use the preview portal to test automatic reservations");
 const failedScreens = [];
 const origin = checkPortal ? "https://if-sigorta-next-preview.djamenivan12.workers.dev" : "https://if-sigorta-api-preview.djamenivan12.workers.dev";
 async function checkPages(cookie, paths) {
@@ -111,7 +113,8 @@ try {
     assert.equal(result.status,200);
     assert.match(result.headers.get("cache-control"),/no-store/);
     const state = await result.json();
-    for (const key of ["enabled","workerReady","canPurchase","canUpload","canClaim"]) assert.equal(state[key],false);
+    for (const key of ["canPurchase","canUpload","canClaim"]) assert.equal(state[key],false,key);
+    for (const key of ["enabled","workerReady","automatic"]) assert.equal(state[key],automatic,key);
     assert.equal(state.queuedJobCount,0);
     return state;
   };
@@ -127,12 +130,14 @@ try {
   const queue = await fetch(origin + "/api/admin/requests?q=" + encodeURIComponent(requestCode), { headers: { cookie, origin } });
   assert.equal(queue.status, 200);
   assert.equal((await queue.json()).rows[0].id, requestId);
-  const claim = await fetch(origin + "/api/admin/requests/" + requestId + "/claim", {
+  const claim = () => fetch(origin + "/api/admin/requests/" + requestId + "/claim", {
     method: "POST", headers: { cookie, origin } });
-  assert.equal(claim.status, 200);
-  const unassign = await fetch(origin + "/api/admin/requests/" + requestId + "/assign", {
-    method: "PATCH", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify({ agentId: null }) });
-  assert.equal(unassign.status, 200);
+  if (!automatic) {
+    assert.equal((await claim()).status, 200);
+    const unassign = await fetch(origin + "/api/admin/requests/" + requestId + "/assign", {
+      method: "PATCH", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify({ agentId: null }) });
+    assert.equal(unassign.status, 200);
+  }
   const sendReceipt = operationId => {
     const form = new FormData();
     for (const [key, value] of Object.entries({ operationId, requestCode, whatsappCountryCode: "+90", whatsappNumber: "5550000000" })) form.set(key, value);
@@ -159,11 +164,41 @@ try {
   assert.equal((await decide(rejection)).status, 200, "decision replay");
   assert.equal((await sendReceipt(randomUUID())).status, 200, "receipt reupload");
   payment = (await detail()).payment;
-  assert.equal((await decide({ operationId: randomUUID(), paymentId: payment.id, paymentSubmittedAt: payment.submitted_at,
-    action: "confirm_payment" })).status, 200, "confirm");
+  const confirmation={ operationId: randomUUID(), paymentId: payment.id, paymentSubmittedAt: payment.submitted_at,
+    action: "confirm_payment" };
+  assert.equal((await decide(confirmation)).status, 200, "confirm");
+  assert.equal((await decide(confirmation)).status, 200, "confirmation replay");
   const afterPayment = await checkObservation();
   assert.equal(afterPayment.confirmed,beforePayment.confirmed+1);
-  assert.equal(afterPayment.manual.assigned,beforePayment.manual.assigned+1);
+  if (!automatic) assert.equal(afterPayment.manual.assigned,beforePayment.manual.assigned+1);
+  else {
+    assert.equal(afterPayment.reserved,beforePayment.reserved+1,"one exclusive hold");
+    const endpoint=origin+"/api/admin/if-auto/reservations";
+    const holds=await fetch(endpoint,{headers:{cookie,origin},redirect:"error"});
+    assert.equal(holds.status,200);
+    const ours=(await holds.json()).reservations.filter(h=>h.code===requestCode);
+    assert.equal(ours.length,1);
+    const hold=ours[0];
+    assert.match(hold.id,/^[0-9a-f]{32}$/);
+    assert.equal(hold.source,"direct");
+    const page=await fetch(origin+"/admin/if-auto",{headers:{cookie},redirect:"error"});
+    const html=await page.text();
+    assert.ok(page.status===200 && html.includes(requestCode) && html.includes("Reprendre manuellement"),"visible reservation");
+    assert.equal((await claim()).status,409,"parallel handling blocked");
+    const handover = confirm => fetch(endpoint+"/"+hold.id+"/release",{
+      method:"POST",headers:{origin,cookie,...(confirm?{"x-request-id":hold.id}:{})},redirect:"error"});
+    assert.equal((await handover(false)).status,403,"no implicit release");
+    for(let i=0;i<2;i++){
+      const result=await handover(true);
+      assert.equal(result.status,200,"handover");
+      assert.deepEqual(await result.json(),{success:true,manual:true,canPurchase:false});
+    }
+    const manual=await checkObservation();
+    assert.equal(manual.reserved,beforePayment.reserved);
+    assert.equal(manual.handovers,beforePayment.handovers+1);
+    assert.equal((await claim()).status,200,"manual handling restored");
+    console.log("IF AUTO verified. One hold, duplicate confirmation ignored, conflict blocked, one confirmed handover.");
+  }
   if (checkPortal) {
     const list = await fetch(origin+"/admin/dossiers?status=payment_confirmed", {headers:{cookie},redirect:"error"});
     assert.equal(list.status,200);
@@ -181,6 +216,8 @@ try {
   assert.ok(partnerCookie);
   assert.equal((await fetch(origin + "/api/admin/if-auto/status", { headers: { cookie: partnerCookie, origin } })).status, 403);
   assert.equal((await fetch(origin + "/api/admin/if-auto/status")).status, 401);
+  assert.equal((await fetch(origin + "/api/admin/if-auto/reservations", {headers:{cookie:partnerCookie,origin}})).status,403);
+  assert.equal((await fetch(origin + "/api/admin/if-auto/reservations")).status,401);
   console.log("IF AUTO verified. Manual handling retained for the synthetic payment and partner access denied.");
   assert.equal((await fetch(origin + "/api/admin/setup-status", { headers: { cookie: partnerCookie, origin } })).status, 403);
   const profile = await fetch(origin + "/api/partner/me?id=other", { headers: { cookie: partnerCookie, origin } });
@@ -209,7 +246,12 @@ try {
       assert.match(storage_key, /^documents\/v1\/[0-9a-f-]{36}$/);
       wrangler("r2", "object", "delete", "if-sigorta-preview-documents/" + storage_key, "--remote", "--force", "--config=wrangler.toml");
     }
-    writeFileSync(cleanup, "DELETE FROM payment_decision_operations WHERE request_id = '" + requestId + "';\n" +
+    const releaseTestHold = automatic ?
+      "UPDATE if_auto_reservations SET released_by='"+id+"',released_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "+
+      "WHERE request_id='"+requestId+"' AND released_at IS NULL AND EXISTS (SELECT 1 FROM insurance_requests WHERE id='"+
+      requestId+"' AND request_code='"+requestCode+"' AND client_id='"+clientId+"');\n"+
+      "DELETE FROM if_auto_observations WHERE request_id='"+requestId+"';\n" : "";
+    writeFileSync(cleanup, releaseTestHold + "DELETE FROM payment_decision_operations WHERE request_id = '" + requestId + "';\n" +
       "DELETE FROM payment_receipt_current WHERE payment_id IN (SELECT id FROM payments WHERE request_id = '" + requestId + "');\n" +
       "DELETE FROM request_activity WHERE request_id = '" + requestId + "';\n" +
       "DELETE FROM notification_outbox WHERE request_id = '" + requestId + "';\n" +

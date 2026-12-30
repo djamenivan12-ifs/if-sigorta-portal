@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import worker from "../src/index.ts";
 import { probeIfAutoPreview } from "../scripts/if-auto-preview-status.mjs";
+import { checkOutcome } from "../scripts/record-if-auto-check.mjs";
 
 const admin = "/api/admin/if-auto/status";
 const probe = "/api/if-auto/worker/status";
@@ -44,11 +45,12 @@ function fixture(t) {
       return {
         bind(...values) { args=values; return this; },
         async first() { return db.prepare(sql).get(...args) ?? null; },
+        async all() { return {results:db.prepare(sql).all(...args)}; },
       };
     }},
   };
-  const call = (path=admin,{role,headers,method="GET",config}={}) => worker.fetch(
-    new Request(origin+path,{method,headers:{...(role?{cookie:"__Host-if_session="+tokens[role]}:{}),...headers}}),
+  const call = (path=admin,{role,headers,method="GET",config,body}={}) => worker.fetch(
+    new Request(origin+path,{method,body,headers:{...(role?{cookie:"__Host-if_session="+tokens[role]}:{}),...headers}}),
     {...env,...config});
   const summary = async () => {
     const response = await call(admin,{role:"admin"});
@@ -72,8 +74,124 @@ function fixture(t) {
       VALUES (?,?,?,'admin','2025-01-01T12:00:00Z','confirm_payment','')`).run("decision-"+id,id,"PAYMENT-"+id);
   }
   const total = table => db.prepare("SELECT count(*) n FROM "+table).get().n;
-  return {db,call,settings,confirm,summary,total};
+  const enableReservations=()=>{
+    settings();
+    db.exec("INSERT INTO if_auto_preview_control(scope,revision) SELECT 'if-sigorta-preview',revision FROM if_auto_settings");
+  };
+  return {db,call,settings,confirm,summary,total,enableReservations};
 }
+
+test("automatic reservation is atomic, exclusive and cannot take over earlier payments",async t=>{
+  const {db,call,confirm,summary,total,enableReservations}=fixture(t);
+  confirm("before");
+  enableReservations();
+  confirm("direct"); confirm("agency",{partner:true}); confirm("manual",{assigned:true}); confirm("wrong",{amount:101});
+  db.exec("UPDATE partners SET is_active=0 WHERE id='store'");
+  confirm("inactive",{partner:true});
+  const s=await summary();
+  assert.equal(s.automatic,true);
+  assert.equal(s.reserved,2);
+  assert.equal(s.queuedJobCount,0);
+  assert.equal(s.direct,1);
+  assert.equal(s.partner,1);
+  assert.equal(s.manual.outsideWindow,1);
+  assert.equal(s.manual.assigned,1);
+  assert.equal(s.manual.payment,1);
+  assert.equal(s.manual.inactivePartner,1);
+  assert.equal(total("if_auto_reservations"),2);
+  assert.equal((await (await call(probe,{headers:auth})).json()).queuedJobCount,0);
+  for(const query of [
+    "UPDATE insurance_requests SET assigned_agent_id='agent' WHERE id='direct'",
+    "UPDATE insurance_requests SET status='policy_preparation' WHERE id='direct'",
+    "DELETE FROM insurance_requests WHERE id='direct'",
+    "UPDATE payments SET status='rejected' WHERE request_id='direct'",
+    "DELETE FROM payments WHERE request_id='direct'",
+    "INSERT INTO request_assignment_operations(id,request_id,actor_id,target_id,kind) VALUES ('race','direct','agent','agent','claim')",
+    "INSERT INTO insurance_policies(id,request_id,policy_year,storage_path) VALUES('one','direct',1,'')",
+    "INSERT INTO client_refunds(id,payment_id,request_id,amount_minor,refund_date,method,reason,reference,actor_id) VALUES ('x','PAYMENT-direct','direct',10,date('now','+3 hours'),'cash','Test','FAKE','admin')"
+  ]) assert.throws(()=>db.exec(query),/if_auto_reserved/);
+  assert.equal(total("request_assignment_operations"),0);
+  assert.equal(total("client_refunds"),0);
+  assert.equal(total("insurance_policies"),0);
+  assert.equal(total("notification_outbox"),0);
+  assert.equal(total("accounting_operations"),0);
+  assert.throws(()=>db.exec("INSERT OR REPLACE INTO if_auto_reservations SELECT * FROM if_auto_reservations"),/reservation/);
+  assert.throws(()=>db.exec("DELETE FROM if_auto_reservations"),/reservation/);
+  assert.equal((await summary()).reserved,2);
+});
+
+test("stopping does not unlock a dossier and only a confirmed admin handover can release it once",async t=>{
+  const {db,call,settings,confirm,summary,enableReservations}=fixture(t);
+  enableReservations();
+  confirm("held");
+  settings(0,0);
+  assert.equal((await summary()).reserved,1);
+  settings();
+  confirm("new");
+  const stopped=await summary();
+  assert.equal(stopped.automatic,false);
+  assert.equal(stopped.queuedJobCount,1);
+  assert.equal(stopped.reserved,1);
+  const list="/api/admin/if-auto/reservations";
+  const result=await (await call(list,{role:"admin"})).json();
+  assert.equal(result.reservations.length,1);
+  const hold=result.reservations[0];
+  assert.deepEqual(Object.keys(hold).sort(),["code","id","since","source"]);
+  assert.equal(hold.code,"REQUEST-HELD");
+  const url=list+"/"+hold.id+"/release";
+  const opts={role:"admin",method:"POST",headers:{origin,"x-request-id":hold.id}};
+  for (const role of ["partner","agent"]) {
+    assert.equal((await call(list,{role})).status,403);
+    assert.equal((await call(url,{...opts,role})).status,403);
+  }
+  assert.equal((await call(list)).status,401);
+  assert.equal((await call(url,{...opts,role:null})).status,401);
+  assert.equal((await call(url,{...opts,method:"GET"})).status,405);
+  assert.equal((await call(url,{...opts,headers:{origin}})).status,403);
+  assert.equal((await call(url,{...opts,headers:{"x-request-id":hold.id}})).status,403);
+  assert.equal((await call(url,{...opts,config:{APP_ENV:"production"}})).status,404);
+  assert.equal((await call(url,{...opts,headers:{origin,"x-request-id":hold.id,authorization:auth.authorization},role:null})).status,401);
+  assert.equal((await summary()).reserved,1);
+  const emptyPost={...opts,headers:{...opts.headers,"content-length":"0"},body:""};
+  assert.equal((await call(url,{...emptyPost,body:"unauthorized data"})).status,403);
+  assert.equal((await call(url,{...opts,body:"{}"})).status,403);
+  assert.equal((await summary()).reserved,1);
+  const pair=await Promise.all([call(url,emptyPost),call(url,opts)]);
+  assert.deepEqual(pair.map(r=>r.status),[200,200]);
+  assert.equal(db.prepare("SELECT count(*) n FROM request_activity WHERE action='if_auto_manual_handover'").get().n,1);
+  assert.equal((await summary()).reserved,0);
+  assert.equal((await summary()).handovers,1);
+  assert.equal((await summary()).queuedJobCount,1);
+  assert.throws(()=>db.exec("UPDATE if_auto_reservations SET released_at=NULL,released_by=NULL"),/handover/);
+  db.exec("INSERT INTO request_assignment_operations(id,request_id,actor_id,target_id,kind) VALUES ('handover','held','agent','agent','claim')");
+  assert.equal(db.prepare("SELECT assigned_agent_id FROM insurance_requests WHERE id='held'").get().assigned_agent_id,"agent");
+});
+
+test("only administrators see the latest closed Skyline check, never a reusable session",async t=>{
+  const {db,call,summary}=fixture(t);
+  assert.equal((await summary()).skyline,null);
+  const report={verified:true,reason:"dashboard_verified",submitted:true,closed:true,canPurchase:false,canUpload:false};
+  assert.equal(checkOutcome(JSON.stringify({...report,closed:false})),null);
+  const insert=db.prepare("INSERT INTO if_auto_skyline_checks(id,outcome,checked_at) VALUES (?,?,?)");
+  insert.run(crypto.randomUUID(),checkOutcome(JSON.stringify(report)),"2026-12-30T15:30:00.000Z");
+  assert.equal((await summary()).skyline.outcome,"verified_closed");
+  const latest="2026-12-30T15:40:00.000Z";
+  insert.run(crypto.randomUUID(),checkOutcome(JSON.stringify({...report,reason:"login_unconfirmed",verified:false})),latest);
+  assert.deepEqual((await summary()).skyline,{outcome:"unconfirmed_closed",checkedAt:latest});
+  assert.equal("skyline" in await (await call(probe,{headers:auth})).json(),false);
+  assert.equal((await call(admin,{role:"partner"})).status,403);
+});
+
+test("a rolled-back confirmation leaves no reservation or payment trail",async t=>{
+  const {db,enableReservations,confirm,total}=fixture(t);
+  enableReservations();
+  db.exec("BEGIN"); confirm("abort");
+  assert.equal(total("if_auto_reservations"),1);
+  db.exec("ROLLBACK");
+  for (const table of ["if_auto_observations","if_auto_reservations","payment_decision_operations","request_activity","payments"]) assert.equal(total(table),0);
+  confirm("abort");
+  assert.equal(total("if_auto_reservations"),1);
+});
 
 test("IF AUTO starts off and never pulls in old, partially gated or previously observed payments",async t=>{
   const {db,confirm,settings,summary,total}=fixture(t);

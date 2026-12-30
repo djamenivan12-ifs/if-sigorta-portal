@@ -1,0 +1,12 @@
+{
+  "name": "if-auto-skyline-login",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "connect": "node connect.mjs --supervised-login"
+  },
+  "dependencies": { "playwright-core": "1.65.2" }
+}

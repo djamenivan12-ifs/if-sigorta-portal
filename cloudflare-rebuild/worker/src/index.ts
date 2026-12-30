@@ -150,6 +150,7 @@ const worker = {
     const requestMutation = canServe(env) && env.ENABLE_PREVIEW_REQUESTS === "true" && ["/api/requests", "/api/requests/upload"].includes(url.pathname);
     const staffMutation = canServe(env) && env.ENABLE_PREVIEW_STAFF === "true" &&
       (/^\/api\/admin\/requests\/[^/]+\/(?:claim|assign)$/.test(url.pathname) ||
+       (env.APP_ENV==="preview" && /^\/api\/admin\/if-auto\/reservations\/[a-f0-9]{32}\/release$/.test(url.pathname)) ||
        /^\/api\/admin\/(?:requests|clients)\/[^/]+\/notes(?:\/[^/]+)?$/.test(url.pathname) ||
        /^\/api\/admin\/renewals\/[^/]+\/(?:contact|interest)$/.test(url.pathname));
     const paymentMutation = canServe(env) && ((env.ENABLE_PREVIEW_DOWNLOADS === "true" && url.pathname === "/api/tracking/policy") ||

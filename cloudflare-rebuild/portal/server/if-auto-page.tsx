@@ -1,5 +1,6 @@
 import PageFrame from "@/components/admin/pages/PageFrame";
 import Link from "next/link";
+import IfAutoReservations from "@/components/IfAutoReservations";
 import { requireRole } from "@/lib/auth/requireRole";
 import { getIfAutoOverview } from "@/lib/cloudflare/server";
 import { ArrowRight, Bot, Building2, Clock3, Inbox, LockKeyhole, RefreshCw, UserRound } from "lucide-react";
@@ -39,7 +40,8 @@ export default async function IfAutoPage() {
             </span>
           </div>
           <p className="mt-4 max-w-3xl text-sm leading-6">
-            L’équipe traite les dossiers manuellement. IF AUTO ne réserve aucun dossier et ne déclenche ni émission ni paiement.
+            {state?.automatic ? "IF AUTO réserve les nouveaux dossiers admissibles dès la confirmation du paiement." : "Les nouvelles réservations automatiques sont suspendues."}
+            {" "}Aucun achat, devis ou envoi de dossier à Skyline.
           </p>
         </header>
 
@@ -57,12 +59,29 @@ export default async function IfAutoPage() {
             Les compteurs sont indisponibles. Continuez le traitement manuel dans la rubrique Dossiers.
           </p>
         ) : <>
+          <section className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <h2 className="font-semibold text-brand-navy">Réservation automatique</h2>
+              <p className="mt-2 text-sm font-semibold text-slate-800">{state.automatic?"Activée en préproduction":"Suspendue"} · {state.reserved} {state.reserved===1?"dossier réservé":"dossiers réservés"}</p>
+              <p className="mt-1 text-sm text-slate-600">Les réservations existantes restent protégées après un arrêt.</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <h2 className="font-semibold text-brand-navy">Connexion Skyline</h2>
+              <p className="mt-2 text-sm font-semibold text-slate-800">{state.skyline
+                ? (state.skyline.outcome==="verified_closed"?"Connexion vérifiée · Session fermée":"Connexion non confirmée · Session fermée")
+                : "Aucune vérification enregistrée"}</p>
+              <p className="mt-1 text-sm text-slate-600">{state.skyline
+                ? "Dernier contrôle le "+new Date(state.skyline.checkedAt).toLocaleString("fr-FR",{timeZone:"Europe/Istanbul"})+" · Istanbul"
+                : "La connexion supervisée se fait sur le poste de l’opérateur."}</p>
+            </div>
+          </section>
+          {state.reserved>0 && <IfAutoReservations rows={state.holds} more={state.more}/>}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {[
               { title:"Dossiers au total", value:state.confirmed, icon:Inbox },
               { title:"Dossiers directs suivis", value:state.direct, icon:UserRound },
               { title:"Dossiers partenaires suivis", value:state.partner, icon:Building2 },
-              { title:"Hors observation", value:state.confirmed-state.queuedJobCount, icon:Clock3 },
+              { title:"Traitement manuel", value:state.confirmed-state.queuedJobCount-state.reserved, icon:Clock3 },
             ].map(({title,value,icon:Icon})=>(
               <article key={title} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                 <Icon aria-hidden className="mb-3 size-5 text-slate-500"/>
@@ -82,13 +101,17 @@ export default async function IfAutoPage() {
                     <dd className="font-semibold tabular-nums text-brand-navy">{state.manual[key]}</dd>
                   </div>
                 ))}
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-slate-700">Reprise manuelle confirmée</dt>
+                  <dd className="font-semibold tabular-nums text-brand-navy">{state.handovers}</dd>
+                </div>
               </dl>
             </section>
             <section className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
               <h2 className="font-semibold text-brand-navy">File d’observation</h2>
               <p className="mt-3 text-3xl font-semibold tabular-nums text-brand-navy">{state.queuedJobCount}</p>
               <p className="mt-2 text-sm leading-6 text-slate-600">{observing
-                ? "Seuls les nouveaux paiements admissibles entrent dans la file. Les dossiers restent sous contrôle humain."
+                ? "Seuls les dossiers admissibles en attente figurent ici. Les dossiers déjà réservés sont comptés séparément."
                 : "La collecte est arrêtée. Les anciens paiements resteront hors de la file à la prochaine ouverture."}</p>
               <dl className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm text-slate-700">
                 {[

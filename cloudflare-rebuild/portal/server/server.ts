@@ -17,6 +17,9 @@ async function api(path:string){
 type IfAutoOverview = {
   observedAt: string; enabled: boolean; workerReady: boolean; revision: number;
   confirmed: number; queuedJobCount: number; direct: number; partner: number;
+  reserved: number; handovers: number; automatic: boolean;
+  skyline: {outcome:"verified_closed"|"unconfirmed_closed";checkedAt:string}|null;
+  holds: {id:string;code:string;source:"direct"|"partner";since:string}[]; more:boolean;
   manual: Record<"assigned"|"policy"|"payment"|"refund"|"inactivePartner"|"outsideWindow",number>;
 };
 
@@ -25,8 +28,11 @@ export async function getIfAutoOverview(): Promise<IfAutoOverview | null> {
   try {
     const data = await api("/api/admin/if-auto/status");
     if (data.canClaim !== false || data.canUpload !== false || data.canPurchase !== false ||
-        !Number.isFinite(Date.parse(data.observedAt)) || !data.manual) return null;
-    return data as IfAutoOverview;
+        !Number.isFinite(Date.parse(data.observedAt)) || !data.manual || !Number.isSafeInteger(data.reserved) ||
+        !Number.isSafeInteger(data.handovers) || typeof data.automatic!=="boolean") return null;
+    const list=data.reserved ? await api("/api/admin/if-auto/reservations") : {reservations:[],more:false};
+    if (!Array.isArray(list.reservations)) return null;
+    return {...data,holds:list.reservations,more:!!list.more} as IfAutoOverview;
   } catch { return null; }
 }
 

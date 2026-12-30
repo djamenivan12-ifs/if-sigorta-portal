@@ -14,7 +14,34 @@ La migration additive `0031_if_auto_observation.sql` installe deux réglages fer
 
 Chaque dossier exclu est classé une fois. Les affectations humaines, les polices ou coûts déjà enregistrés, les paiements incomplets, les remboursements même annulés et les accès partenaires inactifs restent sous contrôle humain. Les conditions sont relues à chaque consultation. Le journal conserve les identifiants internes nécessaires au rapprochement et le montant au moment du contrôle. Il ne conserve ni copie du passeport ni document.
 
-La file est uniquement disponible pour observation. Elle ne réserve aucun dossier, ne contacte pas l’assureur, ne déclenche aucun débit, ne dépose aucun document et n’envoie aucune notification. L'équipe poursuit le traitement manuel des dossiers.
+## Réservation en préproduction
+
+La migration additive `0032_if_auto_reservations.sql` conserve les réglages fermés. Une réservation exige les deux réglages actifs et une autorisation dans `if_auto_preview_control` pour la révision exacte de `if-sigorta-preview`. La première activation sur une base de test vide est réservée à l’opérateur D1 après le déploiement des deux services de préproduction.
+
+La réservation est créée dans la même transaction que la nouvelle confirmation de paiement. Les identifiants du dossier et de la décision sont uniques. Un dossier réservé reste protégé en cas d’arrêt. Toute affectation concurrente, modification du paiement, création de police ou demande de remboursement est bloquée. Aucune tâche ne relance les anciens paiements. Les compteurs utilisent `if_auto_dispatch`, qui sépare dossiers réservés, observations en attente et reprises manuelles.
+
+Seul un administrateur de préproduction peut consulter les références des 50 réservations les plus anciennes. Pour en libérer une, choisir **Reprendre manuellement** puis **Confirmer la reprise manuelle**. La confirmation exige une session valide, l’origine du portail et l’identifiant de la réservation. Elle enregistre une seule reprise, même si la réponse a été perdue. Elle laisse l’affectation à l’équipe. Les autres références apparaissent au fur et à mesure des reprises. Un arrêt ne libère aucun dossier automatiquement.
+
+Pour suspendre les nouvelles réservations sur la base de préproduction, exécuter la commande suivante avec l’accès D1 de l’opérateur.
+
+```sql
+UPDATE if_auto_settings SET enabled=0, worker_ready=0, revision=revision+1
+WHERE singleton=1 AND (enabled=1 OR worker_ready=1);
+```
+
+Tout redémarrage nécessite une nouvelle autorisation pour la révision alors active. Pour revenir à une ancienne version du portail, suspendre les réservations puis contrôler que la liste est vide après les reprises manuelles. Conserver le journal dans D1.
+
+## Connexion supervisée à Skyline
+
+Depuis `cloudflare-rebuild/skyline`, installer les dépendances avec `npm ci` puis lancer `node connect.mjs --supervised-login`. L’opérateur saisit ses accès uniquement dans Chrome sur la page de connexion du fournisseur. Un profil temporaire autorise une soumission. La vérification attend le retour au tableau de bord, puis ferme le navigateur. Un défi supplémentaire, une redirection de la requête de connexion ou une réponse incertaine interrompt le contrôle. Le connecteur ne lit ni solde ni mot de passe et ne conserve aucune session. Aucun dossier, document ou ordre n’est envoyé.
+
+Pour publier le résultat du contrôle dans le tableau de bord, lancer directement cette variante depuis `cloudflare-rebuild/worker` avec un accès Wrangler à la préproduction.
+
+```sh
+node ../skyline/connect.mjs --supervised-login | node scripts/record-if-auto-check.mjs --remote-preview
+```
+
+Seule la déclaration locale d’une tentative soumise et fermée est acceptée. D1 enregistre un identifiant aléatoire, l’heure de réception et un résultat parmi `verified_closed` et `unconfirmed_closed`. Il s’agit du dernier contrôle de l’opérateur. Aucun accès permanent au compte n’est créé. La réservation fonctionne indépendamment de ce contrôle.
 
 ## Contrôles
 
@@ -24,6 +51,7 @@ Depuis `cloudflare-rebuild/worker`, avec les dépendances du projet et Node 24, 
 npm run typecheck
 npm run preflight
 node --experimental-strip-types --test tests/if-auto.test.mjs
+node --test ../skyline/login-only.test.mjs
 npm run test:journey
 ```
 
@@ -39,4 +67,6 @@ Cette commande fait une seule lecture sur l’hôte de préproduction fixé dans
 
 ## Avant toute émission
 
-La réservation exclusive et sa reprise en cas d’interruption, l’accès unique au dossier, la vérification de l’identité et du produit, la preuve indépendante du débit, la validation des documents annuels et la finalisation dans R2 restent à raccorder et à tester sur cette architecture. Les contrôles de l’ancien pilote Skyline sont conservés comme référence. Ne jamais relancer un achat dont le résultat est incertain. Toute émission réelle reste soumise à une validation distincte.
+En préproduction isolée avec la réservation activée, le contrôle `node --experimental-strip-types scripts/smoke-preview-auth.mjs --remote-preview --original-server --if-auto` crée des identités, un reçu et un dossier fictifs. Il vérifie une confirmation répétée, la réservation, le refus de prise en charge concurrente, la reprise manuelle et les droits d’accès. Il nettoie ses propres données de test dans D1 et R2. La trace interne de la réservation libérée reste dans le journal. Aucune interaction avec Skyline n’est requise.
+
+L’accès unique automatisé au dossier, la vérification de l’identité et du produit, la preuve indépendante du débit, la validation des documents annuels et la finalisation dans R2 restent hors de cette version. Aucune commande de devis, d’achat ou d’émission n’est fournie. Toute émission réelle reste soumise à une validation distincte.

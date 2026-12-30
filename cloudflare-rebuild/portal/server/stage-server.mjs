@@ -30,6 +30,7 @@ const extensions=[
   ["app/admin/(protected)/acces/page.tsx","access-page.tsx"],
   ["app/activation/page.tsx","activation-page.tsx"],
   ["components/AccessPanel.tsx","access-panel.tsx"],
+  ["components/IfAutoReservations.tsx","if-auto-reservations.tsx"],
   ["components/Activation.tsx","activation-form.tsx"],
 ];
 const overrides=new Map([

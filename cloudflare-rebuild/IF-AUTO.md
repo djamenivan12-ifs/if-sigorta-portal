@@ -35,7 +35,9 @@ Tout redémarrage nécessite une nouvelle autorisation pour la révision alors a
 
 Depuis `cloudflare-rebuild/skyline`, installer les dépendances avec `npm ci` puis lancer `node connect.mjs --supervised-login`. L’opérateur saisit ses accès uniquement dans Chrome sur la page de connexion du fournisseur. Un profil temporaire autorise une soumission. La vérification attend le retour au tableau de bord, puis ferme le navigateur. Un défi supplémentaire, une redirection de la requête de connexion ou une réponse incertaine interrompt le contrôle. Le connecteur ne lit ni solde ni mot de passe et ne conserve aucune session. Aucun dossier, document ou ordre n’est envoyé.
 
-Pour publier le résultat du contrôle dans le tableau de bord, lancer directement cette variante depuis `cloudflare-rebuild/worker` avec un accès Wrangler à la préproduction.
+Sous Windows, ouvrir `skyline/Verifier-Skyline.cmd` pour vérifier la connexion et enregistrer le résultat en préproduction depuis le poste configuré. Le raccourci demande confirmation avant d’ouvrir Chrome. La variante `Verifier-Skyline.cmd --check` vérifie les fichiers locaux sans connexion.
+
+La commande équivalente pour publier le résultat du contrôle dans le tableau de bord se lance depuis `cloudflare-rebuild/worker` avec un accès Wrangler à la préproduction.
 
 ```sh
 node ../skyline/connect.mjs --supervised-login | node scripts/record-if-auto-check.mjs --remote-preview
@@ -68,5 +70,7 @@ Cette commande fait une seule lecture sur l’hôte de préproduction fixé dans
 ## Avant toute émission
 
 En préproduction isolée avec la réservation activée, le contrôle `node --experimental-strip-types scripts/smoke-preview-auth.mjs --remote-preview --original-server --if-auto` crée des identités, un reçu et un dossier fictifs. Il vérifie une confirmation répétée, la réservation, le refus de prise en charge concurrente, la reprise manuelle et les droits d’accès. Il nettoie ses propres données de test dans D1 et R2. La trace interne de la réservation libérée reste dans le journal. Aucune interaction avec Skyline n’est requise.
+
+Remplacer `--if-auto` par `--if-auto-partner` pour que le partenaire fictif dépose lui-même le reçu. Le test vérifie aussi la confidentialité du suivi et le rejet d’une tentative de reprise par ce partenaire. Ajouter `--expect-skyline-check` après un contrôle réussi pour vérifier son affichage sans contacter le fournisseur. Sans ces options, le scénario conserve le dossier en traitement manuel par une affectation préalable.
 
 L’accès unique automatisé au dossier, la vérification de l’identité et du produit, la preuve indépendante du débit, la validation des documents annuels et la finalisation dans R2 restent hors de cette version. Aucune commande de devis, d’achat ou d’émission n’est fournie. Toute émission réelle reste soumise à une validation distincte.

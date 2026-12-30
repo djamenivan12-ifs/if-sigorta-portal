@@ -13,7 +13,10 @@ const config = readFileSync("wrangler.toml", "utf8");
 assert.deepEqual(validatePreviewConfig(config), { ok: true, errors: [] });
 assert.match(config, /^database_id = "6f1cbda0-ccb3-48b0-907d-12f7a7caf63b"$/m);
 const checkPortal = process.argv.includes("--original-server");
-const automatic = process.argv.includes("--if-auto");
+const partnerCase = process.argv.includes("--if-auto-partner");
+const automatic = process.argv.includes("--if-auto") || partnerCase;
+const expectSkyline = process.argv.includes("--expect-skyline-check");
+if (expectSkyline) assert.ok(automatic, "Verify the latest Skyline check alongside a reservation");
 if (automatic) assert.ok(checkPortal, "Use the preview portal to test automatic reservations");
 const failedScreens = [];
 const origin = checkPortal ? "https://if-sigorta-next-preview.djamenivan12.workers.dev" : "https://if-sigorta-api-preview.djamenivan12.workers.dev";
@@ -77,8 +80,9 @@ try {
     [partnerId, partnerId, "Synthetic", "Synthetic", partnerId + "@example.invalid", "90", "0000000000", partnerId].join("','") + "');\n" +
     "INSERT INTO clients(id,last_name,first_name,father_name,birth_date,gender,nationality,whatsapp_country_code,whatsapp_number,street,building_number) VALUES ('" +
     [clientId, "Synthetic", "Test", "Synthetic", "1990-01-01", "male", "TR", "90", "5550000000", "Test", "1"].join("','") + "');\n" +
-    "INSERT INTO insurance_requests(id,request_code,client_id,passport_number,insurance_duration_years,calculated_age,calculated_price_minor,status,has_kimlik,source) VALUES ('" +
-    [requestId, requestCode, clientId, "SYNTHETIC", "2", "36", "12345", "waiting_payment", "0", "direct"].join("','") + "');\n", { flag: "wx" });
+    "INSERT INTO insurance_requests(id,request_code,client_id,passport_number,insurance_duration_years,calculated_age,calculated_price_minor,status,has_kimlik,source,partner_id) VALUES ('" +
+    [requestId, requestCode, clientId, "SYNTHETIC", "2", "36", "12345", "waiting_payment", "0", partnerCase?"partner":"direct"].join("','") +
+    "',"+(partnerCase?"'"+partnerId+"'":"NULL")+");\n", { flag: "wx" });
   attempted = true;
   run(seed);
   const login = await fetch(origin + "/api/auth/login", { method: "POST",
@@ -108,13 +112,21 @@ try {
   assert.equal(setupResponse.status, 200, "admin setup checks");
   const setup = await setupResponse.json();
   assert.equal(setup.deliveryEnabled, false);
+  let expectedMode = automatic ? true : null;
   const checkObservation = async () => {
     const result = await fetch(origin + "/api/admin/if-auto/status", {headers:{cookie, origin},redirect:"error"});
     assert.equal(result.status,200);
     assert.match(result.headers.get("cache-control"),/no-store/);
     const state = await result.json();
     for (const key of ["canPurchase","canUpload","canClaim"]) assert.equal(state[key],false,key);
-    for (const key of ["enabled","workerReady","automatic"]) assert.equal(state[key],automatic,key);
+    // The manual scenario pre-assigns its own case. It stays manual even after activation.
+    assert.equal(typeof state.automatic,"boolean");
+    expectedMode ??= state.automatic;
+    for (const key of ["enabled","workerReady","automatic"]) assert.equal(state[key],expectedMode,key);
+    if (expectSkyline) {
+      assert.equal(state.skyline?.outcome,"verified_closed");
+      assert.ok(Number.isFinite(Date.parse(state.skyline.checkedAt)));
+    }
     assert.equal(state.queuedJobCount,0);
     return state;
   };
@@ -138,10 +150,19 @@ try {
       method: "PATCH", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify({ agentId: null }) });
     assert.equal(unassign.status, 200);
   }
+  const partnerLogin = await fetch(origin + "/api/auth/login", { method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ email: partnerId + "@example.invalid", password }) });
+  assert.equal(partnerLogin.status, 200);
+  const partnerCookie = partnerLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(partnerCookie);
   const sendReceipt = operationId => {
     const form = new FormData();
-    for (const [key, value] of Object.entries({ operationId, requestCode, whatsappCountryCode: "+90", whatsappNumber: "5550000000" })) form.set(key, value);
+    form.set("operationId",operationId);
     form.set("file", new Blob(["%PDF-1.7\nSynthetic receipt\n%%EOF"], { type: "application/pdf" }), "synthetic.pdf");
+    if (partnerCase) return fetch(origin+"/api/partner/requests/"+requestId+"/payment",{
+      method:"POST", headers:{origin,cookie:partnerCookie},body:form,redirect:"error"});
+    for (const [key, value] of Object.entries({ requestCode, whatsappCountryCode: "+90", whatsappNumber: "5550000000" })) form.set(key, value);
     return fetch(origin + "/api/tracking/payment-receipt", { method: "POST", headers: { origin }, body: form });
   };
   const receiptOperation = randomUUID();
@@ -180,11 +201,18 @@ try {
     assert.equal(ours.length,1);
     const hold=ours[0];
     assert.match(hold.id,/^[0-9a-f]{32}$/);
-    assert.equal(hold.source,"direct");
+    assert.equal(hold.source,partnerCase?"partner":"direct");
     const page=await fetch(origin+"/admin/if-auto",{headers:{cookie},redirect:"error"});
     const html=await page.text();
     assert.ok(page.status===200 && html.includes(requestCode) && html.includes("Reprendre manuellement"),"visible reservation");
+    if (expectSkyline) {
+      assert.ok(html.includes("Connexion vérifiée · Session fermée") && html.includes("Dernier contrôle le "));
+      console.log("IF AUTO verified. The authenticated dashboard displays the closed Skyline check.");
+    }
     assert.equal((await claim()).status,409,"parallel handling blocked");
+    const denied=await fetch(endpoint+"/"+hold.id+"/release",{
+      method:"POST",headers:{origin,cookie:partnerCookie,"x-request-id":hold.id},redirect:"error"});
+    assert.equal(denied.status,403,"even the case owner cannot release an IF AUTO hold");
     const handover = confirm => fetch(endpoint+"/"+hold.id+"/release",{
       method:"POST",headers:{origin,cookie,...(confirm?{"x-request-id":hold.id}:{})},redirect:"error"});
     assert.equal((await handover(false)).status,403,"no implicit release");
@@ -204,16 +232,10 @@ try {
     assert.equal(list.status,200);
     assert.ok((await list.text()).includes(requestCode),"Confirmed payment appears in the IF AUTO manual work list");
   }
-  const partnerLogin = await fetch(origin + "/api/auth/login", { method: "POST",
-    headers: { origin, "content-type": "application/json" },
-    body: JSON.stringify({ email: partnerId + "@example.invalid", password }) });
-  assert.equal(partnerLogin.status, 200);
-  const partnerCookie = partnerLogin.headers.get("set-cookie")?.split(";")[0];
   if (checkPortal) await checkPages(partnerCookie, [
     "/partenaire/tableau-de-bord", "/partenaire/dossiers", "/partenaire/mes-tarifs",
     "/partenaire/nouvelle-demande", "/partenaire/profil",
   ]);
-  assert.ok(partnerCookie);
   assert.equal((await fetch(origin + "/api/admin/if-auto/status", { headers: { cookie: partnerCookie, origin } })).status, 403);
   assert.equal((await fetch(origin + "/api/admin/if-auto/status")).status, 401);
   assert.equal((await fetch(origin + "/api/admin/if-auto/reservations", {headers:{cookie:partnerCookie,origin}})).status,403);
@@ -224,15 +246,20 @@ try {
   assert.equal(profile.status, 200);
   assert.equal((await profile.json()).partner.id, partnerId);
   assert.equal((await fetch(origin + "/api/admin/requests/" + requestId, { headers: { cookie: partnerCookie, origin } })).status, 403);
-  assert.equal((await fetch(origin + "/api/partner/requests/" + requestId, { headers: { cookie: partnerCookie, origin } })).status, 404);
+  assert.equal((await fetch(origin + "/api/partner/requests/" + requestId, { headers: { cookie: partnerCookie, origin } })).status, partnerCase?200:404);
   const track = phone => fetch(origin + "/api/tracking", { method: "POST",
     headers: { origin, "content-type": "application/json" },
     body: JSON.stringify({ requestCode, whatsappCountryCode: "+90", whatsappNumber: phone }) });
   const tracking = await track("5550000000");
-  assert.equal(tracking.status, 200);
-  const tracked = await tracking.json();
-  assert.equal(tracked.request.requestCode, requestCode);
-  assert.equal(tracked.payment.status, "confirmed");
+  if (partnerCase) {
+    assert.equal(tracking.status,404,"partner records stay outside public tracking");
+    console.log("IF AUTO verified. Partner receipt, reservation, handover and private partner access passed.");
+  } else {
+    assert.equal(tracking.status, 200);
+    const tracked = await tracking.json();
+    assert.equal(tracked.request.requestCode, requestCode);
+    assert.equal(tracked.payment.status, "confirmed");
+  }
   assert.equal((await track("5551111111")).status, 404);
   const logout = await fetch(origin + "/api/auth/logout", { method: "POST", headers: { cookie, origin } });
   assert.equal(logout.status, 200, "logout status");

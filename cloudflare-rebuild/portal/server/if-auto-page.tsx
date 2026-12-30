@@ -1,7 +1,8 @@
 import PageFrame from "@/components/admin/pages/PageFrame";
+import Link from "next/link";
 import { requireRole } from "@/lib/auth/requireRole";
 import { getIfAutoOverview } from "@/lib/cloudflare/server";
-import { Bot, Building2, Clock3, Inbox, LockKeyhole, RefreshCw, UserRound } from "lucide-react";
+import { ArrowRight, Bot, Building2, Clock3, Inbox, LockKeyhole, RefreshCw, UserRound } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -24,21 +25,21 @@ export default async function IfAutoPage() {
   return (
     <PageFrame section="IF AUTO" href="/admin/if-auto">
       <div className="mx-auto w-full min-w-0 max-w-[1400px] space-y-5">
-        <header data-admin-page-heading="plain" className="rounded-3xl bg-brand-navy p-5 text-white sm:p-7">
+        <header data-admin-page-heading="plain" className="text-brand-navy">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <span className="rounded-2xl bg-brand-lime p-3 text-brand-navy"><Bot aria-hidden className="size-8"/></span>
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-brand-lime">Skyline · Suivi des dossiers</p>
+                <p className="text-xs font-bold uppercase tracking-widest">Skyline · Suivi des dossiers</p>
                 <h1 className="mt-1 text-3xl font-semibold tracking-tight">IF AUTO</h1>
               </div>
             </div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold">
+            <span className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-950">
               <LockKeyhole aria-hidden className="size-4"/> Émission verrouillée
             </span>
           </div>
-          <p className="mt-5 max-w-3xl text-sm leading-6 text-white/85">
-            L’équipe garde la main sur chaque dossier. IF AUTO ne réserve aucun dossier, ne commande aucune police et ne déclenche aucun paiement.
+          <p className="mt-4 max-w-3xl text-sm leading-6">
+            L’équipe traite les dossiers manuellement. IF AUTO ne réserve aucun dossier et ne déclenche ni émission ni paiement.
           </p>
         </header>
 
@@ -59,8 +60,8 @@ export default async function IfAutoPage() {
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {[
               { title:"Dossiers au total", value:state.confirmed, icon:Inbox },
-              { title:"Directs observés", value:state.direct, icon:UserRound },
-              { title:"Partenaires observés", value:state.partner, icon:Building2 },
+              { title:"Dossiers directs suivis", value:state.direct, icon:UserRound },
+              { title:"Dossiers partenaires suivis", value:state.partner, icon:Building2 },
               { title:"Hors observation", value:state.confirmed-state.queuedJobCount, icon:Clock3 },
             ].map(({title,value,icon:Icon})=>(
               <article key={title} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -100,6 +101,10 @@ export default async function IfAutoPage() {
                   </div>
                 ))}
               </dl>
+              <Link href="/admin/dossiers?status=payment_confirmed" prefetch={false}
+                className="mt-6 inline-flex items-center justify-center gap-3 rounded-xl bg-brand-lime px-4 py-3 text-sm font-semibold text-brand-navy">
+                Voir les dossiers payés <ArrowRight aria-hidden className="size-4"/>
+              </Link>
             </section>
           </div>
         </>}

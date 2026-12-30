@@ -22,6 +22,7 @@ async function checkPages(cookie, paths) {
     const html = await page.text();
     if (path === "/admin/if-auto") {
       assert.ok(html.includes("Émission verrouillée") && html.includes("File d’observation"));
+      assert.ok(html.includes('href="/admin/dossiers?status=payment_confirmed"'));
       assert.ok(!html.includes("compteurs sont indisponibles") && !html.includes(requestCode));
     }
     // The original /tarifs page explicitly redirects to the rates tab inside <Suspense>.
@@ -163,6 +164,11 @@ try {
   const afterPayment = await checkObservation();
   assert.equal(afterPayment.confirmed,beforePayment.confirmed+1);
   assert.equal(afterPayment.manual.assigned,beforePayment.manual.assigned+1);
+  if (checkPortal) {
+    const list = await fetch(origin+"/admin/dossiers?status=payment_confirmed", {headers:{cookie},redirect:"error"});
+    assert.equal(list.status,200);
+    assert.ok((await list.text()).includes(requestCode),"Confirmed payment appears in the IF AUTO manual work list");
+  }
   const partnerLogin = await fetch(origin + "/api/auth/login", { method: "POST",
     headers: { origin, "content-type": "application/json" },
     body: JSON.stringify({ email: partnerId + "@example.invalid", password }) });

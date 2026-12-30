@@ -128,6 +128,7 @@ export async function checkPages({call,requestCode,request}) {
   const observation=await page("/admin/if-auto",true);
   assert.match(observation,/Émission verrouillée/);
   assert.match(observation,/File d’observation/);
+  assert.ok(observation.includes('href="/admin/dossiers?status=payment_confirmed"'));
   assert.doesNotMatch(observation,/compteurs sont indisponibles|Historique non connecté/);
   assert.ok(!observation.includes(requestCode));
   await page("/admin/comptabilite",true);
